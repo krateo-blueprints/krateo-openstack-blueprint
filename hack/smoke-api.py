@@ -13,7 +13,7 @@ every service's internal AND public endpoint, one list request:
   * with no token, with a made-up token, and with no token but the identity headers the token check would set (X-Project-Id,
     X-Roles, X-User-Id): must answer 401 or 403. Anything that answers 2xx there does not authenticate;
   * heat's CloudFormation API takes signed requests: with a fresh EC2 credential and its signature 2xx, unsigned 400, with a
-    made-up key 403. The credential is deleted again.
+    wrong signature 403 (with an unknown key heat drops the connection: an upstream bug that fails closed, #481). The credential is deleted again.
 PATHS must know every service type in the catalog: a type it does not know fails, so a new service cannot pass by not being
 asked. Nothing is written, except that EC2 credential. The token and the credential never leave the pod, and are not printed.
 """
@@ -73,10 +73,10 @@ for s in sorted(cat, key=lambda x: x["Type"]):
             ec2 = json.loads(cli("ec2", "credentials", "create", "-f", "json"))
             try:
                 row["admin"] = ask(signed(base, ec2["access"], ec2["secret"]), {})
+                row["bogus"] = ask(signed(base, ec2["access"], "wrong-" + ec2["secret"]), {})
             finally:
                 cli("ec2", "credentials", "delete", ec2["access"])
-            row["none"] = ask(base + "/?Action=ListStacks&Version=2010-05-15", {})
-            row["bogus"] = ask(signed(base, "made-up", "made-up"), {}); row["headers"] = row["none"]
+            row["none"] = ask(base + "/?Action=ListStacks&Version=2010-05-15", {}); row["headers"] = row["none"]
         else:
             p = PATHS[t].replace("{project}", tok["project_id"])
             for pre in ("/v1", "/v2", "/v3", "/v2.0", "/vnfpkgm"):
