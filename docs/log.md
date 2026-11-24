@@ -13,6 +13,108 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-11
 
+- **barbican and gnocchi move to `ghcr.io/krateo-blueprints/images/`** (#454): upstream's builds minus compile-time Debian
+  packages, published by the image-build run on 4e06df70.
+- **All 75 `linux-libc-dev` exceptions are gone.** The five PyJWT ones move with the images, same expiry: no Python package
+  changed.
+- **gnocchi is pinned for the first time (#334).** It ran Kolla's series tags, which are rebuilt in place; the 17 November build
+  we had recorded was no longer on quay. The chart now runs that build, from our mirror, under a dated tag, so the four pin
+  waivers go. This moves gnocchi back from whatever Kolla had rebuilt since to the recorded build.
+- **The mirror list is empty:** nothing it lists is run any more. Its tags stay published.
+- **Not run on a cluster yet.**
+
+- **The failure:** the merge queue dropped #471, which doesn't touch powerdns, because the server "did not pass readiness after
+  the outage with a NOTIFY queued". It had failed no earlier lint run among the last 60.
+- **The test's gap:** it started the server again only if it had exited before the database was back. A server that exits
+  in the seconds after that look (it exits when its communicator thread can't reach the database) failed the test at once,
+  because the wait gives up when the server is gone. The kubelet restarts it. The failed log doesn't record the server's state, so that this is what happened isn't proven.
+- **The change:** the 45 s wait restarts an exited server and counts it, and a failure now prints the restarts, the state and
+  the last log lines. The limit and what must pass are unchanged.
+
+- **The problem (#454):** barbican's image and the four Kolla gnocchi images carry `linux-libc-dev`. Every kernel CVE is a
+  finding in it with no fix published: 15 new CRITICAL findings on 2026-11-23, 35 on the 24th, each blocking image changes
+  and release tags. It is header files; nothing in the images runs it.
+- **Diego's decision:** remove the package instead of excepting it batch by batch.
+- **`hack/image-build.yaml` gains a second kind of image:** upstream's own build, at the digest the scan measured, minus an exact
+  list of Debian packages. `dpkg --purge` has no network and no resolver, and refuses while anything else depends on a listed
+  package. The result must have upstream's Debian packages minus the list and the same Python packages, still import its
+  service, and keep user, entrypoint and PATH.
+- **Gnocchi's four are built from our mirror:** quay no longer serves the recorded digests, because Kolla rebuilds its series
+  tags in place. `hack/image-mirror.yaml` holds the same digests.
+- **What goes:** `linux-libc-dev` and what depends on it, all compile-time (`libc6-dev`, the `-dev` packages, g++ in gnocchi's):
+  8 packages of 211 in barbican, 18 in each gnocchi image. The lists come from the scan's own package data, which misses a
+  dependency on a virtual package: dpkg refused gnocchi's first list, without `libpcre2-dev`.
+- **This change only builds them.** The charts move in the next one, and the dated exceptions go with it.
+
+- **The failure:** raw.githubusercontent.com answered 503 (`Backend.max_conn reached`) to a gate's only request in #458, #324
+  and #469, on 2026-11-23 and 24. Each failed a capability-roles job that had nothing to do with the change.
+- **The fix:** `hack/fetch.py`, used by `hack/constraints.py` and `hack/validate-operator-admission.py`. 429, 5xx and network errors are
+  tried again, five times in all over 73 s. A 404 fails at once, and the last error is raised.
+
+- **masakari and cloudkitty move to `ghcr.io/krateo-blueprints/images/{masakari,cloudkitty}:2026.1-ubuntu_noble-20261124`**
+  (#463), published by the image-build run on b2852aa2 and pullable anonymously. Compared with upstream's 20261117 builds
+  they add cryptography 43.0.3, cffi and pycparser, and a newer certifi; no package is lost, and user, entrypoint and PATH
+  are the same.
+- **The PyJWT exceptions move with them** (CVE-2026-102268): OpenStack's 2026.1 upper constraints pin 2.11.0, so a build under
+  them carries it too. Same expiry, 2027-02-15.
+- **The guard:** `hack/check-image-packages.py` runs with the image scan, which now lists every package. A chart that sets
+  `memcache_security_strategy: ENCRYPT` may not run an image that has keystonemiddleware without cryptography.
+- **Not run on a cluster yet:** the two images, and a token cached with ENCRYPT by them.
+- **Kernel-header findings:** this branch's first scan found 7 new CVEs in `linux-libc-dev` in barbican's and the four gnocchi
+  images (35 findings, no fix published), which this change doesn't touch. Diego's decision: rebuild those images without
+  the package (#454). Until then they get dated entries to 2026-12-23.
+
+- **The defect (#463, r074g, 0.3.74 on GKE, 2026-11-23):** masakari answers 500 to every request with a valid token and
+  cloudkitty closes the connection. Their charts set `memcache_security_strategy: ENCRYPT`; their images lack `cryptography`
+  (`CryptoUnavailableError`), in the pinned 20261117 builds and in 20261123's. With `MAC` instead, both answered 200, so the
+  missing package is the whole cause.
+- **Diego's decision:** build the two images here, from upstream's Dockerfiles, with their own `EXTRA_PYTHON_PACKAGES` argument
+  set to `keystonemiddleware[memcache_encryption]`. Encryption of the token cache stays on.
+- **`hack/image-build.yaml`** pins the Dockerfiles' commit, the two base images by digest and the source commits. The
+  Dockerfile clones a branch, so the build refuses to run when the branch has moved, and checks the commit the image
+  records.
+- **`.github/workflows/image-build.yaml`** builds and verifies on a pull request with no write permission, and publishes on main
+  only, to dated tags it never moves.
+- **This change only builds the images.** The charts move to them in the next one, once the tags exist and the scan has
+  seen them.
+
+- **The defect (#462, r074g, 0.3.74 on GKE, 2026-11-23):** trove answered 500 to every instance list, while its component read
+  Ready. Two causes, both measured:
+  - trove's clients default to `publicURL`, and nothing serves the public endpoints while `publicEndpoints` is off (#451);
+  - trove-api started 14 minutes before nova's endpoints were registered. Trove keeps one Keystone session for its process's
+    lifetime, so it kept a catalog without nova.
+- **The same default was in five more charts, read from their stable/2026.1 source.** A list request doesn't exercise any of
+  them, so none was seen failing: masakari's nova client, magnum's seven clients, designate's neutron client, octavia's,
+  and mistral's actions.
+- **The fix:**
+  - all six set the internal endpoints;
+  - left public on purpose: heat's `clients_heat`, magnum's `magnum_client` and trove's swift, whose URLs are handed to
+    instances outside the cluster;
+  - trove depends on glance, neutron and nova; octavia, whose clients are class attributes, also on glance and nova. So
+    `spec.enabled: [trove]` now selects nova and what nova needs.
+- **Verified:** trove's five options on the r074g cluster (through `componentValues`): 200 with the admin token, 401 without a
+  valid one. The other five charts are rendered, not run; octavia is not in full-strict.
+- **The guard:** `hack/validate-internal-clients.py` requires the 27 options in the rendered config, rejects any other client
+  rendered public without a reason, and checks the dependencies of the services with a long-lived session. The list of
+  options is explicit, because the defaults live in the images and no render shows them.
+
+- **2.13.128's automatic reinstall is exercised on our charts (r074g, released 0.3.74, full-strict, 3-node GKE, 2026-11-23).**
+  - **The kills:** the tacker and cyborg composition controllers were force-deleted while an install hook Job was active,
+    with the release at v1 `pending-install` and later hooks not created.
+  - **The result:** one `InterruptedInstallReinstalled` event each, one v1 deployed release, every hook Job Complete with a
+    new UID, Ready, and no annotation left. A marker row in each database survived.
+  - **Could the row have been lost?** Cyborg ran with `manifests.job_db_drop: true`, and an ordinary delete of its
+    Composition then did drop the row. Tacker's hook is off by default, so its row proves nothing.
+  - **What is lost:** tacker's 3 claims were replaced. core-provider's next release is to stop uninstalling.
+  - **The event overstates:** "deleted 7 hook Job(s)" counts the hooks named in the release record (confirmed by
+    core-provider from its code).
+- **The control: a once-deployed tacker killed mid-upgrade was not reinstalled.** Helm's history is v1, v2
+  `pending-upgrade`, v3 `Rollback to 1`, v4 deployed; claims and marker kept, hooks run again. The upgrade was started
+  with `rerunHooks.tacker`, its first use at 0.3.74. The script reported FAIL on its event count, 1 to 0. The first event
+  had expired. One 50 minutes old was still listed, and none was newer.
+- **#459 diagnosed.** trove: #462. masakari and cloudkitty: #463. blazar, freezer and magnum were the probe's own requests.
+- **The README says all of it**, with the stale `pending-upgrade` record 2.13.128 leaves behind.
+
 - **APIs keep running through a rollout; every container is sized (#286, #283).**
   - **Why:** the instrumented 0.3.67 → 0.3.68 upgrade lost keystone token issue (9 of 76 samples), placement,
     orchestration and metric. Each API ran 1 replica with `max_unavailable: 1`. Separately, 33 of the 36 charts left

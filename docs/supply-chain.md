@@ -26,7 +26,9 @@ decision.
 | **Pinning, offline.** Every image's tag has an immutable form (dated `...-YYYYMMDD`, commit SHA, exact `x.y.z`, or digest). A release-series tag fails unless `hack/image-pin-waivers.yaml` waives that image with a reason, an issue and an expiry at most 120 days ahead. | `hack/gen-image-inventory.py` (`tag_form`), `hack/image-pin-waivers.yaml` | Every pull request (`lint.yaml`) |
 | **Pinning, measured.** The digest each tag served when it was recorded is the pin. A tag that now serves another digest was re-pushed upstream, and the check fails; `--write` never overwrites that record. | `hack/gen-image-inventory.py --resolve` | `image-scan.yaml` |
 | **Mirror.** An image that can't be pinned where it is published is copied by digest into `ghcr.io/krateo-blueprints/images/` under a dated tag that is never moved, and must pull anonymously. | `hack/image-mirror.yaml`, `hack/image-mirror.py`, `.github/workflows/image-mirror.yaml` | `--check` on every pull request; the copy on main and by hand |
+| **Own builds.** An image whose published build can't run what the chart asks of it is built from upstream's own Dockerfile, at a pinned commit, on digest-pinned base images and from a pinned source commit, and published to `ghcr.io/krateo-blueprints/images/` under a dated tag that is never moved. The build must import what upstream's lacks, keep its user, entrypoint and PATH, and lose none of its Python packages. The entry goes when upstream's image has the package. The second kind is upstream's build, at the scanned digest, minus an exact list of Debian packages that nothing in it runs (#454). | `hack/image-build.yaml`, `hack/image-build.py`, `.github/workflows/image-build.yaml` | `--check` on every pull request; the build, unpublished, on a pull request that changes it; published on main |
 | **CVE scan.** Trivy (pinned version, tarball checked against a digest written in the workflow) scans every pullable image as linux/amd64. A CRITICAL finding fails unless `hack/image-cve-allowlist.yaml` has an entry for that CVE, image and package that has not expired. | `.github/workflows/image-scan.yaml`, `hack/check-image-cves.py` | Same as above. The judging rules also run offline on every pull request (`--self-test`) |
+| **Package check.** An image with `keystonemiddleware`, run by a chart that sets `memcache_security_strategy: ENCRYPT`, has `cryptography` (#463), judged from the scan's own package lists. | `hack/check-image-packages.py` | With the CVE scan |
 
 **Why the scan is not on every pull request.** Not for speed. The first full run (image-scan run 44188443677) scanned
 all 58 images in 2.6 minutes of wall time, 18 runner-minutes in total, 11 to 49 seconds per image. The reason is that
@@ -78,8 +80,8 @@ merges.
   for a baseline CVE, and the allowlist lost no entries.** Its 167 entries were re-keyed to the new references; the
   fixes are tracked in #328 to #334.
 - **rabbitmq:** `docker.io/rabbitmq:3.13-management` became `3.13.7-management`, which serves the same digest.
-- **Kolla gnocchi:** the 4 images are waived until 2027-01-31 (#334). `hack/image-mirror.yaml` lists their recorded
-  digests for the mirror workflow. The chart moves to the mirror once it has run on main and the packages are public.
+- **Kolla gnocchi:** since 2026-11-24 the chart runs our builds of the 4 images: the recorded, mirrored digests minus
+  compile-time Debian packages (#454, `hack/image-build.yaml`). Their tags are dated, so the waivers are gone (#334).
 - **Overrides still work:** every image remains overridable per component through `componentValues` (`images.tags`),
   for clusters that pull from their own registry. The recorded digest says what to copy.
 
