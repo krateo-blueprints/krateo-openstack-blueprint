@@ -82,7 +82,13 @@ main until that release. The live run measures this on 1.0.0, then again after r
 1. **Before the two arms,** run oasgen's `prune-census` (`go/rest-dynamic-controller/cmd/prune-census`, from main) on neutron-kog's
    OAS, with the generated CRD as `--input`. It lists every nested field the prune drops, so a field this plan relies on being
    sent, besides the three known ones (`provider:network_type`, `provider:physical_network`, `provider:segmentation_id`), shows up.
-2. **The two arms:** a flat control, and a vxlan network with an explicit `segmentation_id`, each given a description-only edit.
+2. **Pin the "before" arm explicitly.** Install oasgen-provider 1.0.0 by version for it. The #308 cluster ran 0.80.0, from the
+   installer's pin, not 1.0.0.
+3. **The census, as run:** at oasgen main e54f385, with the four KOGs' CRDs rendered offline, only `NeutronNetwork` drops fields
+   among them: the three `provider:*` leaves. `network` keeps its other properties, so it is never sent as `{}`.
+4. **Before the roll,** re-run `git diff <candidate-tag>..main --stat -- go/oasgen-provider`. The census's CRD input is valid only
+   while the generator is unchanged.
+5. **The two arms:** a flat control, and a vxlan network with an explicit `segmentation_id`, each given a description-only edit.
 
 ## 5. The live-run recipe
 
