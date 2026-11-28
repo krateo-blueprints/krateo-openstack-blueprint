@@ -72,13 +72,17 @@ At nova-kog's 634faa0 a `Network` item carries only `uuid`. From Nova's source, 
 | Dependency | Version | For |
 |---|---|---|
 | neutron-kog | 0.2.1 | `provider:*` and `router:external` on `NeutronNetwork`, and the subnet's gateway and pools. P0's render refuses a cluster whose CRDs lack these fields. |
-| oasgen-provider | 1.0.1 | oasgen-provider#960: the update body is built from the whole `spec.network`. |
+| oasgen-provider | the first release after 1.0.0 that carries #960 (1.0.1 was retracted) | oasgen-provider#960: the update body is built from the whole `spec.network`. |
 | nova-kog | 0.1.13 | `networks[].port` (section 3). |
 
-**Known limit until oasgen-provider 1.0.1:** a VLAN or tunnel network's `segmentationId` must not be edited after creation. The
-controller sends it on every update and neutron refuses it. A flat network is not affected. The live run measures this with two
-arms, before and after 1.0.1: a flat control, and a vxlan network with an explicit `segmentation_id`, each given a
-description-only edit.
+**Known limit until the first oasgen-provider release after 1.0.0 that carries #960 (1.0.1 was retracted):** a VLAN or tunnel network's `segmentationId` must not be edited after creation. The
+controller sends it on every update and neutron refuses it. A flat network is not affected. The #960 fix stays on oasgen-provider's
+main until that release. The live run measures this on 1.0.0, then again after rolling to that release on the same cluster:
+
+1. **Before the two arms,** run oasgen's `prune-census` (`go/rest-dynamic-controller/cmd/prune-census`, from main) on neutron-kog's
+   OAS, with the generated CRD as `--input`. It lists every nested field the prune drops, so a field this plan relies on being
+   sent, besides the three known ones (`provider:network_type`, `provider:physical_network`, `provider:segmentation_id`), shows up.
+2. **The two arms:** a flat control, and a vxlan network with an explicit `segmentation_id`, each given a description-only edit.
 
 ## 5. The live-run recipe
 

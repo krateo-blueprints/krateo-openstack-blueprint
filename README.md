@@ -2010,7 +2010,7 @@ spec:
   VLANs only, no tenant allocation). A subnet appears one reconcile after its network, once neutron-kog has reported the
   network's id; the umbrella is not Ready until it does (`openstack-external-networks-pending`).
 - **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: neutron-kog sends it on every update
-  and neutron refuses it (oasgen-provider#960). Delete the network and declare it again to change it. Flat networks are not
+  and neutron refuses it (oasgen-provider#960, fixed on its main and not yet in a release). Delete the network and declare it again to change it. Flat networks are not
   affected. Provider type, physnet and segment are create-only in neutron, so editing them on an existing CR changes nothing.
 
 **What the neutron-kog operator needs.** neutron-kog 0.2.0 or later, installed in the release's namespace, with
