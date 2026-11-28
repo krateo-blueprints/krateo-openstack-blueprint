@@ -13,6 +13,14 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-11
 
+- **Chart comments said a render error uninstalls the release (#498).** They cited #68, which is a different mechanism.
+  - **Two mechanisms:** a manifest that still renders but omits a component prunes it (#68). A render that errors is refused by
+    core-provider before any upgrade: the release stays at its deployed revision with `Ready=False/Unavailable` carrying the
+    chart's message, no later change applies until the cause is fixed, and it retries every reconcile. The only uninstall is Delete.
+  - **Source:** core-provider at 83fb858 (`composition.go:521-526`, `1876`), read from source, not measured on a cluster.
+  - **The fix:** comments in `_helpers.tpl`, `compositions.yaml`, `node-reader-rbac.yaml` and the README; no code changed, and
+    `helm template` is byte-identical before and after. The guards stay: a render that errors blocks every later change.
+
 - **gnocchi's resources-cleaner CronJob had never succeeded (#490).** Found on the 0.3.75 candidate's clean cluster (main 604f0bc8, GKE), the
   first of our runs still up at 00:00 UTC, its schedule. Each attempt: `exec format error`, exit 255.
   - **Cause:** its container's command is the script itself, so the kernel executes it. The script had no `#!/bin/bash` line: lost when the
