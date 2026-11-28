@@ -90,7 +90,7 @@ jobs:
       # so a pre-release is pushed the way the release on that commit will be.
       - name: Locate the shared chart push
         id: chart-push
-        uses: krateo-platformops/.github/.github/actions/chart-push@3ff640fd0dbef64c29b7a63a88b98da7f99e8052 # 1.0.1
+        uses: krateo-platformops/.github/.github/actions/chart-push@705b79c738b9ccb78b5070abfe344d3b18850e44 # 2.2.0
 
       # The release's own script, with the pre-release channel: it refuses a version without the
       # pre-release shape before it stamps or pushes anything. The tarballs it keeps are not

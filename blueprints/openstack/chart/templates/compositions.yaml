@@ -73,7 +73,9 @@
        list nodes unless an administrator has applied the node-read grant
        (blueprints/openstack/node-reader-rbac.yaml, published as a release asset), and a refused
        `lookup` is a template error, not an empty result -- it would fail this render, every
-       reconcile, and a release that stops rendering gets uninstalled (#68). The guard is what
+       reconcile, which freezes the umbrella at its deployed revision with Ready=False/Unavailable:
+       no later change (values or versions) applies until the cause is fixed, and it retries every
+       reconcile (core-provider source at 83fb858, composition.go:521-526, 1876). The guard is what
        makes an install without that asset skip the check rather than abort. Measured; see
        osh.nodeReadGranted. */ -}}
 {{- $nodes := list }}

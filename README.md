@@ -297,8 +297,8 @@ kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint
 # composition-dynamic-controller renders this chart under a service account whose generated role
 # grants it CRDs and not nodes, so without this the orchestrator cannot see the labels and skips
 # the check -- silently and deliberately, because a refused Helm `lookup` is not an empty one: it
-# is a template error that would fail the render on every reconcile, and a release that stops
-# rendering gets uninstalled. Applied by you, rather than taken by the chart, because it is a
+# is a template error that would fail the render on every reconcile, freezing the release at its
+# deployed revision (Ready=False, no later change applies) until the cause is fixed. Applied by you, rather than taken by the chart, because it is a
 # cluster-scoped read for every service account in the namespace.
 #
 #   kubectl get clusterrole krateo-openstack-node-reader   # is the check enforced on this cluster

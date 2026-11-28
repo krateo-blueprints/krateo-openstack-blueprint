@@ -98,6 +98,13 @@ enforced by CI on every blueprint chart:
 
 See [release](./release.md) for how the lint job enforces both.
 
+Two different mechanisms are easy to conflate here. A manifest that still renders but omits a
+component prunes that component (Helm deletes what the new manifest no longer emits; #68). A
+render that errors does the opposite: core-provider refuses it before any upgrade, so the release
+stays at its deployed revision with `Ready=False/Unavailable` carrying the chart's message, no
+later change (values or versions) applies until the cause is fixed, and it retries every
+reconcile. The only uninstall is the Composition's deletion.
+
 ## Service contract
 
 The orchestrator carries a `serviceContract` stanza (contract v1): identity federation
