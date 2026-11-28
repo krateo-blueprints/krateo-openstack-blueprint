@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: krateo-openstack-blueprint — external networking plan (#307)
-description: The phases of external networking (provider networks and floating IPs), what P0 built, the tenant floating-IP wiring for P1, the dependencies with versions, the live-run recipe and the open question.
+description: The phases of external networking (provider networks and floating IPs), what P0 built, the tenant floating-IP wiring for P1, the dependencies with versions, the live-run recipe and the upgrade behaviour of the label move.
 resource: oci://ghcr.io/krateo-blueprints/charts/openstack
 tags: [openstack, neutron, external-network, floating-ip, plan]
 timestamp: 2026-11-28T00:00:00Z
@@ -96,10 +96,19 @@ share, so it builds one.
 - **What it does not prove:** a physical NIC or a switch VLAN (P3).
 - **Acceptance and negatives:** as the P1 row of section 1.
 
-## 6. Open questions
+## 6. Resolved: upgrade behaviour of the label move
 
-**Upgrade behaviour of the label move.** From this change, neutron's L3, DHCP, metadata and netns-cleanup agents schedule on
-`openstack-network-node`. On an existing install whose nodes are not relabelled, `osh.requireNodeLabels` fails the render on
-upgrade. What core-provider then does to the deployed release is unconfirmed: the chart's comments assert that a release that
-stops rendering gets uninstalled (#68), and core-provider has been asked. Until that is answered, the design is not final. The
-README tells operators to label the nodes before upgrading.
+From this change, neutron's L3, DHCP, metadata and netns-cleanup agents schedule on `openstack-network-node`. On an existing
+install whose nodes are not relabelled, `osh.requireNodeLabels` fails the render on upgrade. What core-provider does then was a
+question, now answered by its owner from source at 2.13.139 (tag 83fb858). This is read from source, not measured:
+
+- the chart-inspector dry run (`composition.go:521`, `applyDerivedRBAC`) refuses the render (`chartresolved.go:87-91`,
+  `TemplateRefused`) before any helm upgrade;
+- `Observe` stops (`composition.go:525-526`), so revision N stays deployed with its resources untouched;
+- Ready goes False/Unavailable with the chart's message and retries with backoff, clearing once the nodes are labelled;
+- uninstall happens only in `Delete` (`composition.go:1876`);
+- these files have 0 changed lines from 2.13.135 to 2.13.139.
+
+So during the label gap the old agents keep running on their current nodes, and the composition reports Ready=False naming the
+missing label. That is the intended loud failure, so the `fail` stays. The chart's older comments that say a release that stops
+rendering gets uninstalled (#68) are not changed here; a correction is filed separately.

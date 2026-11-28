@@ -31,7 +31,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   instead of `openstack-control-plane`. The colocation rule becomes "every network node carries `openvswitch`".
   `profile: full-strict` needs all four labels, no longer three.
   - **Upgrading:** label the nodes for the agents first (`openstack-network-node=enabled openvswitch=enabled`). Until a node
-    carries the label, no agent runs.
+    carries the label the upgrade is refused: the Composition reports Ready=False naming the label, and the deployed agents keep
+    running (read from core-provider's source, not measured).
 - **A vlan network** adds `vlan` to the ML2 type drivers and its physnet to `network_vlan_ranges`.
 - **Known limit:** a VLAN or tunnel network's `segmentationId` must not be edited after creation (oasgen-provider#960).
 - **The guard:** `hack/validate-external-network.py`, in capability-roles. It checks eight things:

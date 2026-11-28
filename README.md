@@ -2051,8 +2051,10 @@ you set through `componentValues.neutron`.
 `openstack-network-node` node must also carry `openvswitch=enabled`:** the agents wait for an OVS agent Ready on their own
 node. **Upgrading from a release that scheduled them on `openstack-control-plane`:** label the nodes that should run the
 agents before upgrading, `kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled`. Until a
-node carries the label, no agent runs and instances get no DHCP, metadata or routing; the orchestrator refuses to render
-while it can read the nodes and none carries the label.
+node carries the label, the new agents have nowhere to run. While the orchestrator can read the nodes and none carries the label,
+it refuses to render the upgrade: the Composition reports `Ready=False`, naming the label, and retries until you label the nodes.
+The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (read from
+core-provider's source at 2.13.139, not measured; docs/external-networks-plan.md).
 
 **Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
 neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
