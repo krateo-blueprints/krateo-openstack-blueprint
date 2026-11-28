@@ -99,8 +99,8 @@ share, so it builds one.
 ## 6. Resolved: upgrade behaviour of the label move
 
 From this change, neutron's L3, DHCP, metadata and netns-cleanup agents schedule on `openstack-network-node`. On an existing
-install whose nodes are not relabelled, `osh.requireNodeLabels` fails the render on upgrade. What core-provider does then was a
-question, now answered by its owner from source at 2.13.139 (tag 83fb858). This is read from source, not measured:
+install whose nodes are not relabelled, `osh.requireNodeLabels` fails the render on upgrade. What core-provider does then was an
+open question, now answered by its owner from source at 2.13.139 (tag 83fb858). This is read from source, not measured:
 
 - the chart-inspector dry run (`composition.go:521`, `applyDerivedRBAC`) refuses the render (`chartresolved.go:87-91`,
   `TemplateRefused`) before any helm upgrade;
