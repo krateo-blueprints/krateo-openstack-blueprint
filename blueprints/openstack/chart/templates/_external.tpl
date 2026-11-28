@@ -160,7 +160,8 @@
 
 {{- /* osh.externalNeutronValues (list $): what the plan passes neutron, as YAML, merged UNDER componentValues by
        compositions.yaml. Nothing when `external` is off.
-         uplinks.default            conf.auto_bridge_add.br-ex: <nic>, for every node the OVS agent runs on
+         uplinks.default            conf.auto_bridge_add.br-ex: <nic>, for every node the OVS agent runs on; with only
+                                    byLabel or byHost, br-ex: "null" (a bridge with no uplink) for the other nodes
          uplinks.byLabel / byHost   one helm-toolkit DaemonSet override each (conf.overrides.neutron_ovs-agent), whose conf
                                     sets conf.auto_bridge_add.br-ex for the nodes it selects; each gets its own
                                     neutron-etc Secret and DaemonSet
@@ -181,6 +182,8 @@
 {{- range $h, $nic := $plan.uplinks.byHost -}}
 {{- $hosts = append $hosts (dict "name" $h "conf" (dict "auto_bridge_add" (dict "br-ex" $nic))) -}}
 {{- end -}}
+{{- /* With no default the nodes no entry selects still need br-ex (bridge_mappings names it, and the OVS agent stops when a mapped bridge is missing): the string "null" is the init's own "no uplink" (a null here is dropped by some helm versions, and then no bridge is created). */ -}}
+{{- if and (not $plan.uplinks.default) (or $labels $hosts) -}}{{- $_ := set $conf "auto_bridge_add" (dict "br-ex" "null") -}}{{- end -}}
 {{- $ov := dict -}}
 {{- if $labels -}}{{- $_ := set $ov "labels" $labels -}}{{- end -}}
 {{- if $hosts -}}{{- $_ := set $ov "hosts" $hosts -}}{{- end -}}

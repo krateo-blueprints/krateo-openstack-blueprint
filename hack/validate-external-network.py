@@ -256,12 +256,13 @@ def part_mapping(rr, fails_prefix="2"):
         ov = (conf(n, "overrides") or {}).get("neutron_ovs-agent") or {}
         if ov.get("labels") != [{"label": {"key": "openstack-network-node", "values": ["enabled"]},
                                  "conf": {"auto_bridge_add": {"br-ex": "eth2"}}}] or "hosts" in ov \
-                or conf(n, "auto_bridge_add") is not None:
+                or conf(n, "auto_bridge_add") != {"br-ex": "null"}:
             fail("2: uplinks.byLabel alone must be one label override and no default, got %s" % json.dumps(conf(n, "overrides")))
     n = get("byHost", {"profile": "full", "external": {"uplinks": {"byHost": {"node-a": "eth3"}}}})
     if n is not None:
         ov = (conf(n, "overrides") or {}).get("neutron_ovs-agent") or {}
-        if ov.get("hosts") != [{"name": "node-a", "conf": {"auto_bridge_add": {"br-ex": "eth3"}}}] or "labels" in ov:
+        if ov.get("hosts") != [{"name": "node-a", "conf": {"auto_bridge_add": {"br-ex": "eth3"}}}] or "labels" in ov \
+                or conf(n, "auto_bridge_add") != {"br-ex": "null"}:
             fail("2: uplinks.byHost alone must be one host override, got %s" % json.dumps(conf(n, "overrides")))
     n = get("all", {"profile": "full", "external": {"mtu": 1400, "uplinks": {
         "default": "eth1", "byLabel": [{"key": "openstack-network-node", "value": "enabled", "interface": "eth2"}],
@@ -381,9 +382,9 @@ def part_chart(cases, tmp):
         d2 = render_neutron(w, cases["byLabel"], "byLabel")
         if d2 is not None:
             a = ovs_agents(d2)
-            nulls = [k for k, v in a.items() if v[1] == '{"br-ex":null}']
+            nulls = [k for k, v in a.items() if v[1] == '{"br-ex":"null"}']
             if len(a) != 2 or len(nulls) != 1 or "-default-" not in nulls[0]:
-                fail("3: byLabel alone must leave the default OVS agent with no uplink (br-ex null) and add one for the label; got %s"
+                fail("3: byLabel alone must leave the default OVS agent a br-ex with no uplink (null) and add one for the label; got %s"
                      % {k: v[1] for k, v in a.items()})
             count("ds")
     return w
