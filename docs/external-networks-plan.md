@@ -110,5 +110,6 @@ open question, now answered by its owner from source at 2.13.139 (tag 83fb858). 
 - these files have 0 changed lines from 2.13.135 to 2.13.139.
 
 So during the label gap the old agents keep running on their current nodes, and the composition reports Ready=False naming the
-missing label. That is the intended loud failure, so the `fail` stays. The chart's older comments that say a release that stops
-rendering gets uninstalled (#68) are not changed here; a correction is filed separately.
+missing label. That is the intended loud failure, so the `fail` stays: gating the agents on the label instead would give
+DaemonSets with zero pods and no signal. The chart's older comments that say a release that stops rendering gets uninstalled
+(#68) are not changed here; #498 corrects them.
