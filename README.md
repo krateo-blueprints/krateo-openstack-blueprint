@@ -2013,12 +2013,19 @@ spec:
   and neutron refuses it (oasgen-provider#960, fixed on its main and not yet in a release). Delete the network and declare it again to change it. Flat networks are not
   affected. Provider type, physnet and segment are create-only in neutron, so editing them on an existing CR changes nothing.
 
+**The order of an install.** One `Openstack` spec holding `kogCredentials.enabled` and `external.networks` works. Install it first:
+it creates the `openstack-kog-clouds` Secret that neutron-kog needs. Then install neutron-kog 0.2.0 or later in the release's
+namespace with `authBridge.cloudsSecret: openstack-kog-clouds`. Until its CRDs are served the networks are deferred, not
+refused: nothing of neutron-kog's is rendered, everything else installs, and the umbrella reports `Ready=False` (Creating) with
+the reason "waiting for neutron-kog's CRDs", listing the networks in the ConfigMap `openstack-external-networks-pending`. The
+networks appear on the first reconcile after the CRDs exist, and their subnets one reconcile after that.
+
 **What the neutron-kog operator needs.** neutron-kog 0.2.0 or later, installed in the release's namespace, with
 `authBridge.cloudsSecret: openstack-kog-clouds` (README "Driving this OpenStack with Krateo KOG operators"). Provider
 attributes are admin-only, so the networks are created with the admin clouds.yaml `kogCredentials.enabled` renders. The CRs'
 `NeutronNetworkConfiguration` and `NeutronSubnetConfiguration` (`openstack-external-networks`) point at a Secret holding a
-placeholder token, which the operator's auth proxy replaces. On a cluster, the render is refused while the four neutron-kog
-CRDs are absent or lack the provider fields, because an older operator would drop `provider:*` and `router:external` on the
+placeholder token, which the operator's auth proxy replaces. On a cluster, the render is refused while the neutron-kog CRDs
+lack the provider fields (absent CRDs only defer, above), because an older operator would drop `provider:*` and `router:external` on the
 way in and neutron would create an ordinary tenant network.
 
 **The render is refused, naming the field,** for:

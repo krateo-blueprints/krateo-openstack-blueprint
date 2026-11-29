@@ -36,6 +36,10 @@ network does. In short:
 - the OVS agent's init refuses an uplink that does not exist, carries the default route or holds an IPv4 address (upstream
   divergence `neutron-307`);
 - `hack/validate-external-network.py` checks it, with mutants of every refusal and guard.
+- **Fresh install order:** one spec with `kogCredentials.enabled` and `external.networks` works. neutron-kog needs the
+  `openstack-kog-clouds` Secret the same install creates, so absent neutron-kog CRDs defer the networks (listed in
+  `openstack-external-networks-pending` with the reason "waiting for neutron-kog's CRDs"; the umbrella reports Creating, the rest
+  installs) instead of refusing the render. CRDs that are present but lack the provider fields are still refused.
 
 ## 3. The tenant floating-IP wiring (P1)
 

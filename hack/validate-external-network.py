@@ -534,9 +534,13 @@ LIVE_STUB = '(ternary (dict "kind" "x") (dict) (eq (toString ($top.Values.gateLi
 LIVE_STUB2 = LIVE_STUB.replace("$top.Values", "$.Values")
 
 
-def stub_reads(tmp, name):
+def stub_reads(tmp, name, edit=None):
     ext_tpl = open(os.path.join(UMBRELLA, "templates", "_external.tpl")).read()
     ext_yaml = open(os.path.join(UMBRELLA, "templates", "external-networks.yaml")).read()
+    if edit:
+        if ext_yaml.count(edit[0]) != 1:
+            return None
+        ext_yaml = ext_yaml.replace(edit[0], edit[1])
     for needle, text in ((LIVE, ext_tpl), (NETLK, ext_tpl), (SUBLK, ext_tpl), (LIVE, ext_yaml), (CRDLK, ext_yaml), (CRDLK2, ext_yaml)):
         if text.count(needle) != 1:
             return None
@@ -573,8 +577,8 @@ def crds(net_fields=NET_FIELDS, sub_fields=SUB_FIELDS, drop=()):
     return c
 
 
-def part_cluster(tmp):
-    w = stub_reads(tmp, "stubbed")
+def part_cluster(tmp, edit=None, name="stubbed"):
+    w = stub_reads(tmp, name, edit)
     if w is None:
         fail("6: templates/_external.tpl and external-networks.yaml no longer read exactly the CRDs and the two CRs by the "
              "expected names; the stand-ins this check uses would test nothing")
@@ -626,10 +630,30 @@ def part_cluster(tmp):
     if rc != 0 or kinds(docs, "NeutronSubnet") or "<id of" in json.dumps(docs):
         fail("6d: on a cluster with no network yet, no subnet and no placeholder id may be emitted")
     count("live")
-    # e. a CRD absent, or from before the provider fields
-    for label, cc, words in (("a CRD absent", crds(drop=("neutronsubnets",)), ("neutronsubnets.", "neutron-kog")),
-                             ("a configuration CRD absent", crds(drop=("neutronnetworkconfigurations",)), ("neutronnetworkconfigurations.",)),
-                             ("no provider fields", crds(net_fields=["name"]), ("router:external", "provider:network_type", "neutronnetworks.")),
+    # e. a CRD absent DEFERS: neutron-kog needs the openstack-kog-clouds Secret this same install creates, so a refusal
+    #    would make the one-spec install impossible. Nothing of neutron-kog's is emitted, every network is listed with the
+    #    reason, and the render succeeds so everything else installs.
+    two = copy.deepcopy(base)
+    two["external"]["networks"] = [NET, VLAN]
+    for label, cc in (("no CRD at all", {}), ("one CRD absent", crds(drop=("neutronsubnets",))),
+                      ("a configuration CRD absent", crds(drop=("neutronnetworkconfigurations",)))):
+        rc, docs, err = run(c=cc, vals=two)
+        if rc != 0:
+            fail("6e: %s on a cluster must DEFER, not refuse: %s" % (label, " ".join(err.split())[:200]))
+            count("live")
+            continue
+        cm = kinds(docs, "ConfigMap").get("openstack-external-networks-pending")
+        if any(d["kind"].startswith("Neutron") for d in docs) or "openstack-external-networks-token" in kinds(docs, "Secret"):
+            fail("6e: %s: nothing of neutron-kog's may be emitted while its CRDs are absent" % label)
+        if not cm or cm["data"].get("pending") != "external-public external-vlan100" or cm["data"].get("count") != "2" \
+                or cm["data"].get("reason") != "waiting for neutron-kog's CRDs":
+            fail("6e: %s: openstack-external-networks-pending must list every network with the reason "
+                 "\"waiting for neutron-kog's CRDs\", got %s" % (label, cm and cm["data"]))
+        if len(docs) < 5:
+            fail("6e: %s: the rest of the install must still render" % label)
+        count("live")
+    # e2. CRDs present but from before the provider fields: a genuinely wrong state, REFUSED naming the field
+    for label, cc, words in (("no provider fields", crds(net_fields=["name"]), ("router:external", "provider:network_type", "neutronnetworks.")),
                              ("no pools", crds(sub_fields=["cidr"]), ("allocation_pools", "gateway_ip", "neutronsubnets."))):
         rc, docs, err = run(c=cc)
         if rc == 0:
@@ -886,6 +910,18 @@ def part_mutants(tmp, rr):
         rc, out, err = helm(w, vals)
         return rc != 0 or not any(d["kind"] == "NeutronNetwork" and "provider:segmentation_id" in d["spec"]["network"] for d in docs_of(out))
     mut_tpl("the vlan segment is dropped", "templates/external-networks.yaml", '{{- if $n.segmentationId }}\n    "provider:segmentation_id": {{ $n.segmentationId }}\n{{- end }}\n', "", vcr, seg_broken)
+    # the deferral and the old-CRD refusal, each broken in a copy and run through part 6
+    for name, edit in (
+            ("deferral is a refusal again", ("{{- if $absent }}{{- $deferred = true }}{{- end }}",
+                                              "{{- if $absent }}{{- fail \"absent\" }}{{- end }}")),
+            ("absent CRDs are ignored (no deferral, no pending)", ("{{- if $absent }}{{- $deferred = true }}{{- end }}", "")),
+            ("the pending reason is dropped", ('  reason: "waiting for neutron-kog\'s CRDs"\n', "")),
+            ("the old-CRD refusal is removed", ("{{- if $missing }}", "{{- if false }}"))):
+        before = len(fails)
+        part_cluster(tmp, edit, "mut-" + str(len(mutants)))
+        killed = len(fails) > before
+        del fails[before:]
+        mutants.append(("cluster: " + name, killed))
     # the init guard's own call, in the chart: the loop must still call check_uplink
     chart_edit = ("templates/bin/_neutron-openvswitch-agent-init.sh.tpl", '    check_uplink "$bridge" "$iface" || exit 1\n', "")
     wn = stage(NEUTRON, tmp, "mut-neutron-nocall", toolkit=True, edits=(chart_edit,))

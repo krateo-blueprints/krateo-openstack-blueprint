@@ -14,8 +14,11 @@
        Ready yet" (compositiondefinition.yaml).
 
        Preconditions, checked only on a cluster (core-provider's own CRD is the witness of one, as in
-       monitoring-precondition.yaml; offline the CRs are rendered so the gates see them): the four neutron-kog CRDs must be
-       served, and the NeutronNetwork and NeutronSubnet CRDs must declare the fields this sets. A neutron-kog without them
+       monitoring-precondition.yaml; offline the CRs are rendered so the gates see them): the four neutron-kog CRDs are
+       DEFERRED to, not required: while any is absent nothing of neutron-kog's is emitted and every network is listed in
+       openstack-external-networks-pending with the reason (neutron-kog needs the openstack-kog-clouds Secret this same
+       install creates, so a refusal would make the one-spec install impossible). Once they are served, the NeutronNetwork and
+       NeutronSubnet CRDs must declare the fields this sets, and the render is REFUSED if not. A neutron-kog without them
        would prune provider:* and router:external on the way in, and neutron would create an ordinary tenant network that
        the CR reports as Ready.
 
@@ -24,15 +27,17 @@
        every object here. */ -}}
 {{- $plan := include "osh.external" (list $) | fromJson }}
 {{- if $plan.networks }}
+{{- $deferred := false }}
 {{- if lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "compositiondefinitions.core.krateo.io" }}
 {{- $absent := list }}
 {{- range $crd := list "neutronnetworks.network.openstack.krateo.io" "neutronsubnets.network.openstack.krateo.io" "neutronnetworkconfigurations.network.openstack.krateo.io" "neutronsubnetconfigurations.network.openstack.krateo.io" }}
 {{- if not (lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crd) }}{{- $absent = append $absent $crd }}{{- end }}
 {{- end }}
-{{- if $absent }}
-{{- fail (printf "\n\nexternal.networks is set, but this cluster does not serve %s.\n\nThe networks are created by the neutron-kog operator (0.2.0 or later), installed in the release's namespace with authBridge.cloudsSecret: openstack-kog-clouds. Install it, or remove external.networks. README \"External networks\" (#307).\n" (join ", " $absent)) }}
-{{- end }}
+{{- /* refusal-not: absent CRDs DEFER (fresh install). neutron-kog needs the openstack-kog-clouds Secret this very install creates, so
+       refusing here would make the one-spec install impossible: nothing would install, and the Secret would never exist. */ -}}
+{{- if $absent }}{{- $deferred = true }}{{- end }}
 {{- /* Both CRDs must declare the provider fields and the subnet's pools: a CRD from before neutron-kog 0.2.0 does not. */ -}}
+{{- if not $deferred }}
 {{- $want := dict "neutronnetworks.network.openstack.krateo.io" (dict "spec" "network" "fields" (list "router:external" "provider:network_type" "provider:physical_network" "provider:segmentation_id")) "neutronsubnets.network.openstack.krateo.io" (dict "spec" "subnet" "fields" (list "gateway_ip" "allocation_pools")) }}
 {{- range $crdName, $w := $want }}
 {{- $crd := lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crdName }}
@@ -47,7 +52,24 @@
 {{- end }}
 {{- end }}
 {{- end }}
+{{- end }}
 {{- $ns := $.Release.Namespace }}
+{{- if $deferred }}
+{{- $names := list }}
+{{- range $n := $plan.networks }}{{- $names = append $names $n.crName }}{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openstack-external-networks-pending
+  namespace: {{ $ns }}
+  labels:
+    krateo.io/external-networks-pending: "true"
+data:
+  pending: {{ $names | join " " | quote }}
+  count: {{ len $plan.networks | quote }}
+  reason: "waiting for neutron-kog's CRDs"
+{{- else }}
 {{- $sub := include "osh.externalSubnets" (list $) | fromJson }}
 ---
 apiVersion: v1
@@ -148,5 +170,7 @@ metadata:
 data:
   pending: {{ join " " $sub.pending | quote }}
   count: {{ len $sub.pending | quote }}
+  reason: "waiting for the network's id"
+{{- end }}
 {{- end }}
 {{- end }}

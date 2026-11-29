@@ -23,8 +23,10 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **The render is refused, naming the field,** for a duplicate name, an unknown physnet, a vlan without a segment or a flat with
   one, a gateway inside a pool, a pool outside the cidr or overlapping another, networks without an uplink, and, added here,
   neutron not selected, `kogCredentials` off, a cidr that is not IPv4, a gateway outside the cidr and a pool whose start is after
-  its end. On a cluster it is also refused while a neutron-kog CRD is absent or lacks the provider fields, which an older operator
-  would silently drop.
+  its end. On a cluster it is also refused while the neutron-kog CRDs lack the provider fields, which an older operator
+  would silently drop. Absent CRDs are not refused but deferred (a fresh install needs the Secret the same install creates): the
+  networks are listed in `openstack-external-networks-pending` with the reason "waiting for neutron-kog's CRDs", the umbrella
+  reports Creating, and everything else installs.
 - **The OVS agent's init refuses to start (upstream divergence `neutron-307`)** when a configured uplink does not exist, carries
   the default route, or holds an IPv4 address.
 - **Network nodes.** neutron's L3, DHCP and metadata agents and its netns cleanup schedule on `openstack-network-node=enabled`
