@@ -20,7 +20,7 @@ ML2/OVS stays. First an L2 provider network, then L3 high availability, then BGP
 | Phase | Delivers | Acceptance |
 |---|---|---|
 | **P0** inputs and guards | The umbrella inputs `external.uplinks`, `external.mtu` and `external.networks[]`; the external networks as neutron-kog CRs; the render refusals; the OVS agent's uplink guards; the L3, DHCP and metadata agents on `openstack-network-node`; the gate. | `hack/validate-external-network.py` and the gates it touches pass in CI. Nothing is claimed about a cluster. |
-| **P1** the test recipe and the dp303 extension | The live-run recipe (section 5), and dp303 extended past ping and SSH from the router namespace to a floating IP reached from outside the cluster. | On the live run: a router with an external gateway and a `NeutronFloatingIP` on the server's port, both created by KOG CRs. Ping and SSH reach the floating IP from the router VM. SNAT egress: the VM's connection to that host arrives from the router's gateway IP. Negatives: with the floating IP disassociated the address is unreachable; with the SSH rule removed SSH is refused. |
+| **P1** the test recipe and the dp303 extension | The live-run recipe (section 5), and dp303 extended past ping and SSH from the router namespace to a floating IP reached from outside the cluster. | On the live run: a router with an external gateway and a `NeutronFloatingIP` on the server's port, both created by KOG CRs. Ping and SSH reach the floating IP from the router VM. SNAT egress: a server with a floating IP egresses from that floating IP, so the SNAT check uses a second server without one, whose connection to the router VM must arrive from the router's gateway IP, and the floating-IP server is the control (its connection arrives from its floating IP). Negatives, each its own check: the floating IP disassociated as a CR update (`port_id` dropped) leaves the address unreachable; the floating IP removed as a CR delete does too; with the SSH rule removed SSH is refused. |
 | **P2** `l3_ha` | L3 high availability with VRRP, on at least two network nodes. | Kill the VRRP master's node: the floating IP answers again within a stated bound. |
 | **P3** the lab NIC and VLAN path | The real NIC and switch-VLAN path, on the lab's third vNIC per blade (#306). The plan states the blades' provider subnet and mask; `external.networks[].allocationPools` is the one machine-readable place the floating-IP pools are declared, and the ironic chart constrains its VIP probe to avoid them. The provider vNIC carries no IPv4 address, which P0's init guard enforces. | A floating IP reaches a guest through a physical NIC and a VLAN. |
 | **P4** BGP | BGP for the external network. neutron-bgp-dragent is not in the current neutron image, so this phase starts by deciding the image. | Defined when P4 starts. |
@@ -96,9 +96,24 @@ A test-environment recipe, not part of the blueprint. It runs on managed Kuberne
 share, so it builds one.
 
 - **The router VM:** outside the cluster. A Linux bridge `br-ext` (`172.24.4.1/24`) with one VXLAN per network node (VNI 4200+i),
-  forwarding and NAT.
+  forwarding only; nothing in the recipe verifies NAT, so it is not claimed. The VXLANs use UDP 4790, not 4789: OVS's own vxlan
+  tunnel binds 4789 on the same hosts. A collision on 4789 is expected, but it is measured by a one-shot REPORT probe in the run,
+  not assumed.
 - **On the network nodes:** a host-prep DaemonSet creates `vxlan-ext` (no IP, MTU 1410), and the umbrella sets
-  `external.uplinks.default: vxlan-ext`. A UDP 4789 firewall rule allows the tunnels.
+  `external.uplinks.byLabel` with key `openstack-network-node`, value `enabled`, interface `vxlan-ext`. Not `default`: with it
+  the OVS init would refuse every node that lacks the link (compute, non-network control), and `byLabel` is the production shape,
+  a dedicated NIC on the network nodes only:
+
+  ```yaml
+  external:
+    uplinks:
+      byLabel:
+        - key: openstack-network-node
+          value: enabled
+          interface: vxlan-ext
+  ```
+
+  A UDP 4790 firewall rule allows the tunnels.
 - **CI's external range** is `172.24.4.0/24`. Production ranges are always operator-supplied.
 - **Hygiene:** per-run names, teardown with a leak check, and acmp notified.
 - **What it proves:** real ARP on the external network, the uplink code path a dedicated NIC uses, floating-IP DNAT, router SNAT
