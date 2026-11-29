@@ -80,6 +80,9 @@ fails = []
 counts = {}
 mutants = []   # (name, killed)
 CRD_PREFIX = "network.openstack.krateo.io"
+# The cluster-read cases part_cluster declares: a, b, c, d (4), e (3 deferrals), e2 (2 refusals), f, g (2), h (3 projections).
+# The printed count must equal this, so a case dropped or a mutant run counted in cannot pass as coverage.
+LIVE_CASES = 14
 
 
 def fail(msg):
@@ -917,10 +920,11 @@ def part_mutants(tmp, rr):
             ("absent CRDs are ignored (no deferral, no pending)", ("{{- if $absent }}{{- $deferred = true }}{{- end }}", "")),
             ("the pending reason is dropped", ('  reason: "waiting for neutron-kog\'s CRDs"\n', "")),
             ("the old-CRD refusal is removed", ("{{- if $missing }}", "{{- if false }}"))):
-        before = len(fails)
+        before, live_before = len(fails), counts.get("live", 0)
         part_cluster(tmp, edit, "mut-" + str(len(mutants)))
         killed = len(fails) > before
         del fails[before:]
+        counts["live"] = live_before   # a mutant run is not a live case: mutants are counted on their own
         mutants.append(("cluster: " + name, killed))
     # the init guard's own call, in the chart: the loop must still call check_uplink
     chart_edit = ("templates/bin/_neutron-openvswitch-agent-init.sh.tpl", '    check_uplink "$bridge" "$iface" || exit 1\n', "")
@@ -962,6 +966,9 @@ def main():
     count("mutants", len(mutants))
     needed = ("off-render", "off-spec", "on-spec", "map", "ds", "labels", "refusal", "schema", "cr", "live", "init", "mutants")
     empty = [k for k in needed if not counts.get(k)]
+    if not fails and counts.get("live") != LIVE_CASES:
+        fail("6: %s live cases were counted, the gate declares %d (LIVE_CASES): a case was dropped, or a mutant run was counted"
+             % (counts.get("live"), LIVE_CASES))
     if fails:
         print("FAILED: %d problem(s)" % len(fails))
         for f in fails:
