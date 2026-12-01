@@ -29,5 +29,8 @@ def check(git, current_secrets, load_yaml):
     shipped = {i["secret"] for i in items}
     if not shipped:
         return ["roots: %s shipped no credentials.items, so nothing was compared; the check had no input" % latest]
+    gone = sorted(shipped - set(current_secrets))
+    if not gone:
+        print("  4: all %d root(s) %s shipped are still items (compared against %s)" % (len(shipped), latest, latest))
     return ["roots: %s shipped in %s and is no longer an item; every install running %s holds its live password there"
-            % (gone, latest, latest) for gone in sorted(shipped - set(current_secrets))]
+            % (g, latest, latest) for g in gone]
