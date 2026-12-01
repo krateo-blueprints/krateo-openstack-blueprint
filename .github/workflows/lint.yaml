@@ -248,6 +248,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # validate-credentials.py rule 4 reads the latest release tag's values.yaml: the default depth-1 checkout has no
+          # tags, so the rule had nothing to compare and passed.
+          fetch-depth: 0
 
       - name: Install Helm
         uses: azure/setup-helm@v5
