@@ -159,8 +159,11 @@ krateo.io/composition-origin-version
      serves the old version and the new one. The third condition below checks exactly that,
      against the CRD list already in hand, and falls back to the current version if the origin
      is no longer served -- because emitting at a version nothing serves does not degrade, it
-     500s the render ("no matches for kind"), and a release that stops rendering is a release
-     that gets uninstalled (#68). A component that changes version is recoverable; that is not.
+     500s the render ("no matches for kind"), and a render that errors freezes the umbrella at its
+     deployed revision with Ready=False/Unavailable carrying the chart's message: no later change
+     (values or versions) applies until the cause is fixed, and it retries every reconcile
+     (core-provider source at 83fb858, composition.go:521-526, 1876). A component that changes
+     version is recoverable; that is not.
 
      # THE COST, which is real and silent
 
@@ -504,7 +507,9 @@ krateo.io/composition-version
      The label is preferred because a held write must change nothing (osh.holdValues). The fallback
      is for a label that is absent (an object written before the policy existed, or with the label
      removed by hand) or names a version no longer served: emitting there would 500 the render ("no
-     matches for kind"), and a release that stops rendering is uninstalled (#68). <emitVer> is
+     matches for kind"), and a render that errors freezes the umbrella at its deployed revision with
+     Ready=False/Unavailable, applying no later change until fixed and retrying every reconcile
+     (core-provider source at 83fb858, composition.go:521-526, 1876). <emitVer> is
      served by construction -- the gate already passed on it -- so the answer is always a version
      the cluster serves, which is the invariant osh.resolveVersion keeps for a live object (#166). */}}
 {{- define "osh.holdVersion" -}}
@@ -1232,9 +1237,12 @@ krateo-openstack-node-reader
      core-provider's generated role grants the controller `customresourcedefinitions
      get/list/watch` -- which is why the $crds lookup in compositions.yaml works -- and no
      `nodes` rule at all. An unguarded node lookup would therefore make every reconcile of this
-     umbrella error, and a Helm release that stops rendering is a Helm release that gets
-     uninstalled: #68, on every cluster, immediately. `helm template` could never have caught
-     it, because with no cluster the lookup is never attempted at all.
+     umbrella error. A render that errors does not uninstall the release: the umbrella stays at its
+     deployed revision with Ready=False/Unavailable carrying the chart's message, no later change
+     (values or versions) applies until the cause is fixed, and it retries every reconcile
+     (core-provider source at 83fb858, composition.go:521-526, 1876). That would hold on every
+     cluster, immediately. `helm template` could never have caught it, because with no cluster
+     the lookup is never attempted at all.
 
      So the permission is granted out of band, by an administrator applying the release asset
      blueprints/openstack/node-reader-rbac.yaml, and this reads back whether that grant is in

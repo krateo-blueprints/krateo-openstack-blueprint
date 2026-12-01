@@ -27,8 +27,10 @@
 # (osh.nodeReadGranted) reads this ClusterRole back and withholds the node lookup until it is
 # present and sufficient, because a refused `lookup` is not an empty `lookup`: Helm returns an
 # empty map only for a NotFound, and a Forbidden comes back as a template error that fails the
-# WHOLE render -- on every reconcile, and a Helm release that stops rendering is a Helm release
-# that gets uninstalled. So an install without this file behaves exactly as it did before the
+# WHOLE render -- on every reconcile. A render that errors does not uninstall the release: the
+# umbrella stays at its deployed revision with Ready=False/Unavailable carrying the chart's
+# message, no later change (values or versions) applies until the cause is fixed, and it retries
+# every reconcile (core-provider source at 83fb858, composition.go:521-526, 1876). So an install without this file behaves exactly as it did before the
 # check existed, and an install with it gets told what to label before anything is created.
 #
 # It is applied by an administrator rather than created by the chart on purpose. The controller
