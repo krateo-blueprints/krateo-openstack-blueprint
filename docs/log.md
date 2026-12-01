@@ -11,6 +11,35 @@ timestamp: 2026-08-11T00:00:00Z
 
 Curated history; release notes live in GitHub Releases.
 
+## 2026-12
+
+- **Docker Hub re-pushed `redis:7.2.17`.** The scheduled image-scan (run 46473352964, 2026-11-30) failed its `inventory` job: the
+  tag serves `sha256:8ee762cf…`, not the recorded `sha256:5b816bb3…`. The chart references the image by tag with
+  `IfNotPresent`, so a fresh install or a rescheduled pod would have pulled the new bytes unseen.
+  - **Measured:** the new build is the official image rebuilt on 2026-11-24 from a newer docker-library-redis commit on a refreshed
+    `bookworm-slim`. Trivy 0.76.1 with the workflow's flags, both digests, amd64 and arm64: the same 89 packages at the same versions,
+    the same 1 CRITICAL (zlib1g CVE-2023-45853, allowlisted) and 38 HIGH, no CVE appearing or disappearing.
+- **This change is the first half of the repo's rule for it** ("mirror any Docker Hub image whose recorded digest moves under a
+  version tag", docs/supply-chain.md): `hack/image-mirror.yaml` copies `redis:7.2.17@sha256:8ee762cf…` to
+  `ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124` (the build date, never moved), and the recorded digest in
+  `hack/images.yaml` is set to the one mirrored, which `image-mirror.py --check` requires.
+- **The chart still runs the Docker Hub tag.** `image-mirror.py --apply` runs on push to main; only then does the mirror exist, and the
+  inventory cannot record an image that does not yet pull anonymously. Pointing the chart at the mirror is the second half.
+
+- **Rule 4 of `validate-credentials.py` never ran in CI.** It compares the roots the latest release tag shipped with the roots the
+  tree has, and finds the tag with `git tag --list '0.*'`. The `capability-roles` job checked out at depth 1, with no tags, so the
+  list was empty and the rule skipped without a word.
+  - **Found by:** a local run with tags failed on `openstack-credential-ceph-client-cinder`, `ceph-client-glance` and `ceph-mon-host`
+    at main 23b7579, where CI was green.
+- **When it did run, it was wrong.** It compared against the items left after `source: provided` ones were set aside for the checks
+  that are about generated roots, so three roots still in `values.yaml` read as removed. A provided root is still a Secret name an
+  install holds, so the comparison now uses every item.
+- **The fix, three parts:** the comparison uses the unfiltered item set; no `0.*` tag (or a tag whose `values.yaml` cannot be read)
+  is a failure that says to fetch tags, never a skip; `capability-roles` checks out with `fetch-depth: 0`.
+- **The guard:** `hack/validate-credential-roots.py` plants a history where a provided root disappears after the tag (fails), a
+  renamed root (fails), the same roots (passes), a repository with no tag, a tag without `values.yaml`, and a `--depth 1 --no-tags`
+  clone of this tree (each fails), and this tree against its latest tag (passes).
+
 ## 2026-11
 
 - **Chart comments said a render error uninstalls the release (#498).** They cited #68, which is a different mechanism.
