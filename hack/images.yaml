@@ -184,7 +184,7 @@ images:
     - helm_tests
     - redis
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -193,7 +193,7 @@ images:
     - linux/arm/v7
     - linux/arm64/v8
     - linux/ppc64le
-    digest: sha256:5b816bb37d9707a70f10ef5002ecf8ee431750d397010fc4314c93dca887962f
+    digest: sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc
 - image: docker.io/nginx:1.13.3
   registry: docker.io
   repository: library/nginx
