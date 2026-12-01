@@ -15,4 +15,9 @@
 # component's componentValues (images.tags), and the digest recorded here tells them what to copy.
 # Empty since 2026-11-24: the four Kolla gnocchi images mirrored here were the base of the builds in hack/image-build.yaml
 # (#454), which the chart runs now. The mirrored tags stay published.
-mirrors: []
+mirrors:
+  - source: docker.io/library/redis:7.2.17
+    digest: sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc
+    target: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
+    issue: 'docker.io/library/redis:7.2.17 was re-pushed upstream (image-scan run 46473352964, 2026-11-30: the tag now serves sha256:8ee762cf, not the recorded sha256:5b816bb3). The mirror holds the bytes that serve it now; same 89 packages and same CVEs on amd64 and arm64.'
+
