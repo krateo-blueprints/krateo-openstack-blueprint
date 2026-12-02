@@ -1138,6 +1138,159 @@
         }
       }
     },
+    "external": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "title": "External networking",
+      "description": "Provider networks and floating IPs (#307). Unset changes nothing. uplinks: the NIC br-ex is wired to on each node (neutron auto_bridge_add): default for every node the OVS agent runs on, byLabel and byHost for the nodes they select; the OVS agent's init refuses an uplink that does not exist, carries the default route or holds an IPv4 address. mtu: the external physnet's MTU (ML2 physical_network_mtus). networks: one external network and subnet each, created by the neutron-kog operator (0.2.0 or later, in the release's namespace) from NeutronNetwork and NeutronSubnet CRs this release renders; needs uplinks and kogCredentials.enabled. A vlan network's segmentationId must not be edited after creation (oasgen-provider#960). Removing a network removes its CRs, and neutron-kog then asks neutron to delete it (neutron refuses while ports or floating IPs use it). README \"External networks\".",
+      "additionalProperties": false,
+      "properties": {
+        "uplinks": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "description": "The interface each node's br-ex is wired to. A node matched by several entries takes helm-toolkit's DaemonSet-override precedence: byHost over byLabel (the last label entry highest) over default.",
+          "properties": {
+            "default": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.:@-]{1,15}$",
+              "description": "The interface on every node the OVS agent runs on that no byLabel or byHost entry selects. Compute nodes without that NIC make the agent refuse to start there: use byLabel for the network nodes alone when only they have it."
+            },
+            "byLabel": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "description": "The interface for the nodes carrying a label.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "key",
+                  "value",
+                  "interface"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "value": {
+                    "type": "string"
+                  },
+                  "interface": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.:@-]{1,15}$",
+                    "description": "A Linux interface name (at most 15 characters): a dedicated NIC or VLAN interface that holds no IPv4 address and not the node's default route."
+                  }
+                }
+              }
+            },
+            "byHost": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "description": "The interface for one node, by its kubernetes.io/hostname.",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.:@-]{1,15}$",
+                "description": "A Linux interface name (at most 15 characters): a dedicated NIC or VLAN interface that holds no IPv4 address and not the node's default route."
+              }
+            }
+          }
+        },
+        "mtu": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 576,
+          "maximum": 9216,
+          "description": "The external physnet's MTU, passed as ML2 physical_network_mtus external:<mtu>. Unset: neutron's global_physnet_mtu."
+        },
+        "networks": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "description": "External (provider) networks, each created with its subnet by neutron-kog.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "cidr",
+              "gateway",
+              "allocationPools"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]{0,40}[a-z0-9])?$",
+                "description": "The network's name in neutron, and, as external-<name>, the name of its CRs. Lowercase letters, digits and dashes."
+              },
+              "physnet": {
+                "type": "string",
+                "default": "external",
+                "description": "The physical network, one that maps to br-ex in neutron's bridge_mappings (default external)."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "flat",
+                  "vlan"
+                ],
+                "default": "flat"
+              },
+              "segmentationId": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4094,
+                "description": "The VLAN id. Required for vlan, refused for flat. Must not be edited after creation (oasgen-provider#960)."
+              },
+              "cidr": {
+                "type": "string",
+                "pattern": "^[0-9.]+/([0-9]|[12][0-9]|3[0-2])$",
+                "description": "The subnet, IPv4 (for example 203.0.113.0/24)."
+              },
+              "gateway": {
+                "type": "string",
+                "pattern": "^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$",
+                "description": "The physical router's address on this segment: inside the cidr and outside every pool."
+              },
+              "allocationPools": {
+                "type": "array",
+                "minItems": 1,
+                "description": "The floating IP and router-gateway ranges: inside the cidr, not overlapping, and not holding the gateway.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "start",
+                    "end"
+                  ],
+                  "properties": {
+                    "start": {
+                      "type": "string",
+                      "pattern": "^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$"
+                    },
+                    "end": {
+                      "type": "string",
+                      "pattern": "^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "kogCredentials": {
       "type": [
         "object",
