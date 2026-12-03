@@ -109,11 +109,11 @@ true
      binding), all cluster-scoped and all by name.
 
      Why these lookups cannot abort the render: a refused `lookup` is a template error, not an
-     empty result (see osh.nodeReadGranted). The render identity under Krateo is
+     empty result (see the comment above osh.nodeLabelsWanted in _helpers.tpl). The render identity under Krateo is
      composition-dynamic-controller's service account, whose role core-provider generates from
      chart-inspector, and chart-inspector traces every API request the chart makes during a
      server-side render, lookups included -- which is why the CRD lookup in compositions.yaml and
-     the ClusterRole/ClusterRoleBinding lookups in osh.nodeReadGranted already work. These are
+     the node lookup in compositions.yaml already work. These are
      traced the same way. A NotFound is the empty result, which is the fresh-cluster case. */ -}}
 {{- define "capabilities.liveObjects" -}}
 {{- $top := . -}}

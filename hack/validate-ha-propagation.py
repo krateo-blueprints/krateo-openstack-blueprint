@@ -477,7 +477,7 @@ def part3(uv, ha_specs, tmp):
 # --- 4. the node refusal --------------------------------------------------------------------------------------------
 def part4(u):
     comp = open(os.path.join(UMBRELLA, "templates", "compositions.yaml")).read()
-    nodes_at = comp.find("{{- $nodes := list }}")
+    nodes_at = comp.find('{{- $nodes := ((lookup "v1" "Node" "" "").items | default list) }}')
     call = comp.find('include "osh.requireHaNodes" (list $ $nodes)')
     loop = comp.find("{{- range $c := .Values.components }}")
     if call < 0 or nodes_at < 0 or not (nodes_at < call < loop):
