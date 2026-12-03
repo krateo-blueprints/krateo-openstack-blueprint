@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Write the files a reader applies by URL from a release, stamped for VERSION, into OUT_DIR:
 #   compositiondefinition-<component>.yaml   every blueprints/*/compositiondefinition.yaml
-#   node-reader-rbac.yaml                    copied: no placeholder
 #   portal-visibility-rbac.yaml              rendered from the openstack-capabilities chart (one source)
 #   example-<name>.yaml                      every examples/*.yaml, COMPOSITION_API_VERSION stamped
 #
@@ -49,15 +48,6 @@ if [ "$cds" -eq 0 ]; then
   echo "::error::no blueprints/*/compositiondefinition.yaml under $(pwd); nothing to stage" >&2
   exit 1
 fi
-
-# The node-read grant, published beside the CompositionDefinition it serves. The
-# orchestrator refuses to install components whose pods no node can run, which means
-# listing nodes, which the controller's generated role does not permit -- so without
-# this applied the check skips itself. It is a separate, administrator-applied asset
-# rather than something the chart creates for itself: the chart is able to
-# (`escalate`/`bind` are in that role) and a chart widening its own permissions should
-# be a person's decision. Carries no placeholder, so it is copied, not stamped.
-cp blueprints/openstack/node-reader-rbac.yaml "$OUT/node-reader-rbac.yaml"
 
 # The portal-visibility grant: without it the portal's Blueprints page, which filters
 # CompositionDefinitions by `list` permission in their namespace, shows these to nobody

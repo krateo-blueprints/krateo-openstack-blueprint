@@ -78,7 +78,7 @@
 
      A literal here rather than at the call site, and read back by
      hack/validate-origin-version-pin.py from this one definition, for the same reason
-     osh.nodeReaderName is a literal: it is an agreement with another component, and a rename on
+     this is a literal: it is an agreement with another component, and a rename on
      either side produces no error anywhere. The umbrella would simply stop finding a stamp,
      fall back to the current version on every component, and silently stop pinning. Confirmed against core-provider
      pkg/meta/meta.go (AnnotationKeyOriginVersion) and against a live CR on a0-openstack-d3. */}}
@@ -1185,133 +1185,49 @@ true
 {{- if and (kindIs "bool" $m.enabled) $m.enabled }}true{{ end -}}
 {{- end -}}
 
-{{/* The name of the ClusterRole and ClusterRoleBinding that let this release read the cluster's
-     nodes. They are NOT rendered by this chart -- they are a release asset
-     (blueprints/openstack/node-reader-rbac.yaml) that an administrator applies alongside the
-     CompositionDefinition, and this chart only reads them back through osh.nodeReadGranted.
+{{/* THE NODE LOOKUP IS ALWAYS ON, and why that is safe (this replaces a guard and a release
+     asset, osh.nodeReadGranted and node-reader-rbac.yaml, that withheld the lookup until an
+     administrator granted the render identity `nodes` by hand).
 
-     A fixed literal, for the same reason the asset is not templated: the asset has to be
-     installable with `kubectl apply` and the guard has to find it by name, so the name cannot
-     depend on anything either side knows and the other does not. In particular it is NOT
-     stamped with the chart version -- a version-stamped name would leave 0.3.30 hunting for a
-     grant only 0.3.29's asset ever created -- and not with the release name, since one grant
-     per cluster covers every Openstack Composition in the namespace the binding names.
-
-     Both halves of that agreement are checked: hack/validate-node-label-preconditions.py
-     asserts that this literal is the name the asset actually declares, because a rename on
-     either side produces no error anywhere -- the guard simply never finds the grant and the
-     precondition silently stops being enforced. */}}
-{{- define "osh.nodeReaderName" -}}
-krateo-openstack-node-reader
-{{- end -}}
-
-{{/* Returns "true" when this release may list the cluster's nodes, which is the only safe
-     precondition for looking them up.
-
-     Why a guard at all -- the measurement that forced it. `lookup` does NOT return empty when
-     it is refused. Helm returns an empty map only for a NotFound; every other API error,
-     Forbidden included, comes back as a template error and fails the WHOLE render.
-
-     That sentence says "every other API error" but the repro below exercises ONE kind, so read
-     on its own it is a measurement of the node lookup generalised by assertion. The source is
-     what actually generalises it: helm/helm v3.19.0, pkg/engine/lookup_func.go, is a single
-     function behind every `lookup` -- Get and List, every GVK -- and it returns
+     What `lookup` does when it is refused. helm/helm v3.19.0, pkg/engine/lookup_func.go is a
+     single function behind every `lookup` -- Get and List, every GVK -- and it returns
      empty-with-nil-error only under `apierrors.IsNotFound(err)`, propagating everything else.
-     There is no 403 branch and IsNotFound is false for one. So EMPTY MEANS LOOKUP DISABLED
-     (`helm template`, no cluster), NEVER DENIED, for CRDs and Compositions as much as for
-     nodes -- which is what makes the two-state existence checks in this file safe. Cited
-     rather than restated so the next reader can check it: the version is pinned and the
-     function is named. (Found by installer, reading the source at the installed version after
-     this comment's claim was offered to them second-hand.)
+     There is no 403 branch. So EMPTY MEANS LOOKUP DISABLED (`helm template`, no cluster), or
+     NotFound, NEVER DENIED; a Forbidden is a template error that fails the whole render. That
+     is what makes the two-state existence checks in this file safe, and it is what an
+     unguarded node lookup would have risked IF the render identity could not list nodes.
 
-     Measured against a real composition-dynamic-controller identity on a 4-node GKE cluster:
+     It can. The identity that renders this chart under Krateo is composition-dynamic-
+     controller's service account, and core-provider derives that account's role from
+     chart-inspector, which traces every API request the chart makes during a server-side render,
+     collection reads (a `lookup` of a set, as the node list is) included, and grants them
+     read-only: chart-inspector's tracer parsePath, core-provider commit c12d2af (#75), first
+     released in 2.13.0. Measured on kind, with a probe chart doing exactly
+     `lookup "v1" "Node" "" ""` and no node-read binding of any kind: it renders and returns the
+     nodes, and the apiserver audit log shows the controller's own service account listing nodes
+     with 200 on the first render, with no 403 for it anywhere. On core-provider 2.13.135 that
+     account is system:serviceaccount:krateo-system:<plural>-<version>; on 2.13.41 it is in the
+     CompositionDefinition's namespace (system:serviceaccount:openstack-system:...). The derived
+     ClusterRole `<release>-<id>-krateo-rbac` carries `nodes get/list/watch` and is bound to that
+     account, wherever it lives.
 
-       $ kubectl auth can-i list nodes --as=system:serviceaccount:openstack:keystones-v0-3-29
-       no
-       $ helm template probe . --dry-run=server \
-           --kube-as-user=system:serviceaccount:openstack:keystones-v0-3-29
-       Error: ... at <lookup "v1" "Node" "" "">: error calling lookup: nodes is forbidden:
-       User "system:serviceaccount:openstack:keystones-v0-3-29" cannot list resource "nodes"
-       at the cluster scope
+     THE DESIGN DOES NOT DEPEND ON WHERE THAT ACCOUNT LIVES, and that is what makes removing the
+     guard safe across versions. Three placements have been recorded:
+     system:serviceaccount:openstack:keystones-v0-3-29 (the account in the Composition's
+     namespace, from the removed guard's comment; an older core-provider, not re-measured),
+     system:serviceaccount:openstack-system:... on 2.13.41 (the CompositionDefinition's
+     namespace; measured), and system:serviceaccount:krateo-system:... on 2.13.135 (measured).
+     On the two measured, the derived ClusterRoleBinding NAMES the account it was derived for, so
+     the grant follows the account. The old grant
+     named a GROUP, system:serviceaccounts:<release namespace>, which covered the controller only
+     while the account lived in that namespace -- on 2.13.41 and 2.13.135 it does not, and the
+     guard would have read the grant as present while the lookup was granted by something else.
 
-     core-provider's generated role grants the controller `customresourcedefinitions
-     get/list/watch` -- which is why the $crds lookup in compositions.yaml works -- and no
-     `nodes` rule at all. An unguarded node lookup would therefore make every reconcile of this
-     umbrella error. A render that errors does not uninstall the release: the umbrella stays at its
-     deployed revision with Ready=False/Unavailable carrying the chart's message, no later change
-     (values or versions) applies until the cause is fixed, and it retries every reconcile
-     (core-provider source at 83fb858, composition.go:521-526, 1876). That would hold on every
-     cluster, immediately. `helm template` could never have caught it, because with no cluster
-     the lookup is never attempted at all.
+     So the minimum core-provider is 2.13.0. Below it the collection read is not traced, the
+     controller cannot list nodes, and this lookup would fail the render.
 
-     So the permission is granted out of band, by an administrator applying the release asset
-     blueprints/openstack/node-reader-rbac.yaml, and this reads back whether that grant is in
-     place. Not granted: the precondition is not measured and the install behaves exactly as it
-     did before the check existed. Granted: the precondition is measured on every reconcile. The
-     shape is the one osh.crdExists already uses for "the component CRDs do not exist yet" --
-     read the cluster for a prerequisite, and answer honestly when it is absent.
-
-     The chart deliberately does not create the grant for itself. It could: `escalate` and `bind`
-     on clusterroles are both in that generated role, and a server-side dry-run create of those
-     two objects as a real controller service account passes admission. But a chart that widens
-     its own permissions is a decision that belongs to a person who can refuse it, and the grant
-     is cluster-scoped node read for a whole namespace's service accounts. Making it an applied
-     asset also makes it auditable: `kubectl get clusterrole krateo-openstack-node-reader` is the
-     answer to "is this check enforced on this cluster".
-
-     It checks the PERMISSION, not merely that objects of those names exist: the ClusterRole must
-     carry a rule that actually covers nodes/list, and the binding must reference that role with
-     THIS namespace's service-account group as a subject. A name-only guard would green-light a
-     lookup that still 403s, and that 403 is the render-aborting error above -- so a guard that
-     is approximately right is not good enough here. Checking the namespace in the subject is
-     what makes installing into a namespace the asset was not edited for a skip rather than a
-     crash.
-
-     Why the asset's subject is a group rather than the controller's own service account is
-     argued in the asset itself: the account's name embeds an irregular plural and the chart
-     version, and either one being wrong turns this guard into that 403.
-
-     When the asset is never applied, this stays "" forever and the precondition is never
-     measured. That is a real cost of the asset-based design -- it is also why
-     templates/node-preconditions-state.yaml writes the skip and its reason into the cluster, so
-     an unenforced check is visible rather than assumed.
-
-     One residual assumption, stated because it is the only way this can still 403: the grant
-     covers service accounts in the release namespace, so the guard is exact for the Krateo path,
-     where the render identity is composition-dynamic-controller's own service account in that
-     namespace (measured: system:serviceaccount:openstack:keystones-v0-3-29 for a Composition in
-     `openstack`). An operator running `helm install` of this chart BY HAND is a kubeconfig user
-     instead, and is not in that group. Cluster-admins -- the documented case -- read nodes
-     anyway; a restricted human user with the grant applied but no node read of their own would
-     get the Forbidden on their terminal. That is a visible error in an interactive command, not
-     a controller silently losing its release, which is why the group is still the right subject;
-     and verified end to end on a real cluster, including that the namespace check turns a
-     mismatched grant into a skip rather than that 403.
-
-     Two named GETs, called ONCE per render from compositions.yaml above the component range.
-     Never call this from inside that range: see osh.crdExists for what a per-component cluster
-     read costs here. */}}
-{{- define "osh.nodeReadGranted" -}}
-{{- $top := index . 0 -}}
-{{- $name := include "osh.nodeReaderName" $top -}}
-{{- $role := lookup "rbac.authorization.k8s.io/v1" "ClusterRole" "" $name -}}
-{{- $binding := lookup "rbac.authorization.k8s.io/v1" "ClusterRoleBinding" "" $name -}}
-{{- $canList := "" -}}
-{{- range $r := (($role).rules | default list) -}}
-{{- if and (or (has "" ($r.apiGroups | default list)) (has "*" ($r.apiGroups | default list))) (or (has "nodes" ($r.resources | default list)) (has "*" ($r.resources | default list))) (or (has "list" ($r.verbs | default list)) (has "*" ($r.verbs | default list))) -}}
-{{- $canList = "true" -}}
-{{- end -}}
-{{- end -}}
-{{- $bound := "" -}}
-{{- if and $binding (eq (($binding.roleRef).name | toString) $name) (eq (($binding.roleRef).kind | toString) "ClusterRole") -}}
-{{- range $s := ($binding.subjects | default list) -}}
-{{- if and (eq ($s.kind | toString) "Group") (eq ($s.name | toString) (printf "system:serviceaccounts:%s" $top.Release.Namespace)) -}}
-{{- $bound = "true" -}}
-{{- end -}}
-{{- end -}}
-{{- end -}}
-{{- if and (eq $canList "true") (eq $bound "true") -}}true{{- end -}}
-{{- end -}}
+     The decision stays a pure function of the node list it is handed (below), and the empty
+     list still means "not measured": `helm template` has no cluster. */}}
 
 {{/* The node labels that the SELECTED components' pods schedule on, as sorted "key=value"
      tokens, space-joined. Pure values arithmetic -- no `lookup` -- so it returns the same
@@ -1417,10 +1333,8 @@ krateo-openstack-node-reader
        nodes EMPTY                                                  SKIP: not measured.
 
      The skip covers both ways the measurement can be unavailable: `lookup` returns nothing
-     under `helm template`, which runs in CI on every pull request, and osh.nodeReadGranted
-     withholds the lookup entirely until the chart's own node-read grant exists. Failing on
-     either would break every pull request in this repo and the first reconcile of every
-     install.
+     under `helm template`, which runs in CI on every pull request. Failing there would break
+     every pull request in this repo.
 
      That skip is legitimate here in a way a CI gate's skip is not, and the difference is worth
      stating because this repo has been bitten by the other kind: four gates printed "SKIP:
@@ -1430,8 +1344,8 @@ krateo-openstack-node-reader
      node list, which genuinely does not exist during `helm template`. And unlike a CI gate this
      is a runtime precondition re-evaluated on every reconcile, so a pass that could not be
      measured now is measured again a minute later; nothing is being waved through for good.
-     templates/node-preconditions-state.yaml writes the skip and its reason into the cluster so
-     the unmeasured case is never silent either.
+     templates/node-preconditions-state.yaml writes what the check wants into the cluster so
+     it is readable without a failing render.
 
      `fail` rather than a rendered warning, because the operator has to be stopped, not
      informed: composition-dynamic-controller surfaces a render error on the Composition's own
