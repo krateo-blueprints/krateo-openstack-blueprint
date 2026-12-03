@@ -477,12 +477,22 @@ def part3(uv, ha_specs, tmp):
 # --- 4. the node refusal --------------------------------------------------------------------------------------------
 def part4(u):
     comp = open(os.path.join(UMBRELLA, "templates", "compositions.yaml")).read()
-    nodes_at = comp.find('{{- $nodes := ((lookup "v1" "Node" "" "").items | default list) }}')
-    call = comp.find('include "osh.requireHaNodes" (list $ $nodes)')
-    loop = comp.find("{{- range $c := .Values.components }}")
-    if call < 0 or nodes_at < 0 or not (nodes_at < call < loop):
-        fail("4: compositions.yaml does not call osh.requireHaNodes with the node list it looks up, above the component "
-             "loop: the refusal would never see a cluster")
+    # Semantics, not a literal anchor: the variable the single node lookup is assigned to must be
+    # the SAME variable handed to osh.requireHaNodes (and to osh.requireNodeLabels), and all of it
+    # above the component loop. A literal anchor on the lookup's spelling broke silently on a
+    # harmless move once; `(list)` or a renamed variable at the call would pass such an anchor
+    # and leave the refusal looking at an empty list on every cluster.
+    code = re.sub(r"\{\{-?\s*/\*.*?\*/\s*-?\}\}", lambda m: "\n" * m.group(0).count("\n"), comp, flags=re.S)
+    assign = re.search(r'\{\{-?\s*\$(\w+)\s*:=\s*\(?\(?\s*lookup\s+"v1"\s+"Node"', code)
+    loop = code.find("{{- range $c := .Values.components }}")
+    if not assign:
+        fail("4: compositions.yaml does not assign the node lookup to a variable above the component loop")
+    var = assign.group(1)
+    for helper in ("osh.requireHaNodes", "osh.requireNodeLabels"):
+        m = re.search(r'include\s+"%s"\s+\(list\s+\$\s+(?:\$sel\s+)?\$%s\)' % (re.escape(helper), re.escape(var)), code)
+        if not m or not (assign.start() < m.start() < loop):
+            fail("4: compositions.yaml does not call %s with $%s, the variable the node lookup assigned, above the "
+                 "component loop: the refusal would never see a cluster" % (helper, var))
     probe = os.path.join(u, "templates", "zz-gate-ha-probe.yaml")
     if os.path.exists(probe):
         os.unlink(probe)
