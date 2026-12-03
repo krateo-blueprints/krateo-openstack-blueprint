@@ -15,6 +15,34 @@ charts:
         sso:
           logout:
             sessionMaxTtl: 4h
+    # What a render with NO values must contain: the objects the chart carries for the installer
+    # (the installer may not hand-apply anything), with today's names, namespace and subjects.
+    # The portal-visibility pair was the hand-applied portal-visibility-rbac.yaml; its groups are
+    # the portal's default blueprints-page.readerGroups.
+    rendersWithNoValues:
+      - kind: Role
+        name: krateo-openstack-blueprints-viewer
+        namespace: openstack-system
+        annotations:
+          helm.sh/resource-policy: keep
+        labels:
+          app.kubernetes.io/name: openstack
+          app.kubernetes.io/component: portal-visibility
+      - kind: RoleBinding
+        name: krateo-openstack-blueprints-viewer
+        namespace: openstack-system
+        annotations:
+          helm.sh/resource-policy: keep
+        labels:
+          app.kubernetes.io/name: openstack
+          app.kubernetes.io/component: portal-visibility
+        roleRef: krateo-openstack-blueprints-viewer
+        subjects:
+          - Group/admins
+          - Group/devs
+    # The release asset generated from this chart (hack/stage-release-assets.sh) that must hold the
+    # same objects, for readers who apply it without installing the chart.
+    releaseAsset: portal-visibility-rbac.yaml
     # An override that blanks a field the templates dereference. It is valid for the schema
     # (a deployer may set it) and must be refused at render time with the sentence below.
     blankedOverrides:
@@ -22,3 +50,7 @@ charts:
         message: serviceContract.service.name is empty
       - set: serviceContract.capabilities=null
         message: serviceContract.capabilities is empty
+      - set: portalVisibility=null
+        message: portalVisibility is unset
+      - set: portalVisibility.groups=null
+        message: portalVisibility.groups is empty

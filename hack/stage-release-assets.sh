@@ -2,7 +2,7 @@
 # Write the files a reader applies by URL from a release, stamped for VERSION, into OUT_DIR:
 #   compositiondefinition-<component>.yaml   every blueprints/*/compositiondefinition.yaml
 #   node-reader-rbac.yaml                    copied: no placeholder
-#   portal-visibility-rbac.yaml              copied: no placeholder
+#   portal-visibility-rbac.yaml              rendered from the openstack-capabilities chart (one source)
 #   example-<name>.yaml                      every examples/*.yaml, COMPOSITION_API_VERSION stamped
 #
 # The ONE copy of this logic. release-tag.yaml uploads OUT_DIR to the GitHub release of the tag;
@@ -61,8 +61,25 @@ cp blueprints/openstack/node-reader-rbac.yaml "$OUT/node-reader-rbac.yaml"
 
 # The portal-visibility grant: without it the portal's Blueprints page, which filters
 # CompositionDefinitions by `list` permission in their namespace, shows these to nobody
-# but cluster administrators. No placeholder, so copied, not stamped.
-cp blueprints/openstack/portal-visibility-rbac.yaml "$OUT/portal-visibility-rbac.yaml"
+# but cluster administrators. The openstack-capabilities chart renders it (templates/
+# portal-visibility.yaml), so the Krateo installer, which installs that chart, applies nothing
+# by hand. The file published here is that same template rendered with the chart's defaults:
+# one source, for readers who `kubectl apply` it without installing the chart.
+asset_tmp=$(mktemp -d)
+trap 'rm -rf "$asset_tmp"' EXIT
+cp -R blueprints/openstack/capabilities "$asset_tmp/chart"
+sed -i.bak "s/CHART_VERSION/${VERSION}/g" "$asset_tmp/chart/Chart.yaml" "$asset_tmp/chart/values.yaml" "$asset_tmp/chart/values.schema.json"
+{
+  echo "# GENERATED from blueprints/openstack/capabilities/templates/portal-visibility.yaml, rendered with the chart's"
+  echo "# defaults by hack/stage-release-assets.sh. Do not edit: the openstack-capabilities chart is the source."
+  echo "#"
+  echo "# Makes the OpenStack blueprints visible on the Krateo portal's Blueprints page. Apply once per cluster:"
+  echo "#   kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${VERSION}/portal-visibility-rbac.yaml"
+  echo "# The Role and RoleBinding grant get/list/watch on CompositionDefinitions in openstack-system to the groups"
+  echo "# admins and devs, the portal's default blueprints-page.readerGroups. If your portal overrides that value,"
+  echo "# install the openstack-capabilities chart with portalVisibility.groups set instead."
+  helm template portal-visibility "$asset_tmp/chart" --show-only templates/portal-visibility.yaml | grep -v '^# Source:'
+} > "$OUT/portal-visibility-rbac.yaml"
 
 # The example Compositions carry COMPOSITION_API_VERSION for the same reason the CDs
 # carry CHART_VERSION: core-provider derives the served group version from the chart

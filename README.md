@@ -310,15 +310,13 @@ kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint
 # instead make every upgrade quietly stop checking.) Re-applying it is harmless.
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/node-reader-rbac.yaml
 
-# Makes the 37 CompositionDefinitions visible on the portal's Blueprints page, which shows a user
-# only the definitions in namespaces where they may `list compositiondefinitions`. It grants that
-# in `openstack-system` to the groups `admins` and `devs`, the portal's default
-# `blueprints-page.readerGroups`; edit the subjects if your portal install overrides that value.
-# Once per cluster. Published from 0.3.37 on: with an older BP_VERSION, take it from that tag.
-kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/portal-visibility-rbac.yaml
-
-# The capability roles (openstack-view, -provision, -decommission, -compute-tier-guard) and the
-# compute-tier admission guard. Once per cluster, and BEFORE the first Openstack instance: the
+# The capability roles (openstack-view, -provision, -decommission, -compute-tier-guard), the
+# compute-tier admission guard, and the grant that makes the 37 CompositionDefinitions visible on
+# the portal's Blueprints page (a Role and RoleBinding in `openstack-system` giving `list
+# compositiondefinitions` to the groups `admins` and `devs`, the portal's default
+# `blueprints-page.readerGroups`; set `portalVisibility.groups` if your portal overrides that
+# value, `portalVisibility.enabled=false` to opt out). The grant was a separate
+# `portal-visibility-rbac.yaml` you applied by hand; it is now part of this chart. Once per cluster, and BEFORE the first Openstack instance: the
 # provision role is what lets a non-admin create that instance, and the guard has to exist to
 # see that create. Published from 0.3.48 on; up to 0.3.47 the instance's own release rendered
 # them, so with an older BP_VERSION skip this. Needs helm 3.17 or later for --take-ownership,
@@ -859,7 +857,13 @@ second environment needs a second cluster.
 From 0.3.48 these objects come from the per-cluster chart `openstack-capabilities`:
 - the four capability ClusterRoles (`openstack-view`, `-provision`, `-decommission`,
   `-compute-tier-guard`);
-- the compute-tier `ValidatingAdmissionPolicy` and its binding.
+- the compute-tier `ValidatingAdmissionPolicy` and its binding;
+- the portal-visibility grant: the Role and RoleBinding `krateo-openstack-blueprints-viewer` in `openstack-system`, which let the
+  groups `admins` and `devs` (`portalVisibility.groups`) list CompositionDefinitions so the portal's Blueprints page shows
+  the blueprints. Until this version you applied it by hand from the `portal-visibility-rbac.yaml` release asset. That asset
+  is still published, generated from this chart's template with its defaults (one source), for readers who do not install
+  the chart. Both objects carry `helm.sh/resource-policy: keep`. Objects rendered through a Composition also carry
+  core-provider's own labels (`krateo.io/composition-*`, `app.kubernetes.io/managed-by`) beside the two the chart sets.
 
 An administrator installs the chart once per cluster, before any `Openstack` instance (the
 `helm upgrade --install` in the install steps above).

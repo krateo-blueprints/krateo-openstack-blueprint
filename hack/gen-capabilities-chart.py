@@ -13,6 +13,9 @@ per-cluster chart has no hand-written copy. Three files are generated from the u
 
   templates/_capabilities.tpl   byte-for-byte copy of the umbrella's
   values.yaml                   the umbrella's `serviceContract:` block, verbatim with comments
+  portal-visibility.{values.yaml,schema.json}  hand-written, beside the chart: the one part of
+                                values.yaml and values.schema.json that is not the umbrella's;
+                                appended and merged in below
   values.schema.json            the umbrella's `serviceContract` schema and the definitions it
                                 references, so a deployer's serviceContract override is
                                 validated identically by both charts. The top level is left
@@ -117,6 +120,15 @@ def generate(root: Path) -> dict:
         + block
     )
 
+    # The one part of this chart's values that is not the umbrella's: the portal-visibility
+    # grant. Hand-written beside the chart, merged in here so values.yaml and values.schema.json
+    # stay a single generated pair and the schema is derived from the same defaults.
+    target = root / "blueprints" / "openstack" / "capabilities"
+    pv_values = (target / "portal-visibility.values.yaml").read_text()
+    pv_schema = json.loads((target / "portal-visibility.schema.json").read_text())
+    pv_defaults = yaml.safe_load(pv_values)
+    values += pv_values
+
     schema_in = json.loads((umbrella / "values.schema.json").read_text())
     sc = schema_in["properties"]["serviceContract"]
     schema = drop_defaulted_required({
@@ -134,9 +146,10 @@ def generate(root: Path) -> dict:
         ],
         "properties": {
             "serviceContract": sc,
+            "portalVisibility": pv_schema,
         },
         "definitions": referenced_definitions(sc, schema_in.get("definitions", {}), {}),
-    }, umbrella_values)
+    }, {**umbrella_values, **pv_defaults})
 
     return {
         TPL: (umbrella / TPL).read_text(),
