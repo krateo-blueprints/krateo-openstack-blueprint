@@ -76,6 +76,7 @@
        in _helpers.tpl). Under `helm template` there is no cluster and the lookup returns
        nothing, which osh.requireNodeLabels reads as "not measured" rather than as a failure. */ -}}
 {{- $nodes := ((lookup "v1" "Node" "" "").items | default list) }}
+{{- include "osh.requireNodesListed" (list $ $crds $nodes) -}}
 {{- include "osh.requireNodeLabels" (list $ $sel $nodes) -}}
 {{- include "osh.requireStorageNotOverridden" (list $) -}}
 {{- include "osh.requireCephReadGrant" (list $) -}}
