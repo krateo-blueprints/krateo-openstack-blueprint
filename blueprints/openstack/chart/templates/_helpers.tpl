@@ -1361,6 +1361,26 @@ true
 {{- end -}}
 {{- end -}}
 
+{{/* osh.requireNodesListed (list $ $crds $nodes): on a LIVE cluster an empty node list means the node
+     check did not run, and that must be refused rather than read as "not measured".
+
+     osh.requireNodeLabels passes on an empty list, which is right under `helm template`: no
+     cluster, nothing to measure. On a real cluster it is the silent skip the removed node-read
+     guard produced. The two are told apart by the CRD listing this render already fetched ($crds,
+     the lookup osh.crdExists uses): a real cluster always serves CRDs (the apiextensions API's
+     own and this release's), `helm template` returns none. No new lookup is added.
+
+     A pure function of its arguments, so hack/validate-node-label-preconditions.py exercises all
+     four combinations with synthetic lists. Reaching the fail means the render identity got a
+     cluster's CRDs and no nodes, i.e. it may not list nodes, which is what core-provider < 2.13.0
+     does. */}}
+{{- define "osh.requireNodesListed" -}}
+{{- $crds := index . 1 | default list -}}{{- $nodes := index . 2 | default list -}}
+{{- if and (gt (len $crds) 0) (eq (len $nodes) 0) -}}
+{{- fail "the cluster returned no nodes to the node-label check, although it serves CustomResourceDefinitions: the render identity may not list nodes. core-provider >= 2.13.0 is required, so that the render may list nodes (it derives the controller's role from the requests the chart makes); upgrade core-provider, or check `kubectl get nodes` as the controller's service account." -}}
+{{- end -}}
+{{- end -}}
+
 {{- /* osh.credentialRefs (list $ $c): the credential REFERENCES component $c receives (#228), as a
        YAML dict to merge into its spec. For each id in $c.credentials, the item of
        .Values.credentials.items with that id contributes {store, secret, key} at the item's dotted

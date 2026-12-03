@@ -294,7 +294,7 @@ kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint
 # core-provider 2.13.0 or later: from then on core-provider derives the controller's role from the
 # requests the chart makes while rendering, the node list included, so the controller may read
 # nodes without a grant from you. On an older core-provider the node read is refused and the
-# render fails, so upgrade core-provider first. What the check wants on this cluster:
+# render is refused with "the cluster returned no nodes to the node-label check", so upgrade core-provider first. What the check wants on this cluster:
 #
 #   kubectl -n openstack get cm openstack-node-label-preconditions -o yaml
 

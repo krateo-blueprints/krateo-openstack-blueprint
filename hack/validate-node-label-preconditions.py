@@ -542,6 +542,76 @@ EXPECTED = {
 checks = 0
 enforced = set()
 
+# ---------------------------------------------------------------------------
+# Part 4b: an empty node list on a LIVE cluster is a failure, not "not measured".
+# ---------------------------------------------------------------------------
+# osh.requireNodeLabels passes on an empty list, correct under `helm template` (no cluster). On a
+# real cluster the same empty list means the check silently did not run -- the skip the removed
+# guard produced. The two are told apart by the CRD listing the render already fetched ($crds): a
+# real cluster serves CRDs, `helm template` returns none. osh.requireNodesListed is a pure
+# function of (crds, nodes), exercised here for all four combinations, and compositions.yaml must
+# call it with the variables the two lookups assigned. A synthetic `$crds` is how this gate
+# stands in for a live cluster: nothing here injects a lookup into the real `helm template`
+# render, which is the "no CRDs, no nodes" case and is asserted to pass below (the baseline).
+_LIVE_PROBE = """{{- $crds := CRDS }}
+{{- $nodes := NODES }}
+{{- include "osh.requireNodesListed" (list $ $crds $nodes) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gate-live-probe
+"""
+_CRD = '(dict "metadata" (dict "name" "gate-crd"))'
+_NODE = '(dict "metadata" (dict "name" "gate-node-0" "labels" (dict)))'
+
+
+def live_probe(crds, nodes):
+    (PROBE_CHART / "templates/zz-gate-live-probe.yaml").write_text(
+        _LIVE_PROBE.replace("CRDS", f"list {_CRD}" if crds else "list").replace(
+            "NODES", f"list {_NODE}" if nodes else "list"))
+    try:
+        return subprocess.run(
+            ["helm", "template", "gate", str(PROBE_CHART), "--kube-version", "1.36.0"],
+            capture_output=True, text=True)
+    finally:
+        (PROBE_CHART / "templates/zz-gate-live-probe.yaml").unlink()
+
+
+for crds, nodes, must_fail, what in (
+    (False, False, False, "no CRDs and no nodes (`helm template`: no cluster)"),
+    (False, True, False, "no CRDs, nodes present"),
+    (True, True, False, "CRDs and nodes (a healthy live cluster)"),
+    (True, False, True, "CRDs but NO nodes (a live cluster the render identity cannot list nodes of)"),
+):
+    out = live_probe(crds, nodes)
+    checks += 1
+    if must_fail and (out.returncode == 0 or "returned no nodes to the node-label check" not in out.stderr):
+        problems.append(
+            f"4b: {what} rendered (exit {out.returncode}) without the refusal "
+            "'the cluster returned no nodes to the node-label check'. An empty node list on a "
+            "live cluster would read as 'not measured' and the check would be silently off")
+    elif not must_fail and out.returncode != 0:
+        tail = out.stderr.strip().splitlines()[-1][:300] if out.stderr.strip() else ""
+        problems.append(f"4b: {what} was REFUSED -- {tail}. Only a live cluster with no nodes may be")
+
+wire_assign = re.search(r'\{\{-?\s*\$(\w+)\s*:=\s*\(?\(?\s*lookup\s+"v1"\s+"Node"', compositions_code)
+crd_assign = re.search(r'\{\{-?\s*\$(\w+)\s*:=\s*\(?\s*lookup\s+"apiextensions\.k8s\.io/v1"\s+"CustomResourceDefinition"',
+                       compositions_code)
+if not wire_assign or not crd_assign:
+    problems.append("4b: cannot find the node and CRD lookups in compositions.yaml to check what the "
+                    "live-cluster refusal is called with")
+else:
+    call = re.search(r'include\s+"osh\.requireNodesListed"\s+\(list\s+\$\s+\$(\w+)\s+\$(\w+)\)',
+                     compositions_code)
+    range_pos = next((m.start() for m in re.finditer(r"range\s+\$c\s*:=", compositions_code)), len(compositions_code))
+    if (not call or call.group(1) != crd_assign.group(1) or call.group(2) != wire_assign.group(1)
+            or call.start() > range_pos):
+        problems.append(
+            "4b: compositions.yaml does not call osh.requireNodesListed with the CRD list and the node "
+            f"list its lookups assigned (${crd_assign.group(1)}, ${wire_assign.group(1)}), above the "
+            "component loop: an empty node list on a live cluster would pass as 'not measured'")
+
 for label, extra in SELECTIONS:
     # No cluster at all: must render. This is `helm template`, which runs in CI on every pull
     # request and on each of these four selections, and the first reconcile of every install,
