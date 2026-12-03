@@ -288,27 +288,15 @@ BP_VERSION=0.3.74
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
-# ...and let the orchestrator read node labels, so the check above can actually run. Krateo's
-# composition-dynamic-controller renders this chart under a service account whose generated role
-# grants it CRDs and not nodes, so without this the orchestrator cannot see the labels and skips
-# the check -- silently and deliberately, because a refused Helm `lookup` is not an empty one: it
-# is a template error that would fail the render on every reconcile, freezing the release at its
-# deployed revision (Ready=False, no later change applies) until the cause is fixed. Applied by you, rather than taken by the chart, because it is a
-# cluster-scoped read for every service account in the namespace.
+# The orchestrator checks node labels on EVERY render, with nothing to apply for it. Every component
+# pins its pods to a node label that nothing in the charts creates (the label table
+# above), and it refuses to install a component whose label no node carries. It needs
+# core-provider 2.13.0 or later: from then on core-provider derives the controller's role from the
+# requests the chart makes while rendering, the node list included, so the controller may read
+# nodes without a grant from you. On an older core-provider the node read is refused and the
+# render is refused with "the cluster returned no nodes to the node-label check", so upgrade core-provider first. What the check wants on this cluster:
 #
-#   kubectl get clusterrole krateo-openstack-node-reader   # is the check enforced on this cluster
 #   kubectl -n openstack get cm openstack-node-label-preconditions -o yaml
-#                                                          # was it measured, and what does it want
-#
-# Edit the namespace in its ClusterRoleBinding subject if you install anywhere but `openstack`.
-#
-# APPLY IT ONCE PER CLUSTER, NOT PER RELEASE. Its two objects are named
-# krateo-openstack-node-reader with no version in them, and the chart looks for that same fixed
-# name, so one application covers every later release and every upgrade. (Deliberately: a
-# version-pinned grant of this kind is a known failure -- it wedges each new release's fresh
-# service account with `nodes is forbidden` until someone grants it by hand, and here it would
-# instead make every upgrade quietly stop checking.) Re-applying it is harmless.
-kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/node-reader-rbac.yaml
 
 # Makes the 37 CompositionDefinitions visible on the portal's Blueprints page, which shows a user
 # only the definitions in namespaces where they may `list compositiondefinitions`. It grants that
@@ -2067,8 +2055,8 @@ ha:
   memcached replica without `ha` is refused. Switching `ha` on starts the cache empty; nothing else is lost.
 - **The node refusal:** with `ha`, the render is refused while fewer than 3 nodes carry
   `openstack-control-plane=enabled`. The replicas use required anti-affinity, one per node, so on fewer nodes the rest
-  would stay Pending. The check needs the node-read grant (`node-reader-rbac.yaml`); without it, the ConfigMap
-  `<release>-node-label-preconditions` says the nodes were not measured.
+  would stay Pending. The check runs on every render (core-provider 2.13.0 or later); `<release>-node-label-preconditions` says what it
+  wants.
 - **Off changes nothing:** every chart renders as it always has.
 
 **RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Above

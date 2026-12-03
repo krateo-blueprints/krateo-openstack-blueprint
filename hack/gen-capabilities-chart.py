@@ -67,6 +67,34 @@ def referenced_definitions(node, definitions, out):
     return out
 
 
+def drop_defaulted_required(schema, defaults):
+    """The CRD-facing schema says what a deployer MAY supply, not what the chart needs.
+
+    The installer installs this chart as a Composition with no values, and its CRD is built from
+    this schema alone, so a `required` naming a key that values.yaml supplies refuses the empty
+    object and any partial override. Walk the schema beside the defaults and drop every
+    `required` entry the defaults supply, through `properties` only. Not through `items`
+    (an array override replaces the default wholesale, so its items must be complete), nor
+    through if/then/allOf (those apply only when the deployer set the condition), nor into an
+    object the defaults do not have (a deployer who supplies it supplies it whole). Completeness
+    of the merged values is asserted at render time by capabilities.assertContract.
+    """
+    out = dict(schema)
+    if "required" in out:
+        kept = [k for k in out["required"] if k not in defaults]
+        if kept:
+            out["required"] = kept
+        else:
+            del out["required"]
+    props = out.get("properties")
+    if props:
+        out["properties"] = {
+            k: drop_defaulted_required(v, defaults[k]) if isinstance(defaults.get(k), dict) else v
+            for k, v in props.items()
+        }
+    return out
+
+
 def generate(root: Path) -> dict:
     umbrella = root / "blueprints" / "openstack" / "chart"
     values_text = (umbrella / "values.yaml").read_text()
@@ -91,7 +119,7 @@ def generate(root: Path) -> dict:
 
     schema_in = json.loads((umbrella / "values.schema.json").read_text())
     sc = schema_in["properties"]["serviceContract"]
-    schema = {
+    schema = drop_defaulted_required({
         "$schema": schema_in.get("$schema", "http://json-schema.org/draft-07/schema"),
         "type": "object",
         "title": "OpenStack capabilities (per cluster)",
@@ -108,7 +136,7 @@ def generate(root: Path) -> dict:
             "serviceContract": sc,
         },
         "definitions": referenced_definitions(sc, schema_in.get("definitions", {}), {}),
-    }
+    }, umbrella_values)
 
     return {
         TPL: (umbrella / TPL).read_text(),

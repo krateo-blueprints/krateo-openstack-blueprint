@@ -69,19 +69,14 @@
        fetch inside the range below would cost 34 full node-list reads per pass, which is the
        mistake osh.crdExists carries the 13-minute measurement for.
 
-       Guarded by osh.nodeReadGranted, which is NOT belt-and-braces: the render identity cannot
-       list nodes unless an administrator has applied the node-read grant
-       (blueprints/openstack/node-reader-rbac.yaml, published as a release asset), and a refused
-       `lookup` is a template error, not an empty result -- it would fail this render, every
-       reconcile, which freezes the umbrella at its deployed revision with Ready=False/Unavailable:
-       no later change (values or versions) applies until the cause is fixed, and it retries every
-       reconcile (core-provider source at 83fb858, composition.go:521-526, 1876). The guard is what
-       makes an install without that asset skip the check rather than abort. Measured; see
-       osh.nodeReadGranted. */ -}}
-{{- $nodes := list }}
-{{- if eq (include "osh.nodeReadGranted" (list $)) "true" }}
-{{- $nodes = ((lookup "v1" "Node" "" "").items | default list) }}
-{{- end }}
+       ALWAYS ON, not guarded. The render identity can list nodes without any grant from an
+       administrator: core-provider >= 2.13.0 derives the controller's role from the requests
+       chart-inspector traces, collection reads included, so this lookup is granted to the
+       controller by core-provider itself (measured; see the comment above osh.nodeLabelsWanted
+       in _helpers.tpl). Under `helm template` there is no cluster and the lookup returns
+       nothing, which osh.requireNodeLabels reads as "not measured" rather than as a failure. */ -}}
+{{- $nodes := ((lookup "v1" "Node" "" "").items | default list) }}
+{{- include "osh.requireNodesListed" (list $ $crds $nodes) -}}
 {{- include "osh.requireNodeLabels" (list $ $sel $nodes) -}}
 {{- include "osh.requireStorageNotOverridden" (list $) -}}
 {{- include "osh.requireCephReadGrant" (list $) -}}
