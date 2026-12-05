@@ -456,11 +456,11 @@ def probe_data(out):
 # four, so testing the default alone would leave three unenforced and look green.
 #
 # profile=full-strict is here for a second reason: the README tells a full-strict operator which
-# labels to apply, and that sentence must be DERIVED. full-strict drops octavia, octavia is the
-# only consumer of openstack-network-node, so full-strict needs three labels and not four -- a
-# fact that stops being true the moment any other chart gains that nodeSelector. EXPECTED below
-# is checked against the rendered set, so the README sentence fails here rather than on a
-# cluster where the operator labelled by it.
+# labels to apply, and that sentence must be DERIVED. full-strict drops octavia, but since #307
+# neutron's L3, DHCP and metadata agents are scheduled by openstack-network-node too, so
+# full-strict needs all four labels -- a fact that was "three" while octavia was the only
+# consumer. EXPECTED below is checked against the rendered set, so the README sentence fails
+# here rather than on a cluster where the operator labelled by it.
 SELECTIONS = (
     ("profile=identity", ("--set", "profile=identity")),
     ("profile=full", ("--set", "profile=full")),
@@ -536,7 +536,11 @@ EXPECTED = {
     "profile=full": {"openstack-control-plane=enabled", "openstack-compute-node=enabled",
                      "openvswitch=enabled", "openstack-network-node=enabled"},
     "profile=full-strict": {"openstack-control-plane=enabled",
-                            "openstack-compute-node=enabled", "openvswitch=enabled"},
+                            "openstack-compute-node=enabled", "openvswitch=enabled",
+                            "openstack-network-node=enabled"},
+    "enabled={nova,neutron}": {"openstack-control-plane=enabled",
+                               "openstack-compute-node=enabled", "openvswitch=enabled",
+                               "openstack-network-node=enabled"},
 }
 
 checks = 0
