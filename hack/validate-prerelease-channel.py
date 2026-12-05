@@ -415,7 +415,6 @@ def fixture(tmp, scripts):
     files = {
         "blueprints/demo/compositiondefinition.yaml": "spec:\n  chart:\n    version: CHART_VERSION\n",
         "blueprints/demo/chart/Chart.yaml": "apiVersion: v2\nname: demo\nversion: CHART_VERSION\n",
-        "blueprints/openstack/portal-visibility-rbac.yaml": "kind: Role\n",
         "examples/demo.yaml": "apiVersion: composition.krateo.io/COMPOSITION_API_VERSION\n",
     }
     for rel, text in files.items():
