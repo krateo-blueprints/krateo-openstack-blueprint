@@ -48,6 +48,43 @@ and check what renders. A `lookup` in here would return nothing under `helm temp
 the handoff branch untestable offline.
 */ -}}
 
+{{- /* THE COMPLETENESS CHECK, at render time on the MERGED values. The per-cluster chart's
+     values.schema.json does not say "required" for anything values.yaml defaults supply (the
+     schema is what the CRD accepts, and an installer that sets no values must be accepted), so
+     whether the merged serviceContract is complete is decided here. Asserts exactly what this
+     file dereferences: service.name, the capabilities list, and per capability its name,
+     title, enforcement and rules (plus abac.celExpression when enforcement is abac). A
+     missing one would otherwise render a ClusterRole with an empty title, or skip a guard
+     because `eq nil "abac"` is false: a security guard failing open. */ -}}
+{{- define "capabilities.assertContract" -}}
+{{- $sc := .Values.serviceContract | default dict -}}
+{{- if not (($sc.service | default dict).name) -}}
+{{- fail "serviceContract.service.name is empty: it prefixes every capability object name. Set it, or remove your override so the chart default applies." -}}
+{{- end -}}
+{{- if not $sc.capabilities -}}
+{{- fail "serviceContract.capabilities is empty: the chart renders one ClusterRole per capability and has nothing to render. Remove the override (or the `null`) so the chart default applies." -}}
+{{- end -}}
+{{- range $i, $cap := $sc.capabilities -}}
+{{- if not $cap.name -}}
+{{- fail (printf "serviceContract.capabilities[%d].name is empty: it names the ClusterRole." $i) -}}
+{{- end -}}
+{{- if not $cap.title -}}
+{{- fail (printf "serviceContract.capabilities[%d] (%s) has no title: the catalog shows it." $i $cap.name) -}}
+{{- end -}}
+{{- if not $cap.enforcement -}}
+{{- fail (printf "serviceContract.capabilities[%d] (%s) has no enforcement: it must be one of rbac, acr, cross-org, abac (an unset value would skip the admission guard)." $i $cap.name) -}}
+{{- end -}}
+{{- if not $cap.rules -}}
+{{- fail (printf "serviceContract.capabilities[%d] (%s) has no rules: the ClusterRole would grant nothing." $i $cap.name) -}}
+{{- end -}}
+{{- if eq $cap.enforcement "abac" -}}
+{{- if not (($cap.abac | default dict).celExpression) -}}
+{{- fail (printf "serviceContract.capabilities[%d] (%s) has enforcement abac but no abac.celExpression: the admission guard would have nothing to evaluate." $i $cap.name) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "capabilities.objectName" -}}
 {{- printf "%s-%s" (index . 0).Values.serviceContract.service.name (index . 1).name -}}
 {{- end -}}
@@ -80,6 +117,7 @@ true
      traced the same way. A NotFound is the empty result, which is the fresh-cluster case. */ -}}
 {{- define "capabilities.liveObjects" -}}
 {{- $top := . -}}
+{{- include "capabilities.assertContract" . -}}
 {{- $live := dict -}}
 {{- range $cap := $top.Values.serviceContract.capabilities -}}
 {{- $name := include "capabilities.objectName" (list $top $cap) -}}
@@ -116,6 +154,7 @@ true
 {{- $top := index . 0 -}}
 {{- $mode := index . 1 -}}
 {{- $live := index . 2 | default dict -}}
+{{- include "capabilities.assertContract" $top -}}
 {{- $svc := $top.Values.serviceContract.service.name -}}
 {{- range $cap := $top.Values.serviceContract.capabilities }}
 {{- $name := include "capabilities.objectName" (list $top $cap) }}

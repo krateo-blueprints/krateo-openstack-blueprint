@@ -493,7 +493,10 @@
                           "custom"
                         ]
                       }
-                    }
+                    },
+                    "required": [
+                      "type"
+                    ]
                   },
                   "then": {
                     "required": [
@@ -539,7 +542,10 @@
                       "mode": {
                         "const": "oidc-backchannel"
                       }
-                    }
+                    },
+                    "required": [
+                      "mode"
+                    ]
                   },
                   "then": {
                     "required": [
@@ -553,7 +559,10 @@
                       "mode": {
                         "const": "saml-slo"
                       }
-                    }
+                    },
+                    "required": [
+                      "mode"
+                    ]
                   },
                   "then": {
                     "required": [
@@ -662,7 +671,10 @@
                   "type": {
                     "const": "endpoint"
                   }
-                }
+                },
+                "required": [
+                  "type"
+                ]
               },
               "then": {
                 "required": [
