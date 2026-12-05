@@ -40,10 +40,10 @@ jobs:
   pinned-uses:
     permissions:
       contents: read
-    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@70095ab05f1c5dc6c8dd39d0b1fdbbc7382a841c # 1.4.3
+    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@f0bbd3da219685bafb130e77922c192558972a43 # 1.4.4
 
   lint-docs:
-    uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@e1d3e99215e80ae56eca4a67e9e061b2c73168b8 # 1.0.0
+    uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@705b79c738b9ccb78b5070abfe344d3b18850e44 # 2.2.0
 
   values-schema:
     # Gating. A chart whose own defaults violate its own schema cannot be installed at all:
@@ -248,6 +248,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # validate-credentials.py rule 4 reads the latest release tag's values.yaml: the default depth-1 checkout has no
+          # tags, so the rule had nothing to compare and passed.
+          fetch-depth: 0
 
       - name: Install Helm
         uses: azure/setup-helm@v5
