@@ -204,6 +204,8 @@ serviceContract:
   ticketing:
     category: openstack
     subcategory: provisioning
+    routing:
+      defaultPriority: normal
 
 # Makes the OpenStack blueprints visible on the Krateo portal's Blueprints page. That page lists
 # CompositionDefinitions cluster-wide and shows a user only those in namespaces where they may
