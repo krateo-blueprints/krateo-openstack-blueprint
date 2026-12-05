@@ -60,40 +60,45 @@ Composition CRD.
 #                                     ceilometer-compute and cyborg-agent.   | profile: full
 #   openvswitch=enabled               the data plane: the openvswitch        | only
 #                                     DaemonSet and neutron's ovs agent.     |
-#   openstack-network-node=enabled    octavia's worker, health-manager and   |
-#                                     driver-agent.                          |
+#   openstack-network-node=enabled    neutron's L3, DHCP and metadata agents |
+#                                     and netns cleanup (#307), and octavia's|
+#                                     worker, health-manager, driver-agent.  |
 #
 # profile: identity -- one label is enough:
 kubectl label --overwrite nodes --all openstack-control-plane=enabled
 
-# profile: full-strict -- three, not four: octavia is the only consumer of
-# openstack-network-node and full-strict does not install it. Asserted against the rendered
-# chart by hack/validate-node-label-preconditions.py, so this stays true or CI says so.
+# profile: full-strict -- all four: since #307 neutron's L3, DHCP and metadata agents are
+# scheduled by openstack-network-node too. Asserted against the rendered charts by
+# hack/validate-node-label-preconditions.py, so this stays true or CI says so.
 
 # profile: full -- all four. The --all form below is the safe one, and if you separate the
 # roles by labelling individual nodes, ONE PAIR IS NOT SEPARABLE:
 #
-#   EVERY node carrying openstack-control-plane=enabled must ALSO carry openvswitch=enabled.
+#   EVERY node carrying openstack-network-node=enabled must ALSO carry openvswitch=enabled.
 #
 # Not a preference. neutron's dhcp, l3 and metadata agents are scheduled by
-# openstack-control-plane, and each one refuses to start until a neutron-ovs-agent pod is Ready
-# ON ITS OWN NODE (kubernetes-entrypoint's requireSameNode). The ovs agent is scheduled by
-# openvswitch. So a node with the first label and not the second runs three agents that wait
-# forever for a pod that will never be scheduled beside them -- in Init:0/2, which is neither
-# Pending nor CrashLoopBackOff, so a pod census shows "19 in Init" and names nothing, and
-# neutron's Composition reports "3 of 73 managed children are not ready" indefinitely.
+# openstack-network-node (by openstack-control-plane up to 0.3.74), and each one refuses to
+# start until a neutron-ovs-agent pod is Ready ON ITS OWN NODE (kubernetes-entrypoint's
+# requireSameNode). The ovs agent is scheduled by openvswitch. So a node with the first label
+# and not the second runs three agents that wait forever for a pod that will never be scheduled
+# beside them -- in Init:0/2, which is neither Pending nor CrashLoopBackOff, so a pod census
+# shows "19 in Init" and names nothing, and neutron's Composition reports "3 of 73 managed
+# children are not ready" indefinitely.
 #
-# Measured: a 4-node GKE install of profile=full with openstack-control-plane on a 4-node
-# default pool and openvswitch on a separate 2-node pool. DISJOINT -- so the requirement was
-# unsatisfiable for all twelve agent pods, not merely some. hack/node-colocation.yaml declares
-# the three pairs and hack/validate-same-node-colocation.py fails CI if a fourth appears
-# undeclared.
+# Measured, with the old label: a 4-node GKE install of profile=full with
+# openstack-control-plane on a 4-node default pool and openvswitch on a separate 2-node pool.
+# DISJOINT -- so the requirement was unsatisfiable for all twelve agent pods, not merely some.
+# hack/node-colocation.yaml declares the three pairs and hack/validate-same-node-colocation.py
+# fails CI if a fourth appears undeclared.
 #
 # AND THE CONSEQUENCE IS ABOUT THE NODE IMAGE, NOT JUST THE LABELS: openvswitch needs the
 # openvswitch kernel module, which Container-Optimized OS does not ship. So on GKE, every node
-# you label openstack-control-plane=enabled must be UBUNTU_CONTAINERD when neutron is selected.
+# you label openstack-network-node=enabled must be UBUNTU_CONTAINERD when neutron is selected.
 # Putting openvswitch on a separate Ubuntu pool because COS cannot run it is a correct decision
 # against an incomplete precondition -- which is exactly how that cluster came to be built.
+#
+# The L3 agents are the external network's gateways (README "External networks"): label the
+# nodes that have the uplink NIC openstack-network-node=enabled, at least two once l3_ha is on.
 #
 # (The compute label is what decides which nodes run VMs, and it IS separable.)
 kubectl label --overwrite nodes --all openstack-control-plane=enabled \
@@ -288,37 +293,23 @@ BP_VERSION=0.3.74
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
-# ...and let the orchestrator read node labels, so the check above can actually run. Krateo's
-# composition-dynamic-controller renders this chart under a service account whose generated role
-# grants it CRDs and not nodes, so without this the orchestrator cannot see the labels and skips
-# the check -- silently and deliberately, because a refused Helm `lookup` is not an empty one: it
-# is a template error that would fail the render on every reconcile, freezing the release at its
-# deployed revision (Ready=False, no later change applies) until the cause is fixed. Applied by you, rather than taken by the chart, because it is a
-# cluster-scoped read for every service account in the namespace.
+# The orchestrator checks node labels on EVERY render, with nothing to apply for it. Every component
+# pins its pods to a node label that nothing in the charts creates (the label table
+# above), and it refuses to install a component whose label no node carries. It needs
+# core-provider 2.13.0 or later: from then on core-provider derives the controller's role from the
+# requests the chart makes while rendering, the node list included, so the controller may read
+# nodes without a grant from you. On an older core-provider the node read is refused and the
+# render is refused with "the cluster returned no nodes to the node-label check", so upgrade core-provider first. What the check wants on this cluster:
 #
-#   kubectl get clusterrole krateo-openstack-node-reader   # is the check enforced on this cluster
 #   kubectl -n openstack get cm openstack-node-label-preconditions -o yaml
-#                                                          # was it measured, and what does it want
-#
-# Edit the namespace in its ClusterRoleBinding subject if you install anywhere but `openstack`.
-#
-# APPLY IT ONCE PER CLUSTER, NOT PER RELEASE. Its two objects are named
-# krateo-openstack-node-reader with no version in them, and the chart looks for that same fixed
-# name, so one application covers every later release and every upgrade. (Deliberately: a
-# version-pinned grant of this kind is a known failure -- it wedges each new release's fresh
-# service account with `nodes is forbidden` until someone grants it by hand, and here it would
-# instead make every upgrade quietly stop checking.) Re-applying it is harmless.
-kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/node-reader-rbac.yaml
 
-# Makes the 37 CompositionDefinitions visible on the portal's Blueprints page, which shows a user
-# only the definitions in namespaces where they may `list compositiondefinitions`. It grants that
-# in `openstack-system` to the groups `admins` and `devs`, the portal's default
-# `blueprints-page.readerGroups`; edit the subjects if your portal install overrides that value.
-# Once per cluster. Published from 0.3.37 on: with an older BP_VERSION, take it from that tag.
-kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/portal-visibility-rbac.yaml
-
-# The capability roles (openstack-view, -provision, -decommission, -compute-tier-guard) and the
-# compute-tier admission guard. Once per cluster, and BEFORE the first Openstack instance: the
+# The capability roles (openstack-view, -provision, -decommission, -compute-tier-guard), the
+# compute-tier admission guard, and the grant that makes the 37 CompositionDefinitions visible on
+# the portal's Blueprints page (a Role and RoleBinding in `openstack-system` giving `list
+# compositiondefinitions` to the groups `admins` and `devs`, the portal's default
+# `blueprints-page.readerGroups`; set `portalVisibility.groups` if your portal overrides that
+# value, `portalVisibility.enabled=false` to opt out). The grant was a separate
+# `portal-visibility-rbac.yaml` you applied by hand; it is now part of this chart. Once per cluster, and BEFORE the first Openstack instance: the
 # provision role is what lets a non-admin create that instance, and the guard has to exist to
 # see that create. Published from 0.3.48 on; up to 0.3.47 the instance's own release rendered
 # them, so with an older BP_VERSION skip this. Needs helm 3.17 or later for --take-ownership,
@@ -404,8 +395,8 @@ spec:
   profile: full-strict   # 31 components, none of which needs provisioning you must do yourself
 ```
 
-It also needs one node label fewer — three rather than four, since octavia is the only consumer
-of `openstack-network-node` (see the labelling block above).
+It needs all four node labels, like `profile: full`: neutron's L3, DHCP and metadata agents are scheduled by
+`openstack-network-node` (see the labelling block above).
 
 | component | needs | symptom when it is absent |
 |---|---|---|
@@ -859,7 +850,13 @@ second environment needs a second cluster.
 From 0.3.48 these objects come from the per-cluster chart `openstack-capabilities`:
 - the four capability ClusterRoles (`openstack-view`, `-provision`, `-decommission`,
   `-compute-tier-guard`);
-- the compute-tier `ValidatingAdmissionPolicy` and its binding.
+- the compute-tier `ValidatingAdmissionPolicy` and its binding;
+- the portal-visibility grant: the Role and RoleBinding `krateo-openstack-blueprints-viewer` in `openstack-system`, which let the
+  groups `admins` and `devs` (`portalVisibility.groups`) list CompositionDefinitions so the portal's Blueprints page shows
+  the blueprints. Until this version you applied it by hand from the `portal-visibility-rbac.yaml` release asset. That asset
+  is still published, generated from this chart's template with its defaults (one source), for readers who do not install
+  the chart. Both objects carry `helm.sh/resource-policy: keep`. Objects rendered through a Composition also carry
+  core-provider's own labels (`krateo.io/composition-*`, `app.kubernetes.io/managed-by`) beside the two the chart sets.
 
 An administrator installs the chart once per cluster, before any `Openstack` instance (the
 `helm upgrade --install` in the install steps above).
@@ -1938,6 +1935,136 @@ network:
   unavailable (#286), so the network API is briefly unavailable while it restarts. That is the rollout, not a fault.
   Later upgrades that leave `underlayMTU` unchanged do not roll neutron for it.
 
+### External networks: provider networks and floating IPs (#307)
+
+Without this, br-ex has no wire: neutron allocates floating IPs and they reach nothing. `external` wires an uplink NIC
+to br-ex on the nodes that run the L3 agents, and has neutron-kog create the external (provider) networks. Unset, it
+changes nothing. This is the first phase (P0, inputs and guards); L3 high availability and BGP are later phases.
+
+**Network prerequisites.** An external network is a real layer-2 segment, so it needs one on the nodes:
+
+- **A dedicated NIC, or a VLAN interface on a trunk,** on every node that runs an L3 agent (`openstack-network-node=enabled`),
+  with **no IPv4 address and not the node's default route.** The OVS agent's init refuses to start on one that has
+  either, because bridging it would move the address and cut the node off (below). The node's primary NIC is never the
+  uplink.
+- **The physical router's address** on that segment (`gateway`), and a range of addresses on it that nothing else uses
+  (`allocationPools`), for the floating IPs and the routers' gateway addresses.
+- **On a managed Kubernetes cluster there usually is no such layer-2 segment:** nodes are VMs on a routed virtual network
+  with one NIC each. Such a cluster can run the install and the guests, but a floating IP needs a segment you build
+  yourself for the test, for example an overlay between the nodes and a router outside the cluster. That recipe is a test
+  environment, not part of this blueprint.
+
+**The inputs:**
+
+```yaml
+spec:
+  kogCredentials:
+    enabled: true
+  external:
+    mtu: 1500                          # the external physnet's MTU (optional)
+    uplinks:
+      default: eth1                    # every node the OVS agent runs on...
+      byLabel:                         # ...except nodes carrying a label...
+        - key: openstack-network-node
+          value: enabled
+          interface: eth2
+      byHost:                          # ...or named
+        node-a: eth3
+    networks:
+      - name: public                   # the network's name in neutron
+        physnet: external              # default; must map to br-ex
+        type: flat                     # flat (default) or vlan
+        cidr: 203.0.113.0/24
+        gateway: 203.0.113.1           # the physical router; outside every pool
+        allocationPools:
+          - start: 203.0.113.100
+            end: 203.0.113.200
+      - name: vlan100
+        type: vlan
+        segmentationId: 100            # vlan only
+        cidr: 198.51.100.0/24
+        gateway: 198.51.100.1
+        allocationPools:
+          - start: 198.51.100.10
+            end: 198.51.100.50
+```
+
+- **`uplinks`** become neutron's `auto_bridge_add` for br-ex. `default` applies to every node the OVS agent runs on,
+  compute nodes included, and the init refuses a node that lacks the NIC. When only the network nodes have it, use
+  `byLabel` on `openstack-network-node` and no `default`. Each `byLabel` and `byHost` entry becomes one helm-toolkit
+  DaemonSet override, so the OVS agent runs as one DaemonSet per entry, each with its own `neutron-etc` Secret. A node that
+  several entries select takes `byHost`, then `byLabel` (the last entry highest), then `default`. Changing an uplink
+  restarts the OVS agents it reaches.
+- **`mtu`** becomes ML2 `physical_network_mtus: external:<mtu>`.
+- **`networks`** become neutron-kog CRs, one `NeutronNetwork` and one `NeutronSubnet` each, both named `external-<name>`:
+  `router:external: true`, the provider type, physnet and segment, and on the subnet the gateway, the pools and DHCP off.
+  A `vlan` network also adds `vlan` to the ML2 type drivers and its physnet to `network_vlan_ranges` (with no range: provider
+  VLANs only, no tenant allocation). A subnet appears one reconcile after its network, once neutron-kog has reported the
+  network's id; the umbrella is not Ready until it does (`openstack-external-networks-pending`).
+- **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: neutron-kog sends it on every update
+  and neutron refuses it (oasgen-provider#960, fixed on its main and not yet in a release). Delete the network and declare it again to change it. Flat networks are not
+  affected. Provider type, physnet and segment are create-only in neutron, so editing them on an existing CR changes nothing.
+
+**The order of an install.** One `Openstack` spec holding `kogCredentials.enabled` and `external.networks` works. Install it first:
+it creates the `openstack-kog-clouds` Secret that neutron-kog needs. Then install neutron-kog 0.2.0 or later in the release's
+namespace with `authBridge.cloudsSecret: openstack-kog-clouds`. Until its CRDs are served the networks are deferred, not
+refused: nothing of neutron-kog's is rendered, everything else installs, and the umbrella reports `Ready=False` (Creating) with
+the reason "waiting for neutron-kog's CRDs", listing the networks in the ConfigMap `openstack-external-networks-pending`. The
+networks appear on the first reconcile after the CRDs exist, and their subnets one reconcile after that.
+
+**What the neutron-kog operator needs.** neutron-kog 0.2.0 or later, installed in the release's namespace, with
+`authBridge.cloudsSecret: openstack-kog-clouds` (README "Driving this OpenStack with Krateo KOG operators"). Provider
+attributes are admin-only, so the networks are created with the admin clouds.yaml `kogCredentials.enabled` renders. The CRs'
+`NeutronNetworkConfiguration` and `NeutronSubnetConfiguration` (`openstack-external-networks`) point at a Secret holding a
+placeholder token, which the operator's auth proxy replaces. On a cluster, the render is refused while the neutron-kog CRDs
+lack the provider fields (absent CRDs only defer, above), because an older operator would drop `provider:*` and `router:external` on the
+way in and neutron would create an ordinary tenant network.
+
+**The render is refused, naming the field,** for:
+
+| input | refusal |
+|---|---|
+| `networks` without `neutron` selected | nothing would create them |
+| `networks` without `kogCredentials.enabled` | the operator has no admin credentials |
+| `networks` without any `uplinks` | no node has a NIC on br-ex |
+| two networks with one `name` | names are unique |
+| a `physnet` that does not map to br-ex | unknown physnet (neutron's `bridge_mappings`, default `external:br-ex`) |
+| `type: vlan` without `segmentationId` | a VLAN network needs its id |
+| `type: flat` with `segmentationId` | a flat network has no segment |
+| a `cidr` that is not IPv4, or a `gateway` outside it | |
+| a pool with start after end, or outside the `cidr` | |
+| a `gateway` inside a pool | neutron would hand the router's address out as a floating IP |
+| two overlapping pools | |
+
+**The OVS agent's init refuses to start** (upstream divergence `neutron-307`) when a configured uplink:
+
+- **does not exist** on the node (upstream skips it without a word);
+- **carries the node's default route;**
+- **holds any IPv4 address** (upstream moves the address to the bridge but not its routes).
+
+Each message names the interface and `external.uplinks`. The check covers every `auto_bridge_add` entry, including ones
+you set through `componentValues.neutron`.
+
+**Network nodes.** neutron's L3, DHCP and metadata agents and its netns cleanup now schedule on
+`openstack-network-node=enabled` and no longer on `openstack-control-plane` (the label table above). **Every
+`openstack-network-node` node must also carry `openvswitch=enabled`:** the agents wait for an OVS agent Ready on their own
+node. **Upgrading from a release that scheduled them on `openstack-control-plane`:** label the nodes that should run the
+agents before upgrading, `kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled`. Until a
+node carries the label, the new agents have nowhere to run. While the orchestrator can read the nodes and none carries the label,
+it refuses to render the upgrade: the Composition reports `Ready=False`, naming the label, and retries until you label the nodes.
+The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (read from
+core-provider's source at 2.13.139, not measured; docs/external-networks-plan.md).
+
+**Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
+neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
+delete succeeds (read from neutron-kog's RestDefinition, which declares a delete verb; not measured). Nothing is kept or
+listed, unlike a network a person created. Delete the floating IPs and routers first.
+
+**Not verified on a cluster yet:** the reconcile of these CRs by neutron-kog (its provider fields and the update body are
+read from its source and checked offline), the controller's RBAC to create and read the CRs, and a floating IP's traffic.
+`hack/validate-external-network.py` checks every rendered object and runs the init refusals against stand-ins for `ip` and
+`ovs-vsctl`.
+
 ### Running guests on KVM
 
 By default (`compute.virtType: qemu`) nova runs guests in QEMU software emulation. That works on any node, slowly.
@@ -2067,8 +2194,8 @@ ha:
   memcached replica without `ha` is refused. Switching `ha` on starts the cache empty; nothing else is lost.
 - **The node refusal:** with `ha`, the render is refused while fewer than 3 nodes carry
   `openstack-control-plane=enabled`. The replicas use required anti-affinity, one per node, so on fewer nodes the rest
-  would stay Pending. The check needs the node-read grant (`node-reader-rbac.yaml`); without it, the ConfigMap
-  `<release>-node-label-preconditions` says the nodes were not measured.
+  would stay Pending. The check runs on every render (core-provider 2.13.0 or later); `<release>-node-label-preconditions` says what it
+  wants.
 - **Off changes nothing:** every chart renders as it always has.
 
 **RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Above

@@ -53,7 +53,7 @@ holds their keys. The umbrella COPIES each key and the monitor addresses into th
       each kind its chart renders, with no resourceNames (internal/rbacgen/rbacgen.go, read 2026-11-18), so the
       checksum's lookup of the projected Secret is allowed exactly when the chart renders a Secret: each reader chart's
       ceph-managed render must. A denied lookup is not silent either way: Helm fails the render with the API's
-      Forbidden (measured in this repo, osh.nodeReadGranted).
+      Forbidden (measured in this repo, on a node lookup before it was granted by core-provider).
 
 Fails when helm or PyYAML is missing, when the umbrella defines no provided item, and when a render it needs fails.
 """

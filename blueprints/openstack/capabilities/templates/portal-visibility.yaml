@@ -1,0 +1,71 @@
+{{- /*
+The portal's Blueprints-page visibility grant, once per cluster: a Role and RoleBinding that let
+the configured groups `list compositiondefinitions.core.krateo.io` in the namespace the
+blueprint's CompositionDefinitions live in. Why it is needed and what the groups are is in
+values.yaml (portalVisibility). Both objects carry `helm.sh/resource-policy: keep`, like the
+capability objects: uninstalling this chart must not make the blueprints vanish from the portal
+as a side effect.
+
+Previously blueprints/openstack/portal-visibility-rbac.yaml, applied by hand. It is now rendered
+here, and the release asset of that name is generated from this template
+(hack/stage-release-assets.sh), so there is one source.
+
+Controller-added labels (krateo.io/composition-*, app.kubernetes.io/managed-by) are core-provider's
+and appear on objects rendered through a Composition; the two below are this chart's.
+
+Completeness is asserted here, on the merged values, not in values.schema.json, which must accept
+an empty CR (see values.schema.json and hack/gen-capabilities-chart.py).
+*/ -}}
+{{- $pv := .Values.portalVisibility -}}
+{{- if not $pv -}}
+{{- fail "portalVisibility is unset: it describes the grant that makes the blueprints visible on the portal's Blueprints page. Remove your override so the chart default applies, or set portalVisibility.enabled=false to opt out." -}}
+{{- end -}}
+{{- if $pv.enabled -}}
+{{- if not $pv.namespace -}}
+{{- fail "portalVisibility.namespace is empty: it is the namespace the CompositionDefinitions are applied in (default openstack-system). Set it, or remove your override so the chart default applies." -}}
+{{- end -}}
+{{- if not $pv.groups -}}
+{{- fail "portalVisibility.groups is empty: the RoleBinding would bind nobody and the Blueprints page would show these blueprints to cluster administrators only. List the groups that open the page (the portal's blueprints-page.readerGroups, default admins and devs), or set portalVisibility.enabled=false." -}}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: krateo-openstack-blueprints-viewer
+  namespace: {{ $pv.namespace }}
+  labels:
+    app.kubernetes.io/name: openstack
+    app.kubernetes.io/component: portal-visibility
+  annotations:
+    helm.sh/resource-policy: keep
+rules:
+  - apiGroups:
+      - core.krateo.io
+    resources:
+      - compositiondefinitions
+    verbs:
+      - get
+      - list
+      - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: krateo-openstack-blueprints-viewer
+  namespace: {{ $pv.namespace }}
+  labels:
+    app.kubernetes.io/name: openstack
+    app.kubernetes.io/component: portal-visibility
+  annotations:
+    helm.sh/resource-policy: keep
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: krateo-openstack-blueprints-viewer
+subjects:
+  {{- range $pv.groups }}
+  - kind: Group
+    name: {{ . | quote }}
+    apiGroup: rbac.authorization.k8s.io
+  {{- end }}
+{{- end }}

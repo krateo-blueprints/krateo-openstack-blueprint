@@ -13,6 +13,9 @@ per-cluster chart has no hand-written copy. Three files are generated from the u
 
   templates/_capabilities.tpl   byte-for-byte copy of the umbrella's
   values.yaml                   the umbrella's `serviceContract:` block, verbatim with comments
+  portal-visibility.{values.yaml,schema.json}  hand-written, beside the chart: the one part of
+                                values.yaml and values.schema.json that is not the umbrella's;
+                                appended and merged in below
   values.schema.json            the umbrella's `serviceContract` schema and the definitions it
                                 references, so a deployer's serviceContract override is
                                 validated identically by both charts. The top level is left
@@ -67,6 +70,34 @@ def referenced_definitions(node, definitions, out):
     return out
 
 
+def drop_defaulted_required(schema, defaults):
+    """The CRD-facing schema says what a deployer MAY supply, not what the chart needs.
+
+    The installer installs this chart as a Composition with no values, and its CRD is built from
+    this schema alone, so a `required` naming a key that values.yaml supplies refuses the empty
+    object and any partial override. Walk the schema beside the defaults and drop every
+    `required` entry the defaults supply, through `properties` only. Not through `items`
+    (an array override replaces the default wholesale, so its items must be complete), nor
+    through if/then/allOf (those apply only when the deployer set the condition), nor into an
+    object the defaults do not have (a deployer who supplies it supplies it whole). Completeness
+    of the merged values is asserted at render time by capabilities.assertContract.
+    """
+    out = dict(schema)
+    if "required" in out:
+        kept = [k for k in out["required"] if k not in defaults]
+        if kept:
+            out["required"] = kept
+        else:
+            del out["required"]
+    props = out.get("properties")
+    if props:
+        out["properties"] = {
+            k: drop_defaulted_required(v, defaults[k]) if isinstance(defaults.get(k), dict) else v
+            for k, v in props.items()
+        }
+    return out
+
+
 def generate(root: Path) -> dict:
     umbrella = root / "blueprints" / "openstack" / "chart"
     values_text = (umbrella / "values.yaml").read_text()
@@ -89,9 +120,18 @@ def generate(root: Path) -> dict:
         + block
     )
 
+    # The one part of this chart's values that is not the umbrella's: the portal-visibility
+    # grant. Hand-written beside the chart, merged in here so values.yaml and values.schema.json
+    # stay a single generated pair and the schema is derived from the same defaults.
+    target = root / "blueprints" / "openstack" / "capabilities"
+    pv_values = (target / "portal-visibility.values.yaml").read_text()
+    pv_schema = json.loads((target / "portal-visibility.schema.json").read_text())
+    pv_defaults = yaml.safe_load(pv_values)
+    values += pv_values
+
     schema_in = json.loads((umbrella / "values.schema.json").read_text())
     sc = schema_in["properties"]["serviceContract"]
-    schema = {
+    schema = drop_defaulted_required({
         "$schema": schema_in.get("$schema", "http://json-schema.org/draft-07/schema"),
         "type": "object",
         "title": "OpenStack capabilities (per cluster)",
@@ -106,9 +146,10 @@ def generate(root: Path) -> dict:
         ],
         "properties": {
             "serviceContract": sc,
+            "portalVisibility": pv_schema,
         },
         "definitions": referenced_definitions(sc, schema_in.get("definitions", {}), {}),
-    }
+    }, {**umbrella_values, **pv_defaults})
 
     return {
         TPL: (umbrella / TPL).read_text(),
