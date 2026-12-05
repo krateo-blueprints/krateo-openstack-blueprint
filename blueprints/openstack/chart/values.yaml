@@ -212,6 +212,39 @@ compute:
 network:
   underlayMTU: 1500
 
+# external (#307, P0): external networking, provider networks and floating IPs. Unset (the default) changes nothing, every
+# chart renders as it always has. Three independent parts:
+#   uplinks   the NIC each node's br-ex is wired to, as neutron's auto_bridge_add. `default` applies to every node the OVS
+#             agent runs on; `byLabel` (a node label key and value) and `byHost` (a node name) override it for the nodes
+#             they select, each through one helm-toolkit DaemonSet override. An uplink carries no IPv4 address and not
+#             the node's default route; the OVS agent's init refuses to start on one that does, and on one that does not
+#             exist. A dedicated NIC or VLAN interface, never the node's primary NIC.
+#   mtu       the MTU of the external physnet: ML2 physical_network_mtus external:<mtu>.
+#   networks  one external (provider) network and its subnet each, created by the neutron-kog operator from NeutronNetwork
+#             and NeutronSubnet CRs this release renders. name, physnet (default external, the one mapped to br-ex), type
+#             (flat or vlan), segmentationId (vlan only), cidr, gateway (the physical router, outside every pool) and
+#             allocationPools (the floating IP and router-gateway ranges). Needs uplinks, kogCredentials.enabled and
+#             neutron-kog 0.2.0 or later in the release's namespace. A vlan or tunnel network's segmentationId must not be
+#             edited after creation: neutron-kog sends it on every update and neutron refuses (oasgen-provider#960).
+#   e.g.
+#   external:
+#     uplinks:
+#       byLabel:
+#         - key: openstack-network-node
+#           value: enabled
+#           interface: eth1
+#     networks:
+#       - name: public
+#         cidr: 203.0.113.0/24
+#         gateway: 203.0.113.1
+#         allocationPools:
+#           - start: 203.0.113.100
+#             end: 203.0.113.200
+# The render is refused, naming the field, for a duplicate name, an unknown physnet, a vlan without a segment or a flat with
+# one, a gateway inside a pool, a pool outside the cidr or overlapping another, and networks without an uplink.
+# README "External networks".
+external:
+
 # kogCredentials (#303): opt-in credentials for Krateo KOG operators, from the install's own generated admin root
 # (nothing copied by hand, #228). enabled renders, through keystone and in the release's namespace (the KOGs are
 # installed there; cross-namespace is not supported yet): openstack-kog-clouds (a clouds.yaml for the auth proxies of
@@ -2284,9 +2317,13 @@ nodeLabelPreconditions:
     components:
       - neutron
       - openvswitch
+  # The network nodes (#307): neutron's L3, DHCP and metadata agents and its netns cleanup, and octavia's worker,
+  # health-manager and driver-agent. Every one of these nodes must also carry openvswitch=enabled: the agents wait for an
+  # OVS agent Ready on their own node (hack/node-colocation.yaml).
   - key: openstack-network-node
     value: enabled
     components:
+      - neutron
       - octavia
 
 # ---------------------------------------------------------------------------
