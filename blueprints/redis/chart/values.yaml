@@ -34,18 +34,21 @@ images:
     # scan as a live reference and hack/preflight-refs.py would report a 2017 image as one of
     # this repo's own. Pinned here to the newest patch of the 7.2 line, which is the last Redis
     # released under the BSD-3-Clause licence (7.4 moved to RSALv2/SSPL and 8.x added AGPLv3),
-    # so an Apache-2.0 blueprint does not quietly ship an SSPL server. Still an actively
-    # rebuilt Docker Official Image: the amd64 manifest for this tag was rebuilt 2026-10-28.
-    # Served as an OCI image index, so it satisfies the media-type half of
-    # hack/preflight-refs.py as well as the immutability half.
-    redis: docker.io/library/redis:7.2.17
+    # so an Apache-2.0 blueprint does not quietly ship an SSPL server. Docker Hub rebuilds this
+    # official image under the same 7.2.17 tag (rebuilt 2026-10-28, and again 2026-11-24, the
+    # second time re-pushed: image-scan run 46473352964), so the tag does not name one build.
+    # This is hack/image-mirror.yaml's copy, by digest, of the build the tag served on
+    # 2026-11-24, under a dated tag that is never moved (docs/supply-chain.md). Served as an
+    # OCI image index, so it satisfies the media-type half of hack/preflight-refs.py as well
+    # as the immutability half.
+    redis: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
     # The same image as the server, deliberately. Upstream's helm test runs a python script
     # against docker.io/redislabs/redis-py, and that repository publishes exactly ONE tag --
     # `latest` -- so it can never satisfy hack/preflight-refs.py --mutable-only (#69). The
     # test is kept and rewritten against redis-cli, which the server image already carries,
     # rather than disabled: a test that is switched off to dodge an unpinnable image is not a
     # fix. See hack/upstream-divergences.d.
-    helm_tests: docker.io/library/redis:7.2.17
+    helm_tests: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
     # Upstream's `latest-ubuntu_noble` is a rebuildable tag. This is the digest-era tag every
     # other chart in this repo pins.
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
