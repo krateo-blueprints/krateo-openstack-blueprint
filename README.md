@@ -2051,6 +2051,9 @@ oasgen-provider 0.80.0 and the KOG versions of their time (the 0.80.0 evidence i
 
 Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515.
 
+The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
+is still `openstack-nova-operator-kog`.
+
 **Install oasgen-provider 1.0.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Never
 install 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
 says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
@@ -2079,7 +2082,7 @@ with 0.80.0 and 0.93.0; it does not name 1.0.0.
 **Evidence for oasgen-provider 0.80.0, used by earlier releases:**
 - 2026-11-17, nova-kog's owner: all 6 nova Kinds of that time had their RestDefinitions Ready and Synced on 0.80.0. This
   was a local kind cluster against an unreachable endpoint, so nothing was created. It is recorded in nova-kog's
-  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-operator-kog/blob/main/docs/configuration.md),
+  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-provider-kog/blob/main/docs/configuration.md),
   in the oasgen-provider version table.
 - 2026-11-21, this repo's data-plane test, on GKE with blueprint 0.3.74-main.gc16973f: the four KOGs' 14 RestDefinitions
   were Ready, and a nova `Instance` was created, went `ACTIVE` on KVM and was deleted, against a real Nova.
