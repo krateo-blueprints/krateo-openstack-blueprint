@@ -1,0 +1,6 @@
+# The release run's bar judges what its probe returns: every service answers a valid request and refuses an invalid one (#459).
+name: "The every-service bar judges as specified"
+job: job-hooks
+order: 213
+run: |
+  python3 hack/smoke-api.py --self-test
