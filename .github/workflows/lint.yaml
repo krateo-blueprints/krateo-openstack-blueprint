@@ -40,10 +40,10 @@ jobs:
   pinned-uses:
     permissions:
       contents: read
-    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@5825f8963e30193120c0460f6c6f31b596bf1ed8 # 1.13.2
+    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@bc8cda33683773a10d41777f640b33da4902f9a9 # 1.15.0
 
   lint-docs:
-    uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@705b79c738b9ccb78b5070abfe344d3b18850e44 # 2.2.0
+    uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@b963a32a7dc993fb2b342f4b5caed765e6ec2fea # 3.8.1
 
   values-schema:
     # Gating. A chart whose own defaults violate its own schema cannot be installed at all:
