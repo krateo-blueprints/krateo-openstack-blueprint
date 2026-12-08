@@ -1,0 +1,20 @@
+
+# Makes the OpenStack blueprints visible on the Krateo portal's Blueprints page. That page lists
+# CompositionDefinitions cluster-wide and shows a user only those in namespaces where they may
+# `list compositiondefinitions.core.krateo.io`; nothing else grants that verb in
+# `openstack-system`, where the blueprint's CompositionDefinitions live, so without this the page
+# shows them to nobody but cluster administrators. Rendered as a Role and RoleBinding named
+# krateo-openstack-blueprints-viewer, with no version in either name: one install covers every
+# later release.
+#
+# `groups` defaults to the portal's own default readers (`blueprints-page.readerGroups`: admins
+# and devs). If your portal install overrides that value, set the groups here to match: a group
+# missing here sees an empty page, and a group here that cannot open the page gains only the
+# right to list these definitions. `namespace` must already exist; it is where the
+# CompositionDefinitions are applied. Set `enabled: false` to opt out.
+portalVisibility:
+  enabled: true
+  namespace: openstack-system
+  groups:
+    - admins
+    - devs

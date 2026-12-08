@@ -11,7 +11,12 @@ hack/composition-root-charts.yaml this asserts:
   2. the declared partial override validates;
   3. `helm template` with no -f renders;
   4. each declared blanking override is REFUSED by helm template, with the declared sentence
-     (completeness is a render-time check on the merged values).
+     (completeness is a render-time check on the merged values);
+  6. the release asset named by releaseAsset, staged by hack/stage-release-assets.sh, holds the
+     same objects (one source: the asset is the chart's render, not a second copy);
+  5. the render with no values contains each declared object (kind, name, namespace, labels,
+     annotations, and for a binding its roleRef and subjects): the objects the installer must
+     not have to hand-apply.
 An empty list, a missing chart or a missing validator library fails: nothing measured is not a pass.
 Requires: pyyaml, jsonschema, helm.
 """
@@ -78,6 +83,47 @@ def main() -> int:
             r = helm(staged)
             check("helm template with no -f renders", r.returncode == 0 and "kind:" in r.stdout,
                   (r.stderr or "rendered nothing").strip()[:300])
+            if r.returncode == 0:
+                docs = [d for d in yaml.safe_load_all(r.stdout) if d]
+                for want in entry.get("rendersWithNoValues") or []:
+                    label = f"no-values render has {want['kind']} {want.get('namespace', '')}/{want['name']}"
+                    got = [d for d in docs if d.get("kind") == want["kind"]
+                           and d["metadata"].get("name") == want["name"]
+                           and d["metadata"].get("namespace") == want.get("namespace")]
+                    if len(got) != 1:
+                        check(label, False, f"{len(got)} match(es)")
+                        continue
+                    d, bad_bits = got[0], []
+                    for k in ("labels", "annotations"):
+                        for key, val in (want.get(k) or {}).items():
+                            if (d["metadata"].get(k) or {}).get(key) != val:
+                                bad_bits.append(f"{k}[{key}] is {(d['metadata'].get(k) or {}).get(key)!r}, want {val!r}")
+                    if "roleRef" in want and (d.get("roleRef") or {}).get("name") != want["roleRef"]:
+                        bad_bits.append(f"roleRef is {(d.get('roleRef') or {}).get('name')!r}")
+                    if "subjects" in want:
+                        have = [f"{s.get('kind')}/{s.get('name')}" for s in d.get("subjects") or []]
+                        if have != want["subjects"]:
+                            bad_bits.append(f"subjects are {have}, want {want['subjects']}")
+                    check(label, not bad_bits, "; ".join(bad_bits))
+            elif entry.get("rendersWithNoValues"):
+                check("no-values render has the declared objects", False, "the render failed")
+            asset = entry.get("releaseAsset")
+            if asset:
+                out = Path(tdn) / f"assets{n}"
+                st = subprocess.run(["bash", str(root / "hack/stage-release-assets.sh"), "release", "0.0.0", str(out)],
+                                    cwd=root, capture_output=True, text=True)
+                f = out / asset
+                check(f"the release asset {asset} is staged", st.returncode == 0 and f.is_file(),
+                      (st.stderr or st.stdout).strip()[-300:])
+                if f.is_file():
+                    adocs = [d for d in yaml.safe_load_all(f.read_text()) if d]
+                    for want in entry.get("rendersWithNoValues") or []:
+                        m = [d for d in adocs if d.get("kind") == want["kind"] and d["metadata"].get("name") == want["name"]
+                             and d["metadata"].get("namespace") == want.get("namespace")]
+                        subj = [f"{s.get('kind')}/{s.get('name')}" for s in (m[0].get("subjects") or [])] if m else None
+                        ok = len(m) == 1 and ("subjects" not in want or subj == want["subjects"])
+                        check(f"{asset} holds {want['kind']} {want['name']} with the same subjects", ok,
+                              f"{len(m)} match(es), subjects {subj}")
             blanked = entry.get("blankedOverrides") or []
             if not blanked:
                 check("a blankedOverrides case is declared", False, "declare one")
