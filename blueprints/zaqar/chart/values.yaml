@@ -531,6 +531,9 @@ jobs:
 conf:
   zaqar:
     DEFAULT:
+      # Zaqar's own default is empty, which installs no token check at all: zaqar-api then answers for whichever project the
+      # request names. Needs keystone_authtoken.auth_url, which configmap-etc.yaml fills.
+      auth_strategy: keystone
       log_config_append: /etc/zaqar/logging.conf
     drivers:
       transport: wsgi

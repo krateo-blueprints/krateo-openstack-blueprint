@@ -1,0 +1,26 @@
+component: neutron
+issue: 307
+reason: >-
+  Upstream's OVS agent init skips a configured uplink NIC that does not exist, silently, and moves a NIC's
+  address to the bridge but not its routes, so putting br-ex on a node's primary NIC cuts the node off. It also
+  schedules the L3, DHCP and metadata agents by openstack-control-plane, so they cannot run on dedicated network
+  nodes. The init now refuses to start when a configured uplink does not exist, carries the default route, or
+  holds an IPv4 address, naming the field to set, and the three agents and the netns cleanup DaemonSet are
+  scheduled by openstack-network-node.
+assertions:
+  - file: templates/bin/_neutron-openvswitch-agent-init.sh.tpl
+    present: function check_uplink
+    why: >-
+      The refusal. Without it a missing uplink is skipped without a word, and a NIC with the node's address or default
+      route is bridged and the node loses its network. hack/validate-external-network.py runs this function.
+  - file: templates/bin/_neutron-openvswitch-agent-init.sh.tpl
+    present: check_uplink "$bridge" "$iface" || exit 1
+    why: >-
+      The call, inside the bridge loop and before the bridge is created. A re-vendor that keeps the function but drops
+      the call refuses nothing.
+  - file: values.yaml
+    present: 'node_selector_key: openstack-network-node'
+    why: >-
+      The L3, DHCP and metadata agents and the netns cleanup DaemonSet are scheduled by openstack-network-node, so
+      they can run on dedicated network nodes. hack/validate-node-label-preconditions.py derives the labels from the
+      rendered pods.

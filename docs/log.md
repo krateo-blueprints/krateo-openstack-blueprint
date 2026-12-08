@@ -11,7 +11,54 @@ timestamp: 2026-08-11T00:00:00Z
 
 Curated history; release notes live in GitHub Releases.
 
+## 2026-12
+
+- **Docker Hub re-pushed `redis:7.2.17`.** The scheduled image-scan (run 46473352964, 2026-11-30) failed its `inventory` job: the
+  tag serves `sha256:8ee762cf…`, not the recorded `sha256:5b816bb3…`. The chart references the image by tag with
+  `IfNotPresent`, so a fresh install or a rescheduled pod would have pulled the new bytes unseen.
+  - **Measured:** the new build is the official image rebuilt on 2026-11-24 from a newer docker-library-redis commit on a refreshed
+    `bookworm-slim`. Trivy 0.76.1 with the workflow's flags, both digests, amd64 and arm64: the same 89 packages at the same versions,
+    the same 1 CRITICAL (zlib1g CVE-2023-45853, allowlisted) and 38 HIGH, no CVE appearing or disappearing.
+- **This change is the first half of the repo's rule for it** ("mirror any Docker Hub image whose recorded digest moves under a
+  version tag", docs/supply-chain.md): `hack/image-mirror.yaml` copies `redis:7.2.17@sha256:8ee762cf…` to
+  `ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124` (the build date, never moved), and the recorded digest in
+  `hack/images.yaml` is set to the one mirrored, which `image-mirror.py --check` requires.
+- **The chart still runs the Docker Hub tag.** `image-mirror.py --apply` runs on push to main; only then does the mirror exist, and the
+  inventory cannot record an image that does not yet pull anonymously. Pointing the chart at the mirror is the second half.
+
+- **Rule 4 of `validate-credentials.py` never ran in CI.** It compares the roots the latest release tag shipped with the roots the
+  tree has, and finds the tag with `git tag --list '0.*'`. The `capability-roles` job checked out at depth 1, with no tags, so the
+  list was empty and the rule skipped without a word.
+  - **Found by:** a local run with tags failed on `openstack-credential-ceph-client-cinder`, `ceph-client-glance` and `ceph-mon-host`
+    at main 23b7579, where CI was green.
+- **When it did run, it was wrong.** It compared against the items left after `source: provided` ones were set aside for the checks
+  that are about generated roots, so three roots still in `values.yaml` read as removed. A provided root is still a Secret name an
+  install holds, so the comparison now uses every item.
+- **The fix, three parts:** the comparison uses the unfiltered item set; no `0.*` tag (or a tag whose `values.yaml` cannot be read)
+  is a failure that says to fetch tags, never a skip; `capability-roles` checks out with `fetch-depth: 0`.
+- **The guard:** `hack/validate-credential-roots.py` plants a history where a provided root disappears after the tag (fails), a
+  renamed root (fails), the same roots (passes), a repository with no tag, a tag without `values.yaml`, and a `--depth 1 --no-tags`
+  clone of this tree (each fails), and this tree against its latest tag (passes).
+
 ## 2026-11
+
+- **Eight schema defaults differed from values.yaml, or had no values.yaml key.** A Composition gets its defaults from the generated CRD, and
+  a plain `helm install` gets them from values.yaml, so one chart could install two ways. A survey of every chart with a
+  `values.schema.json` found them in keystone, swift, the openstack umbrella and its generated capabilities chart.
+- **The fix keeps the Composition's value in each case.** keystone `conf.keystone.auto_provisioning.enabled`, swift `images.pull_policy`,
+  and the umbrella's `enabled` and `tolerations` now carry the value the Composition already used, in values.yaml. For
+  `serviceContract.tagging.remediation` the schema default now matches values.yaml, and values.yaml gains
+  `serviceContract.ticketing.routing.defaultPriority: normal`, the schema's default and the shared service contract's.
+- **What a plain `helm install` now renders differently:** keystone's `keystone.conf` gains an `[auto_provisioning]` section, and swift's
+  `imagePullPolicy` is `IfNotPresent`, not `Always`. The umbrella's rendered descriptor gains `ticketing.routing.defaultPriority: normal`; the capabilities chart renders byte for byte as before.
+- **The capabilities chart's schema is regenerated** with `hack/gen-capabilities-chart.py`, not edited.
+- **The guard:** lint.yaml's `chart-defaults` job runs the `krateo-blueprints/charts` chart-defaults check (1.14.0) on every chart with a
+  `values.schema.json`, with `enforce: true`. The matrix is derived from the tree by `hack/chart-defaults-charts.py`; a chart with no schema
+  fails unless `hack/chart-defaults-exempt.yaml` lists it with a reason, so a new chart cannot skip the check unseen.
+- **The check binds the merge:** `chart-defaults-ok` needs the matrix job and every `chart-defaults` job, runs `if: always()` and fails
+  unless both results are `success`, so a failed, cancelled or skipped job fails it. `hack/merge-queue-ruleset.json` requires that one name;
+  `hack/validate-merge-queue-ruleset.py` checks the aggregate's `needs`, its `if` and its result comparison. The ruleset still has to be
+  applied to GitHub by an admin (docs/release.md).
 
 - **Chart comments said a render error uninstalls the release (#498).** They cited #68, which is a different mechanism.
   - **Two mechanisms:** a manifest that still renders but omits a component prunes it (#68). A render that errors is refused by
@@ -20,6 +67,18 @@ Curated history; release notes live in GitHub Releases.
   - **Source:** core-provider at 83fb858 (`composition.go:521-526`, `1876`), read from source, not measured on a cluster.
   - **The fix:** comments in `_helpers.tpl`, `compositions.yaml`, `node-reader-rbac.yaml` and the README; no code changed, and
     `helm template` is byte-identical before and after. The guards stay: a render that errors blocks every later change.
+
+- **cinder was never Ready with a backend (#308 run A, GKE, Ceph through rook-ceph-blueprint, 2026-11-25).** The Ceph side
+  worked: cinder-storage-init and glance-storage-init listed their pools with the copied keys. But cinder-volume's init
+  container init-cinder-conf failed on `No Project found for internal_cinder`, and cinder-bootstrap, a post-install hook at
+  weight -7, waited for a Ready cinder-volume pod. They waited on each other.
+  - **Cause:** only the create-internal-tenant Job creates that project, and our values had it off since cinder was vendored
+    (#3). Upstream ships it on. No earlier run had a block-storage backend, so cinder-volume never started.
+- **The fix:** the Job is on. It runs in the first hook wave (-10) and waits only for keystone-api. It uses the generated
+  admin and cinder Secrets, so no published credential is added (#228).
+- **The guard:** `hack/validate-cinder-internal-tenant.py`, rendered as the umbrella delivers cinder. When a cinder-volume
+  workload reads internal_cinder, the Job must render, as a post-install and post-upgrade hook below every hook that waits
+  for cinder-volume, and must not wait for cinder-volume itself. Its self-test fails on main's values.
 
 - **gnocchi's resources-cleaner CronJob had never succeeded (#490).** Found on the 0.3.75 candidate's clean cluster (main 604f0bc8, GKE), the
   first of our runs still up at 00:00 UTC, its schedule. Each attempt: `exec format error`, exit 255.
