@@ -27,7 +27,7 @@ jobs:
   # GHCR, which happens when the commit skipped the pre-release channel or is not on main
   # (docs/release.md). Pinned like the publisher, to the same release (rule 9).
   preflight:
-    uses: krateo-blueprints/charts/.github/workflows/release-preflight.yaml@f0bbd3da219685bafb130e77922c192558972a43 # 1.4.4
+    uses: krateo-blueprints/charts/.github/workflows/release-preflight.yaml@bc8cda33683773a10d41777f640b33da4902f9a9 # 1.15.0
     with:
       version: ${{ github.ref_name }}
 
@@ -64,19 +64,19 @@ jobs:
       # different versions.
       - name: The Marketplace index token must be present
         env:
-          CHARTS_PUBLISH_TOKEN: ${{ secrets.CHARTS_PUBLISH_TOKEN }}
+          PACKAGES_TOKEN: ${{ secrets.PACKAGES_TOKEN }}
         run: |
-          if [ -z "${CHARTS_PUBLISH_TOKEN}" ]; then
-            echo "::error::secret CHARTS_PUBLISH_TOKEN is not set, so this release could not reach the"
+          if [ -z "${PACKAGES_TOKEN}" ]; then
+            echo "::error::secret PACKAGES_TOKEN is not set, so this release could not reach the"
             echo "::error::Marketplace index and the Marketplace would keep installing an old version."
             exit 1
           fi
           # Shape as well as presence: a token with a trailing newline passes the API and then breaks
           # git, after this release has already pushed to GHCR (krateo-blueprints/charts#10). The value
           # is never printed.
-          case "${CHARTS_PUBLISH_TOKEN}" in
+          case "${PACKAGES_TOKEN}" in
             *[[:space:]]*|*[[:cntrl:]]*)
-              echo "::error::secret CHARTS_PUBLISH_TOKEN contains whitespace or a control character, usually a"
+              echo "::error::secret PACKAGES_TOKEN contains whitespace or a control character, usually a"
               echo "::error::trailing newline. Re-save it by pasting at the prompt of 'gh secret set ... --org krateo-blueprints'."
               exit 1 ;;
           esac
@@ -106,7 +106,7 @@ jobs:
       # e291264346502fac37f1df85d7c48d8794193b489c5d3ef84c7c7f583f317b03.
       - name: Locate the shared chart push
         id: chart-push
-        uses: krateo-platformops/.github/.github/actions/chart-push@3ff640fd0dbef64c29b7a63a88b98da7f99e8052 # 1.0.1
+        uses: krateo-platformops/.github/.github/actions/chart-push@b963a32a7dc993fb2b342f4b5caed765e6ec2fea # 3.8.1
 
       # Stamp, package, assert and push every chart, then keep the blueprint tarballs for the index.
       # The logic and the history behind each of its checks live in the script, the one copy that
@@ -156,10 +156,10 @@ jobs:
     # write token (krateo-blueprints/charts PUBLISHING.md rule 9); Dependabot proposes upgrades. It also
     # reads the served index and installs every chart anonymously before it succeeds.
     # 1.1.0 adds rule 13: the publisher itself refuses a version that is not plain X.Y.Z.
-    uses: krateo-blueprints/charts/.github/workflows/publish-chart.yaml@f0bbd3da219685bafb130e77922c192558972a43 # 1.4.4
+    uses: krateo-blueprints/charts/.github/workflows/publish-chart.yaml@bc8cda33683773a10d41777f640b33da4902f9a9 # 1.15.0
     with:
       source_repo: ${{ github.repository }}
       git_tag: ${{ github.ref_name }}
       channel: blueprints
     secrets:
-      PUBLISH_TOKEN: ${{ secrets.CHARTS_PUBLISH_TOKEN }}
+      PUBLISH_TOKEN: ${{ secrets.PACKAGES_TOKEN }}

@@ -35,7 +35,7 @@ four things hold, and each is checked here:
      ExternalSecret reading the item's root through the store, with no Secret of that name; and
      EVERY remoteRef of every ExternalSecret a consumer renders must read a known root.
   4. ROOTS ARE PERMANENT. Every root Secret name shipped in the latest release tag is still an item
-     here. Renaming or removing one makes ESO generate a new password that no backend accepts
+     here (every item, `source: provided` included; no visible tag is a failure; hack/credential_roots.py). Renaming or removing one makes ESO generate a new password that no backend accepts
      (measured on ESO 2.15.0, #228).
   5. MACHINE USERS CANNOT BE LOCKED OUT. keystone.conf enables failed-login lockout, and while the
      admin password rotates, clients still holding the previous value fail: five failures locked the
@@ -194,6 +194,9 @@ try:
 except ImportError:
     print("FAILED MEASUREMENT: PyYAML unavailable, so nothing was checked")
     sys.exit(2)
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import credential_roots  # noqa: E402
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 BP = os.path.join(ROOT, "blueprints")
@@ -2662,6 +2665,7 @@ def main():
     # no generator, no published default to replace, and no root at the umbrella's defaults. hack/validate-ceph-consumer.py
     # checks them (27 provided roots, 22c readers, 18c restarts, 28 no client.admin, 29 consistency); every check here is
     # about generated roots, so they are set aside -- from the items and from each component's list -- and named.
+    ALL_SECRETS = {i["secret"] for i in items.values()}  # check 4 reads the unfiltered set
     provided_ids = sorted(cid for cid, i in items.items() if i.get("source"))
     # Their roots, though: cinder is rendered as the umbrella delivers it (hack/gate_values.py, #308 step 4), ceph-managed,
     # so its keyring and ceph.conf projections read these roots, and a known root is what they must read.
@@ -3196,17 +3200,10 @@ def main():
             print("FAILED MEASUREMENT: no chart was rendered with credential references")
             sys.exit(2)
 
-    # 4. roots shipped in the latest release are still items
-    rc, tags = git("tag", "--list", "0.*", "--sort=-v:refname")
-    latest = tags.split()[0] if rc == 0 and tags.split() else None
-    if latest:
-        rc, old = git("show", "%s:blueprints/openstack/chart/values.yaml" % latest)
-        if rc == 0:
-            shipped = {i["secret"] for i in ((yaml.safe_load(old).get("credentials") or {}).get("items") or [])}
-            current = {i["secret"] for i in items.values()}
-            for gone in sorted(shipped - current):
-                fail("roots: %s shipped in %s and is no longer an item; every install running %s holds its "
-                     "live password there" % (gone, latest, latest))
+    # 4. roots shipped in the latest release are still items: against every item, `source: provided` ones included
+    #    (set aside above for the checks that are about generated roots), and a failure when no tag is visible
+    for msg in credential_roots.check(git, ALL_SECRETS, yaml.safe_load):
+        fail(msg)
 
     if checked and not READERS_CHECKED:
         fail("18: no workload reading a credential projection was found; the check had no input")
