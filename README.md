@@ -2111,7 +2111,7 @@ your provider's documentation for the instance types and images that support it.
 
 ### Driving this OpenStack with Krateo KOG operators
 
-The KOG operators (keystone-, neutron-, glance- and nova-kog) need credentials. Never copy the admin password by hand
+The KOG operators (keystone-, neutron-, glance-, nova- and cinder-kog) need credentials. Never copy the admin password by hand
 (#228). Opt in, and keystone renders them from the install's own generated admin root:
 
 ```yaml
@@ -2125,18 +2125,19 @@ and the schema refuses `kogCredentials.namespace`.
 
 | Object | Consumed by | What it is |
 |---|---|---|
-| Secret `openstack-kog-clouds` (key `clouds.yaml`) | the auth proxies of keystone-, neutron- and glance-kog | rendered by an ExternalSecret from the identity-admin root. Cloud `openstack`: keystone's internal endpoint, the admin user and project, interface `internal`, the region. |
+| Secret `openstack-kog-clouds` (key `clouds.yaml`) | the auth proxies of keystone-, neutron-, glance- and cinder-kog | rendered by an ExternalSecret from the identity-admin root. Cloud `openstack`: keystone's internal endpoint, the admin user and project, interface `internal`, the region. |
 | Secret `openstack-kog-token` (key `token`) | nova-kog (apiKey auth, no proxy) | an admin token. Keystone tokens here last 12 hours (`token.expiration: 43200`), so a CronJob, `keystone-kog-token`, re-mints it every 6 hours. A post-install,post-upgrade hook Job mints it when keystone installs or upgrades. |
 | ConfigMap `openstack-kog-endpoints` (no secret) | you, when you install nova-kog | `nova_url`: nova's internal endpoint from keystone's catalog, with the admin project id from the token response appended (`.../v2.1/<project id>`). `keystone_url`: keystone's internal endpoint. `region_name`. keystone's runs write `keystone_url` and `region_name`; nova's own hook writes `nova_url` when nova installs or upgrades. |
 
-Set each KOG to these names (read from each KOG chart's default branch, 2026-11-17):
+Set each KOG to these names (read from each KOG chart's default branch, 2026-11-17; the cinder-kog row from its tag 0.1.0, 2026-12-06):
 
 | KOG | Setting | Its default | Set it to |
 |---|---|---|---|
 | keystone-kog | `authBridge.cloudsSecret` | `keystone-clouds` | `openstack-kog-clouds`. Or skip the clouds file: `authBridge.openrcSecret: keystone-keystone-admin` (0.4.1 and later). |
 | neutron-kog | `authBridge.cloudsSecret` | `neutron-clouds` | `openstack-kog-clouds` |
 | glance-kog | `authBridge.cloudsSecret` | `glance-clouds` | `openstack-kog-clouds` |
-| all three proxies | `authBridge.osCloud` | `openstack` | leave the default. The key `clouds.yaml` is fixed: the proxy mounts the Secret at `/etc/openstack` and reads that file. |
+| cinder-kog | `authBridge.cloudsSecret` | `cinder-clouds` | `openstack-kog-clouds` |
+| all four proxies | `authBridge.osCloud` | `openstack` | leave the default. The key `clouds.yaml` is fixed: the proxy mounts the Secret at `/etc/openstack` and reads that file. |
 | nova-kog | `nova.url` (chart value, required) | empty | the `nova_url` of `openstack-kog-endpoints`: `kubectl -n openstack get configmap openstack-kog-endpoints -o jsonpath='{.data.nova_url}'` |
 | nova-kog | `spec.authentication.apiKey.tokenRef` on each `<Kind>Configuration` | sample: `nova-token` / `krateo-system` / `token` | name `openstack-kog-token`, namespace the Openstack release's, key `token` |
 
@@ -2163,20 +2164,62 @@ How the token and the endpoints are written:
   in with the old password, and keystone locks the account after five failures. keystone-kog re-reads its Secret and
   backs off after a rejection.
 
-**Install oasgen-provider 0.80.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Some KOG
-READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it. The evidence for 0.80.0:
+**The KOG set for 0.3.76.** Release 0.3.76 moves to this set, which is the one it is proven with. Earlier releases used
+oasgen-provider 0.80.0 and the KOG versions of their time (the 0.80.0 evidence is kept below):
+
+| Component | Version | Chart (OCI) |
+|---|---|---|
+| oasgen-provider | 1.0.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
+| keystone-kog | 0.4.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
+| neutron-kog | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
+| glance-kog | 0.1.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
+| nova-kog | 0.1.13 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
+| Cinder KOG | 0.1.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
+
+Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515.
+
+The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
+is still `openstack-nova-operator-kog`.
+
+**Install oasgen-provider 1.0.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Never
+install 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
+says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
+Before you choose any other version, check oasgen-provider's own
+[retracted-versions.yaml](https://github.com/krateo-platformops/oasgen-provider/blob/main/retracted-versions.yaml). On
+2026-12-06 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0, 0.85.1, 0.91.0, 1.0.1 and 1.8.0.
+
+**The Cinder KOG** (repo
+[krateo-blueprints/openstack-cinder-provider-kog](https://github.com/krateo-blueprints/openstack-cinder-provider-kog),
+chart `openstack-cinder-provider-kog`) turns Cinder volumes (block storage v3) into the Kubernetes kind `Volume`
+(`blockstorage.openstack.krateo.io/v3-0`; create, get and delete, no update). It was built for #308, where Cinder stores
+volumes in Ceph. Like keystone-, neutron- and glance-kog it ships a Keystone auth-bridge proxy, so it consumes the same
+Secret, `openstack-kog-clouds` (key `clouds.yaml`), and no other credential. Install it in the Openstack release's
+namespace, as the others:
+
+```bash
+helm upgrade --install openstack-cinder-provider-kog \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.1.0 \
+  -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds
+```
+
+Its catalog service type is `block-storage`, which keystoneauth matches to the `volumev3` entry the blueprint registers.
+Its own README, at tag 0.1.0, states "oasgen-provider >= 0.80.0" except some retracted versions, and that its CI renders
+with 0.80.0 and 0.93.0; it does not name 1.0.0.
+
+**Evidence for oasgen-provider 0.80.0, used by earlier releases:**
 - 2026-11-17, nova-kog's owner: all 6 nova Kinds of that time had their RestDefinitions Ready and Synced on 0.80.0. This
   was a local kind cluster against an unreachable endpoint, so nothing was created. It is recorded in nova-kog's
-  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-operator-kog/blob/main/docs/configuration.md),
+  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-provider-kog/blob/main/docs/configuration.md),
   in the oasgen-provider version table.
 - 2026-11-21, this repo's data-plane test, on GKE with blueprint 0.3.74-main.gc16973f: the four KOGs' 14 RestDefinitions
   were Ready, and a nova `Instance` was created, went `ACTIVE` on KVM and was deleted, against a real Nova.
 - 2026-11-21, nova-kog's owner: 0.80.0 grants the controllers read access to their API-key Secret.
 
-0.80.0 lacks the fix for a 401 during create (oasgen-provider PR #793, first released in 0.82.0); without it, a create
-refused with 401 can strand the resource. So mint the KOG credentials shortly before creating resources. Before you choose any other version, check oasgen-provider's own
-[retracted-versions.yaml](https://github.com/krateo-platformops/oasgen-provider/blob/main/retracted-versions.yaml). On
-2026-11-21 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0 and 0.85.1.
+0.80.0 lacks the fix for a 401 during create (oasgen-provider PR #793, "a 401 means nothing was created, so retry",
+merged 2026-11-17 and first released in 0.82.0); without it, a create refused with 401 can strand the resource.
+oasgen-provider 1.0.0 (tagged 2026-11-28) contains that fix: its tag is a descendant of the merge commit
+`e6bb7cec6843031cbb5850083fc0048b9f625a42` (read with the GitHub compare API, 2026-12-06). So on 1.0.0 the caveat no
+longer applies. On 0.80.0, mint the KOG credentials shortly before creating resources.
 
 ### High availability
 
