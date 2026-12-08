@@ -270,7 +270,7 @@ jobs:
       # The gate that protects the keystone fernet readiness check (#100) was among them, which
       # means the most serious defect this repo has shipped had a guard that could not fire.
       - name: Install the gates' Python dependencies
-        run: pip install PyYAML
+        run: pip install PyYAML jsonschema
 
       # Checks: hack/gates.d/*.yaml with `job: capability-roles`. Add a file there, never a step here.
       - name: Gates (hack/gates.d, job capability-roles)
