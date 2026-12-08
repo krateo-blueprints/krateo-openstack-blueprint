@@ -45,24 +45,19 @@ and this asserts the mechanism, in five parts:
     chart, and that lookup must sit before the `range` over components. A per-component node
     fetch is the mistake osh.crdExists carries a 13-minute render measurement for.
 
- 3. THE CHECK IS GUARDED, AND THE GUARD AGREES WITH THE GRANT. The node lookup must be
-    conditional on osh.nodeReadGranted. This is not hygiene: the identity that renders this
-    chart cannot list nodes (core-provider's generated role has no nodes rule), and a refused
-    `lookup` is a TEMPLATE ERROR, not an empty result. Unguarded, the umbrella would fail to
-    render on every reconcile of every install, and a release that stops rendering gets
-    uninstalled (#68).
-
-    The grant itself is a release asset an administrator applies
-    (blueprints/openstack/node-reader-rbac.yaml) rather than something the chart creates for
-    itself -- the chart is able to, since escalate and bind are both in that generated role, and
-    widening the privileges of the identity that renders you is a decision a person should be
-    able to refuse. That split means nothing at install time couples the two halves: the guard
-    looks a name up, the asset declares one, and a drift between them raises no error on either
-    side. The guard just never finds the grant and the check silently stops being enforced
-    everywhere. So this asserts they agree -- name, a rule that really covers nodes/list, a
-    system:serviceaccounts:<namespace> group subject -- that the asset is actually published by
-    release-tag.yaml (an unpublished asset makes the documented `kubectl apply` a 404, which is
-    #50), and that no template has quietly re-added the self-grant.
+ 3. THE NODE LOOKUP IS ALWAYS ON. The lookup must be unconditional: not inside an `if`, and no
+    template may mention osh.nodeReadGranted, osh.nodeReaderName or the node-reader asset. Until
+    this was changed the lookup waited on a ClusterRole/ClusterRoleBinding an administrator had
+    to apply by hand, on the premise that the render identity could not list nodes. It can:
+    core-provider >= 2.13.0 derives the controller's role from the requests chart-inspector
+    traces while rendering, collection reads included (c12d2af, #75), and the node list is one.
+    Measured on kind (core-provider 2.13.135 and 2.13.41): a probe chart doing the same lookup
+    with no binding of any kind is listed by the controller's own service account with 200 on
+    its first render. A guard that waits for a grant nobody needs turns the check off on every
+    cluster where nobody applied it, which is how it stayed off, so this part keeps it from
+    coming back. (No template may render a role with a nodes rule either: the grant comes from
+    core-provider, and a chart that widened its own permissions would be using escalate/bind
+    to do it.)
 
  4. THE DECISION IS CORRECT, EXERCISED WITH SYNTHETIC NODE LISTS. osh.nodeLabelsMissing and
     osh.requireNodeLabels are pure functions of the node list they are handed, so this calls
@@ -106,8 +101,6 @@ CHART = ROOT / "blueprints/openstack/chart"
 UMBRELLA = CHART / "values.yaml"
 COMPOSITIONS = CHART / "templates/compositions.yaml"
 HELPERS = CHART / "templates/_helpers.tpl"
-RBAC = ROOT / "blueprints/openstack/node-reader-rbac.yaml"
-RELEASE_WORKFLOW = ROOT / ".github/workflows/release-tag.yaml"
 TOOLKIT = ROOT / "charts/helm-toolkit"
 
 # Every kind that carries a pod template, and where the pod spec lives in it. A nodeSelector
@@ -351,150 +344,37 @@ else:
             f"{range_at + 1}), so it runs once per component -- 34 full node-list reads per "
             "pass. Hoist it above the range, as $crds is")
 
-    guard_window = ("\n".join(lines[max(0, lookup_at - 6):lookup_at + 1])
-                    if lookup_at is not None else "")
-    if "osh.nodeReadGranted" not in guard_window:
+    # The lookup must be unconditional. A line-level scan would miss `{{- if ... }}` several
+    # lines up, so track block nesting over the code-only text: an `if`/`with`/`range` opened
+    # before the lookup and not yet closed means it is conditional.
+    depth_before = 0
+    for line in lines[:lookup_at]:
+        for m in re.finditer(r"\{\{-?\s*(if|with|range|define)\b|\{\{-?\s*end\b", line):
+            depth_before += -1 if m.group(0).replace("-", "").replace("{", "").strip().startswith("end") else 1
+    if depth_before > 0:
         problems.append(
-            "the node lookup is not guarded by osh.nodeReadGranted. The identity that renders "
-            "this chart cannot list nodes unless an administrator has applied the node-read "
-            "grant, and a refused `lookup` is a template error rather than an empty result -- "
-            "unguarded, the umbrella fails to render on every reconcile of every install and "
-            "the release gets uninstalled (#68). `helm template` cannot catch this, because "
-            "with no cluster the lookup is never attempted")
+            f"the node lookup (line {lookup_at + 1}) sits inside an open `if`/`with`/`range`, so it "
+            "is conditional. It must run on every render: the controller's role is derived by "
+            "core-provider from this very request (>= 2.13.0), and a condition on a grant "
+            "nobody needs turns the check off wherever the grant was not applied")
 
-for helper in ("osh.nodeReadGranted", "osh.nodeLabelsWanted", "osh.nodeLabelsMissing",
-               "osh.requireNodeLabels", "osh.nodeReaderName"):
+stale = re.compile(r"nodeReadGranted|nodeReaderName|node-reader")
+for p, t in all_templates.items():
+    m = stale.search(t)
+    if m:
+        problems.append(
+            f"{p.relative_to(ROOT)} still mentions {m.group(0)!r}. The node-read grant and the guard "
+            "that waited on it were removed: the node lookup is always on, and core-provider "
+            ">= 2.13.0 derives the controller's permission to list nodes")
+if (ROOT / "blueprints/openstack/node-reader-rbac.yaml").exists():
+    problems.append("blueprints/openstack/node-reader-rbac.yaml exists again. The check does not "
+                    "need a hand-applied grant, and the file would be published as a release asset")
+if "node-reader" in (ROOT / "hack/stage-release-assets.sh").read_text():
+    problems.append("hack/stage-release-assets.sh publishes a node-reader asset again")
+
+for helper in ("osh.nodeLabelsWanted", "osh.nodeLabelsMissing", "osh.requireNodeLabels"):
     if f'define "{helper}"' not in helpers_code:
         problems.append(f"{helper} is not defined in templates/_helpers.tpl")
-
-# The grant is a release asset an administrator applies, not something the chart creates, so
-# nothing at install time couples the two. The guard looks a name up and the asset declares one;
-# a drift between them produces no error anywhere, on either side -- the guard simply never finds
-# the grant and the check silently stops being enforced on every cluster. Same class as the
-# upstream-divergence registry: both halves present is not the property that matters, the two
-# halves agreeing is.
-guard_name = re.search(r'define\s+"osh\.nodeReaderName"\s*-?\}\}\s*([A-Za-z0-9][A-Za-z0-9.-]*)',
-                       helpers_code)
-if not guard_name:
-    problems.append("osh.nodeReaderName does not resolve to a literal name, so this gate cannot "
-                    "tell whether the guard and the release asset still agree")
-elif not RBAC.is_file():
-    problems.append(
-        f"{RBAC.relative_to(ROOT)} is gone. It is the release asset that grants the orchestrator "
-        "the node read its guard waits for, so without it osh.nodeReadGranted is false on every "
-        "cluster and the precondition is never measured anywhere -- the mechanism still fully "
-        "present and enforcing nothing")
-else:
-    try:
-        rbac_docs = [d for d in yaml.safe_load_all(RBAC.read_text()) if d]
-    except yaml.YAMLError as e:
-        measurement_failed(f"{RBAC.relative_to(ROOT)} does not parse -- {str(e)[:200]}")
-    want = guard_name.group(1)
-
-    # The name must carry NO version, on either side. A version-pinned grant is a known, shipped
-    # failure: a peer's chart used a version-pinned ClusterRoleBinding and it "used to wedge
-    # every migration's FRESH SA with `nodes is forbidden` (Synced=False) until an operator
-    # granted it by hand". Here the consequence is the mirror image and quieter -- a release that
-    # ships a new object name finds no grant under it, so every upgrade silently reverts to the
-    # skip path until somebody applies the new asset, and nothing says the check stopped running.
-    # Applied once must mean applied once, for every release after it.
-    version_like = re.compile(r"v?\d+[.-]\d+[.-]\d+|v\d+-\d+|\bv\d+\b")
-    if version_like.search(want):
-        problems.append(
-            f"osh.nodeReaderName resolves to {want!r}, which contains a version. The grant is "
-            "applied once by an administrator and must keep being found by every later release; "
-            "a versioned name means each upgrade looks for a grant nobody has applied yet and "
-            "silently stops enforcing the check")
-    for d in rbac_docs:
-        n = d.get("metadata", {}).get("name", "")
-        if version_like.search(n):
-            problems.append(
-                f"{RBAC.relative_to(ROOT)} declares {d.get('kind')} {n!r}, whose name contains a "
-                "version. This asset is applied once, not per release")
-        for s in (d.get("subjects") or []):
-            if version_like.search(str(s.get("name", ""))):
-                problems.append(
-                    f"{RBAC.relative_to(ROOT)}: the binding's subject {s.get('name')!r} contains "
-                    "a version. A version-stamped subject goes stale on the next release and a "
-                    "stale subject is not a skip -- the guard sees the grant, the lookup is "
-                    "refused, and the render aborts. Use the "
-                    "system:serviceaccounts:<namespace> group")
-
-    roles = [d for d in rbac_docs if d.get("kind") == "ClusterRole"]
-    bindings = [d for d in rbac_docs if d.get("kind") == "ClusterRoleBinding"]
-    named_roles = [d for d in roles if d.get("metadata", {}).get("name") == want]
-    if not named_roles:
-        problems.append(
-            f"{RBAC.relative_to(ROOT)} declares no ClusterRole named {want!r}, which is the name "
-            f"osh.nodeReaderName looks up. It has "
-            f"{[d.get('metadata', {}).get('name') for d in roles]}. A rename on either side is "
-            "silent: the guard finds nothing and the check stops being enforced")
-    elif not any(
-        ("" in (r.get("apiGroups") or []) or "*" in (r.get("apiGroups") or []))
-        and ("nodes" in (r.get("resources") or []) or "*" in (r.get("resources") or []))
-        and ("list" in (r.get("verbs") or []) or "*" in (r.get("verbs") or []))
-        for r in (named_roles[0].get("rules") or [])
-    ):
-        problems.append(
-            f"{RBAC.relative_to(ROOT)}: ClusterRole {want} carries no rule covering nodes/list, "
-            "so applying it grants nothing the guard needs. The guard checks the rule and not "
-            "just the name, so the result is a permanent skip rather than a 403 -- which is the "
-            "safe failure and the invisible one")
-    named_bindings = [d for d in bindings if d.get("metadata", {}).get("name") == want]
-    if not named_bindings:
-        problems.append(f"{RBAC.relative_to(ROOT)} declares no ClusterRoleBinding named {want!r}; "
-                        "an unbound ClusterRole grants nobody anything")
-    else:
-        b = named_bindings[0]
-        if (b.get("roleRef") or {}).get("name") != want:
-            problems.append(f"{RBAC.relative_to(ROOT)}: the binding's roleRef is "
-                            f"{(b.get('roleRef') or {}).get('name')!r}, not {want!r}")
-        groups = [s for s in (b.get("subjects") or [])
-                  if s.get("kind") == "Group"
-                  and str(s.get("name", "")).startswith("system:serviceaccounts:")]
-        if not groups:
-            problems.append(
-                f"{RBAC.relative_to(ROOT)}: the binding's subject is not a "
-                "system:serviceaccounts:<namespace> group. The guard requires that shape, and "
-                "the alternative -- naming the controller's service account -- cannot be written "
-                "down correctly: it is <plural>-<chart version>, the plurals are irregular "
-                "(Magnum -> magna), and a version-stamped subject goes stale every release and "
-                "yields the 403 that aborts the render")
-
-    # An asset that is not published is not installable. The docs point at
-    # /releases/download/<version>/node-reader-rbac.yaml, and a file that only exists in the
-    # tree makes that a 404 -- which is precisely #50, where the CompositionDefinitions the docs
-    # told a reader to apply were not published either.
-    #
-    # Measured by RUNNING what the release runs, not by finding the file name in the workflow:
-    # since 2026-11-17 release-tag.yaml calls hack/stage-release-assets.sh and uploads its
-    # dist/*.yaml, so the name is no longer in the workflow at all, and a name in a file was
-    # never proof it was copied anywhere.
-    stage = ROOT / "hack/stage-release-assets.sh"
-    if not RELEASE_WORKFLOW.is_file():
-        problems.append("no .github/workflows/release-tag.yaml, so this gate cannot tell whether "
-                        "the node-read grant is published as a release asset")
-    elif not re.search(r'hack/stage-release-assets\.sh release "\$\{VERSION\}" dist\b',
-                       RELEASE_WORKFLOW.read_text()) \
-            or "gh release upload \"${VERSION}\" dist/*.yaml" not in RELEASE_WORKFLOW.read_text():
-        problems.append(
-            "release-tag.yaml no longer stages its assets with `hack/stage-release-assets.sh "
-            "release \"${VERSION}\" dist` and uploads dist/*.yaml, so this gate cannot tell whether "
-            f"{RBAC.name} is published; update this check to what the release now runs")
-    else:
-        with tempfile.TemporaryDirectory() as out:
-            run = subprocess.run(["bash", str(stage), "release", "0.0.0", out],
-                                 cwd=ROOT, capture_output=True, text=True)
-            if run.returncode != 0:
-                problems.append(f"hack/stage-release-assets.sh failed, so no asset is published: "
-                                f"{run.stderr.strip()[-400:]}")
-            elif not (Path(out) / RBAC.name).is_file():
-                problems.append(
-                    f"the release's assets do not include {RBAC.name}, so the asset exists in the "
-                    "tree and not in any release. The documented `kubectl apply -f "
-                    ".../releases/download/<version>/node-reader-rbac.yaml` would 404 and the "
-                    "check would be unenforceable by anyone following the README -- the same "
-                    "defect as #50")
 
 
 
@@ -621,11 +501,10 @@ for doc in yaml.safe_load_all(baseline.stdout):
                      or "*" in (rule.get("resources") or []))):
             problems.append(
                 f"the chart renders {doc['kind']} {doc.get('metadata', {}).get('name')!r} with a "
-                "rule covering nodes. The node-read grant is deliberately a release asset an "
-                f"administrator applies ({RBAC.relative_to(ROOT)}), not something this chart "
-                "creates for itself: doing it from a template means using escalate/bind to "
-                "widen the permissions of the identity that renders the chart, and the grant is "
-                "cluster-scoped node read for a whole namespace's service accounts")
+                "rule covering nodes. core-provider (>= 2.13.0) derives the controller's permission "
+                "to list nodes from the lookup itself; a template that creates a role for it "
+                "means using escalate/bind to widen the permissions of the identity that renders "
+                "the chart")
 
 wanted_default = [t for t in data["wanted"].split(" ") if t]
 
@@ -666,6 +545,76 @@ EXPECTED = {
 
 checks = 0
 enforced = set()
+
+# ---------------------------------------------------------------------------
+# Part 4b: an empty node list on a LIVE cluster is a failure, not "not measured".
+# ---------------------------------------------------------------------------
+# osh.requireNodeLabels passes on an empty list, correct under `helm template` (no cluster). On a
+# real cluster the same empty list means the check silently did not run -- the skip the removed
+# guard produced. The two are told apart by the CRD listing the render already fetched ($crds): a
+# real cluster serves CRDs, `helm template` returns none. osh.requireNodesListed is a pure
+# function of (crds, nodes), exercised here for all four combinations, and compositions.yaml must
+# call it with the variables the two lookups assigned. A synthetic `$crds` is how this gate
+# stands in for a live cluster: nothing here injects a lookup into the real `helm template`
+# render, which is the "no CRDs, no nodes" case and is asserted to pass below (the baseline).
+_LIVE_PROBE = """{{- $crds := CRDS }}
+{{- $nodes := NODES }}
+{{- include "osh.requireNodesListed" (list $ $crds $nodes) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gate-live-probe
+"""
+_CRD = '(dict "metadata" (dict "name" "gate-crd"))'
+_NODE = '(dict "metadata" (dict "name" "gate-node-0" "labels" (dict)))'
+
+
+def live_probe(crds, nodes):
+    (PROBE_CHART / "templates/zz-gate-live-probe.yaml").write_text(
+        _LIVE_PROBE.replace("CRDS", f"list {_CRD}" if crds else "list").replace(
+            "NODES", f"list {_NODE}" if nodes else "list"))
+    try:
+        return subprocess.run(
+            ["helm", "template", "gate", str(PROBE_CHART), "--kube-version", "1.36.0"],
+            capture_output=True, text=True)
+    finally:
+        (PROBE_CHART / "templates/zz-gate-live-probe.yaml").unlink()
+
+
+for crds, nodes, must_fail, what in (
+    (False, False, False, "no CRDs and no nodes (`helm template`: no cluster)"),
+    (False, True, False, "no CRDs, nodes present"),
+    (True, True, False, "CRDs and nodes (a healthy live cluster)"),
+    (True, False, True, "CRDs but NO nodes (a live cluster the render identity cannot list nodes of)"),
+):
+    out = live_probe(crds, nodes)
+    checks += 1
+    if must_fail and (out.returncode == 0 or "returned no nodes to the node-label check" not in out.stderr):
+        problems.append(
+            f"4b: {what} rendered (exit {out.returncode}) without the refusal "
+            "'the cluster returned no nodes to the node-label check'. An empty node list on a "
+            "live cluster would read as 'not measured' and the check would be silently off")
+    elif not must_fail and out.returncode != 0:
+        tail = out.stderr.strip().splitlines()[-1][:300] if out.stderr.strip() else ""
+        problems.append(f"4b: {what} was REFUSED -- {tail}. Only a live cluster with no nodes may be")
+
+wire_assign = re.search(r'\{\{-?\s*\$(\w+)\s*:=\s*\(?\(?\s*lookup\s+"v1"\s+"Node"', compositions_code)
+crd_assign = re.search(r'\{\{-?\s*\$(\w+)\s*:=\s*\(?\s*lookup\s+"apiextensions\.k8s\.io/v1"\s+"CustomResourceDefinition"',
+                       compositions_code)
+if not wire_assign or not crd_assign:
+    problems.append("4b: cannot find the node and CRD lookups in compositions.yaml to check what the "
+                    "live-cluster refusal is called with")
+else:
+    call = re.search(r'include\s+"osh\.requireNodesListed"\s+\(list\s+\$\s+\$(\w+)\s+\$(\w+)\)',
+                     compositions_code)
+    range_pos = next((m.start() for m in re.finditer(r"range\s+\$c\s*:=", compositions_code)), len(compositions_code))
+    if (not call or call.group(1) != crd_assign.group(1) or call.group(2) != wire_assign.group(1)
+            or call.start() > range_pos):
+        problems.append(
+            "4b: compositions.yaml does not call osh.requireNodesListed with the CRD list and the node "
+            f"list its lookups assigned (${crd_assign.group(1)}, ${wire_assign.group(1)}), above the "
+            "component loop: an empty node list on a live cluster would pass as 'not measured'")
 
 for label, extra in SELECTIONS:
     # No cluster at all: must render. This is `helm template`, which runs in CI on every pull
@@ -800,9 +749,8 @@ if unused:
         print(f"    {label[0]}={label[1]:10s} {', '.join(groups)}")
 print("\n  What this does and does not cover: the decision, the message and the `fail` are "
       "exercised above with node lists this script wrote, which proves the logic and the text "
-      "and not that `lookup \"v1\" \"Node\"` returns that shape from an API server. The latter, "
-      "and the whole guarded firing path, were verified by hand against a live cluster with "
-      "`helm template --dry-run=server` (no grant -> renders unmeasured; grant plus unlabelled "
-      "nodes -> refused; labelled nodes -> measured; a grant for another namespace -> skips, "
-      "not 403). What nothing offline can show is composition-dynamic-controller putting that "
-      "message on the Composition's status.")
+      "and not that `lookup \"v1\" \"Node\"` returns that shape from an API server, nor that the "
+      "controller may list nodes. Those were measured on kind with core-provider 2.13.135 and "
+      "2.13.41 (the controller's service account lists nodes with 200 on the first render, no "
+      "binding of any kind). What nothing offline can show is composition-dynamic-controller "
+      "putting the refusal on the Composition's status.")
