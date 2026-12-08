@@ -42,6 +42,72 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-11
 
+- **Eight schema defaults differed from values.yaml, or had no values.yaml key.** A Composition gets its defaults from the generated CRD, and
+  a plain `helm install` gets them from values.yaml, so one chart could install two ways. A survey of every chart with a
+  `values.schema.json` found them in keystone, swift, the openstack umbrella and its generated capabilities chart.
+- **The fix keeps the Composition's value in each case.** keystone `conf.keystone.auto_provisioning.enabled`, swift `images.pull_policy`,
+  and the umbrella's `enabled` and `tolerations` now carry the value the Composition already used, in values.yaml. For
+  `serviceContract.tagging.remediation` the schema default now matches values.yaml, and values.yaml gains
+  `serviceContract.ticketing.routing.defaultPriority: normal`, the schema's default and the shared service contract's.
+- **What a plain `helm install` now renders differently:** keystone's `keystone.conf` gains an `[auto_provisioning]` section, and swift's
+  `imagePullPolicy` is `IfNotPresent`, not `Always`. The umbrella's rendered descriptor gains `ticketing.routing.defaultPriority: normal`; the capabilities chart renders byte for byte as before.
+- **The capabilities chart's schema is regenerated** with `hack/gen-capabilities-chart.py`, not edited.
+- **The guard:** lint.yaml's `chart-defaults` job runs the `krateo-blueprints/charts` chart-defaults check (1.14.0) on every chart with a
+  `values.schema.json`, with `enforce: true`. The matrix is derived from the tree by `hack/chart-defaults-charts.py`; a chart with no schema
+  fails unless `hack/chart-defaults-exempt.yaml` lists it with a reason, so a new chart cannot skip the check unseen.
+- **The check binds the merge:** `chart-defaults-ok` needs the matrix job and every `chart-defaults` job, runs `if: always()` and fails
+  unless both results are `success`, so a failed, cancelled or skipped job fails it. `hack/merge-queue-ruleset.json` requires that one name;
+  `hack/validate-merge-queue-ruleset.py` checks the aggregate's `needs`, its `if` and its result comparison. The ruleset still has to be
+  applied to GitHub by an admin (docs/release.md).
+
+- **br-ex had no wire, so floating IPs reached nothing (#307, P0).** neutron's br-ex was created with no uplink, and two traps sat
+  in the OVS agent's init:
+  - **A missing uplink NIC was skipped without a word.**
+  - **`migrate_ip_from_nic` moves a NIC's address to the bridge but not its routes,** so br-ex on a node's primary NIC cuts the
+    node off.
+- **The inputs (Diego's design, #307):** `external.uplinks` (`default`, `byLabel`, `byHost`), `external.mtu` and
+  `external.networks[]`. Unset, nothing changes. The README's "External networks" has the prerequisites and the full table.
+  - **Uplinks:** neutron's `auto_bridge_add` for br-ex, one helm-toolkit DaemonSet override (and so one OVS agent DaemonSet with
+    its own `neutron-etc` Secret) per `byLabel` and `byHost` entry.
+  - **`mtu`:** ML2 `physical_network_mtus external:<mtu>`.
+  - **`networks`:** one `NeutronNetwork` and one `NeutronSubnet` per entry, rendered by the umbrella for neutron-kog (0.2.0 or
+    later) to create and keep in line. This replaces the plan's post-install hook Job (Diego, 2026-11-28: Jobs only when strictly
+    needed). A subnet appears one reconcile after its network, once neutron-kog has reported the network's id, and the umbrella
+    is not Ready until it does (`openstack-external-networks-pending`).
+  - **Credentials:** the networks are created through neutron-kog's auth proxy with the admin clouds.yaml that
+    `kogCredentials.enabled` renders (`openstack-kog-clouds`), so `external.networks` needs it.
+  - **Removing a network** removes its CRs, and neutron-kog asks neutron to delete it. The plan's "left in place" went with the Job.
+- **The render is refused, naming the field,** for a duplicate name, an unknown physnet, a vlan without a segment or a flat with
+  one, a gateway inside a pool, a pool outside the cidr or overlapping another, networks without an uplink, and, added here,
+  neutron not selected, `kogCredentials` off, a cidr that is not IPv4, a gateway outside the cidr and a pool whose start is after
+  its end. On a cluster it is also refused while the neutron-kog CRDs lack the provider fields, which an older operator
+  would silently drop. Absent CRDs are not refused but deferred (a fresh install needs the Secret the same install creates): the
+  networks are listed in `openstack-external-networks-pending` with the reason "waiting for neutron-kog's CRDs", the umbrella
+  reports Creating, and everything else installs.
+- **The OVS agent's init refuses to start (upstream divergence `neutron-307`)** when a configured uplink does not exist, carries
+  the default route, or holds an IPv4 address.
+- **Network nodes.** neutron's L3, DHCP and metadata agents and its netns cleanup schedule on `openstack-network-node=enabled`
+  instead of `openstack-control-plane`. The colocation rule becomes "every network node carries `openvswitch`".
+  `profile: full-strict` needs all four labels, no longer three.
+  - **Upgrading:** label the nodes for the agents first (`openstack-network-node=enabled openvswitch=enabled`). Until a node
+    carries the label the upgrade is refused: the Composition reports Ready=False naming the label, and the deployed agents keep
+    running (read from core-provider's source, not measured).
+- **A vlan network** adds `vlan` to the ML2 type drivers and its physnet to `network_vlan_ranges`.
+- **Known limit:** a VLAN or tunnel network's `segmentationId` must not be edited after creation (oasgen-provider#960).
+- **The guard:** `hack/validate-external-network.py`, in capability-roles. It checks eight things:
+  - off is byte-identical: the umbrella's manifest and every component's spec equal those of a copy with the feature cut out;
+  - the value mapping, and that `componentValues` wins;
+  - neutron rendered with it: each override's own Secret and DaemonSet selector, the MTU and the vlan driver, the four agents'
+    selectors;
+  - each render refusal;
+  - the CRs' shape, from the README's own example;
+  - the cluster reads with the lookups stood in for: the subnet waiting for its network, keeping its id, the CRD checks and the
+    health projection;
+  - the init's uplink loop run against stand-ins for `ip` and `ovs-vsctl`;
+  - mutants of each refusal, each guard, the merge and the CR fields.
+- **Not measured on a cluster:** neutron-kog's reconcile of these CRs, the controller's access to create and read them, and
+  traffic through a floating IP. The P1 test recipe is a separate change.
+
 - **Chart comments said a render error uninstalls the release (#498).** They cited #68, which is a different mechanism.
   - **Two mechanisms:** a manifest that still renders but omits a component prunes it (#68). A render that errors is refused by
     core-provider before any upgrade: the release stays at its deployed revision with `Ready=False/Unavailable` carrying the
@@ -49,6 +115,18 @@ Curated history; release notes live in GitHub Releases.
   - **Source:** core-provider at 83fb858 (`composition.go:521-526`, `1876`), read from source, not measured on a cluster.
   - **The fix:** comments in `_helpers.tpl`, `compositions.yaml`, `node-reader-rbac.yaml` and the README; no code changed, and
     `helm template` is byte-identical before and after. The guards stay: a render that errors blocks every later change.
+
+- **cinder was never Ready with a backend (#308 run A, GKE, Ceph through rook-ceph-blueprint, 2026-11-25).** The Ceph side
+  worked: cinder-storage-init and glance-storage-init listed their pools with the copied keys. But cinder-volume's init
+  container init-cinder-conf failed on `No Project found for internal_cinder`, and cinder-bootstrap, a post-install hook at
+  weight -7, waited for a Ready cinder-volume pod. They waited on each other.
+  - **Cause:** only the create-internal-tenant Job creates that project, and our values had it off since cinder was vendored
+    (#3). Upstream ships it on. No earlier run had a block-storage backend, so cinder-volume never started.
+- **The fix:** the Job is on. It runs in the first hook wave (-10) and waits only for keystone-api. It uses the generated
+  admin and cinder Secrets, so no published credential is added (#228).
+- **The guard:** `hack/validate-cinder-internal-tenant.py`, rendered as the umbrella delivers cinder. When a cinder-volume
+  workload reads internal_cinder, the Job must render, as a post-install and post-upgrade hook below every hook that waits
+  for cinder-volume, and must not wait for cinder-volume itself. Its self-test fails on main's values.
 
 - **gnocchi's resources-cleaner CronJob had never succeeded (#490).** Found on the 0.3.75 candidate's clean cluster (main 604f0bc8, GKE), the
   first of our runs still up at 00:00 UTC, its schedule. Each attempt: `exec format error`, exit 255.
