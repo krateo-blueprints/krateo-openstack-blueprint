@@ -1,7 +1,7 @@
 ---
 type: API
 title: krateo-openstack-blueprint — API
-description: The CompositionDefinition CRD each blueprint registers, the per-component composition Kinds, and the Openstack orchestrator composition schema (profile/enabled/componentValues/serviceContract).
+description: The CompositionDefinition CRD each blueprint registers, the per-component composition Kinds, and the Openstack orchestrator composition schema (profile/enabled/componentValues/blueprintContract).
 resource: oci://ghcr.io/krateo-blueprints/charts/openstack
 tags: [openstack, api, compositiondefinition, crd, service-contract]
 timestamp: 2026-08-11T00:00:00Z
@@ -113,13 +113,15 @@ typed by `blueprints/openstack/chart/values.schema.json`:
 | `installDefinitions` | boolean | `true` | Register each component `CompositionDefinition` first. |
 | `ociRepo` | string | `oci://ghcr.io/krateo-blueprints/charts` | Registry for the component charts. They are pulled at the orchestrator's own chart version; there is no `chartVersion` value (#179). |
 | `componentValues` | object\|null | `null` | Per-component `spec` overrides by component name, passed through and typed by each component's CRD. |
-| `serviceContract` | object | chart default | Contract v1 descriptor (below). |
+| `blueprintContract` | object | chart default | Contract v2 descriptor (below). `capabilities` is not settable here: it lives in the per-cluster chart and a render that sets it is refused. |
 | `contractEmitter` | object | absent | Removed in 0.3.68. Only `enabled: false` is accepted, so an older Composition keeps validating. |
 
-## `serviceContract` schema (contract v1)
+## `blueprintContract` schema (contract v2)
 
-Required top-level keys: `version` (const `v1`), `service`, `identity`, `roleMapping`,
-`capabilities`, `sso`, `usage`, `health`, `tagging`, `ticketing`.
+Required top-level keys: `version` (const `v2`), `blueprint`, `identity`, `roleMapping`,
+`sso`, `usage`, `health`, `tagging`, `ticketing` (`capabilities` is part of the published
+descriptor but comes from the per-cluster chart, so it is not required here and not settable).
+A Composition stored by 0.3.74 or 0.3.75 still carries the retired v1 `serviceContract` key; it is ignored.
 `additionalProperties: false` throughout.
 
 ### `capability` (referenced by `capabilities[]`)

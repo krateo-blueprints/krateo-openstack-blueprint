@@ -1,6 +1,6 @@
 # The README and docs/release.md said CI resolved the deep-link; the step was lost in the
 # 2026-08-11 workflow rewrite and had not run since.
-name: "The service-contract SSO deep-link resolves"
+name: "The blueprint-contract SSO deep-link resolves"
 job: job-hooks
 order: 160
 run: |

@@ -274,14 +274,13 @@
         }
       }
     },
-    "serviceContract": {
+    "blueprintContract": {
       "type": "object",
       "required": [
         "version",
-        "service",
+        "blueprint",
         "identity",
         "roleMapping",
-        "capabilities",
         "sso",
         "usage",
         "health",
@@ -291,10 +290,10 @@
       "additionalProperties": false,
       "properties": {
         "version": {
-          "const": "v1",
+          "const": "v2",
           "description": "Contract version this stanza conforms to."
         },
-        "service": {
+        "blueprint": {
           "type": "object",
           "required": [
             "name",
@@ -306,7 +305,7 @@
               "type": "string",
               "maxLength": 63,
               "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
-              "description": "DNS-1123 service identifier, used as prefix for rendered resources."
+              "description": "DNS-1123 blueprint identifier, used as prefix for rendered resources."
             },
             "displayName": {
               "type": "string",
@@ -317,7 +316,7 @@
             },
             "owner": {
               "type": "string",
-              "description": "Team or contact owning this service adapter."
+              "description": "Team or contact owning this blueprint."
             }
           }
         },
@@ -439,7 +438,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 1,
-          "description": "Atomic, human-readable permissions this service contributes to the capability catalog. Each capability renders one aggregation-labeled ClusterRole; ABAC capabilities additionally render a Kyverno ClusterPolicy.",
+          "description": "NOT SETTABLE HERE (#232). The capability set lives in one place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml); the descriptor publishes a generated copy. A Composition that sets this key is refused at render time, with a message pointing at that chart. The type below is the shape of a capability, used to check that source and by the generator.",
           "items": {
             "$ref": "#/definitions/capability"
           }
@@ -750,7 +749,7 @@
           }
         }
       },
-      "description": "Service integration descriptor (contract v1): identity federation, role mapping, capabilities, SSO deep-link, usage/health, tagging, ticketing. Chart defaults are authoritative; deployments override only environment-specific fields (URLs, realm)."
+      "description": "Blueprint integration descriptor (contract v2): identity federation, role mapping, capabilities, SSO deep-link, usage/health, tagging, ticketing. Chart defaults are authoritative; deployments override only environment-specific fields (URLs, realm)."
     },
     "contractEmitter": {
       "type": "object",

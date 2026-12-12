@@ -1,6 +1,6 @@
 {{/* Cron schedule from a contract interval ("30s" | "5m" | "2h"). Sub-minute
      intervals round up to every minute (cron's floor); minute intervals >= 60
-     clamp to hourly. Keeps the serviceContract usage/health interval the single
+     clamp to hourly. Keeps the blueprintContract usage/health interval the single
      source of truth for the emitter CronJobs. */}}
 {{- define "osh.cronFromInterval" -}}
 {{- $i := . | toString -}}

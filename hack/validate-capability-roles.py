@@ -37,8 +37,20 @@ Four properties, each one a defect this repo has shipped or would ship silently:
    synthetic ones: all owned here, all owned by the per-cluster chart, none, same release name
    in another namespace, and a partial takeover.
 
-4. THE PER-CLUSTER CHART'S INPUTS ARE GENERATED FROM THE UMBRELLA AND HAVE NOT DRIFTED
-   (hack/gen-capabilities-chart.py --check).
+4. THE GENERATED FILES HAVE NOT DRIFTED FROM THEIR SOURCES
+   (hack/gen-capabilities-chart.py --check): the per-cluster chart's values.yaml is the one
+   source of the capability set (#232), and the umbrella's copy of it, the per-cluster schema
+   and the shared template are generated.
+
+5. THERE IS ONE CAPABILITY SET (#232). The umbrella's descriptor lists exactly the per-cluster
+   chart's set. A render that sets blueprintContract.capabilities on the umbrella is refused,
+   with a message that names the per-cluster chart, also when the schema is not applied; the
+   per-cluster chart refuses an override of the set by its schema. A positive control proves the
+   same render passes without the override, so the refusal is the override's and not the chart's.
+
+6. A COMPOSITION STORED BY 0.3.74/0.3.75 STILL RENDERS. It carries the retired `serviceContract`
+   block (hack/fixtures/openstack-0.3.75-serviceContract.values.yaml); the render must ignore it,
+   without a manual step. A canary changes the block's service name: the output must not move.
 
 It renders the charts rather than reading values.yaml. A template that stops emitting a label,
 a policy or the `keep` annotation produces the same silent outcome as bad values, and a
@@ -111,6 +123,13 @@ def render(chart: Path, release: str, namespace: str, values: Path | None = None
     return [d for d in yaml.safe_load_all(r.stdout) if isinstance(d, dict)]
 
 
+def try_render(chart: Path, release: str, namespace: str, extra: list) -> tuple:
+    """(returncode, stdout, stderr) of helm template; for renders that are expected to fail."""
+    r = subprocess.run(["helm", "template", release, str(chart), "--namespace", namespace] + extra,
+                       capture_output=True, text=True)
+    return r.returncode, r.stdout, r.stderr
+
+
 def capability_objects(docs: list) -> dict:
     """{(kind, name): doc} for every rendered object labeled krateo.io/capability=true."""
     out = {}
@@ -122,8 +141,8 @@ def capability_objects(docs: list) -> dict:
 
 
 def expected(values: dict) -> set:
-    sc = values["serviceContract"]
-    svc = sc["service"]["name"]
+    sc = values["blueprintContract"]
+    svc = sc["blueprint"]["name"]
     want = set()
     for cap in sc["capabilities"]:
         name = f"{svc}-{cap['name']}"
@@ -190,6 +209,7 @@ def check_handoff(umbrella: Path, standalone: dict, want: set, td: Path, bad: li
     (probe / "Chart.yaml").write_text("apiVersion: v2\nname: probe\nversion: 0.0.0\n")
     shutil.copy(umbrella / "templates" / "_capabilities.tpl", probe / "templates")
     shutil.copy(umbrella / "values.yaml", probe / "values.yaml")
+    shutil.copytree(umbrella / "files", probe / "files")
     (probe / "templates" / "probe.yaml").write_text(
         '{{- include "capabilities.render" (list $ "handoff" (.Values.probeLive | default dict)) }}\n')
 
@@ -225,6 +245,77 @@ def check_handoff(umbrella: Path, standalone: dict, want: set, td: Path, bad: li
                            "chart's copy, so the takeover would change the live object")
 
 
+def descriptor(docs: list) -> dict:
+    """The parsed blueprintContract.yaml of the one descriptor ConfigMap in a render."""
+    found = [d for d in docs if d.get("kind") == "ConfigMap"
+             and ((d.get("metadata") or {}).get("labels") or {}).get("krateo.io/blueprint-descriptor") == "true"]
+    if len(found) != 1:
+        sys.exit(f"the umbrella renders {len(found)} descriptor ConfigMaps, want exactly 1: a "
+                 "failed measurement, not a pass")
+    return yaml.safe_load(found[0]["data"]["blueprintContract.yaml"])
+
+
+def check_one_source(root: Path, umbrella: Path, caps: Path, values: dict, td: Path, bad: list) -> None:
+    source = values["blueprintContract"]["capabilities"]
+    name = values["blueprintContract"]["blueprint"]["name"]
+    want_msg = "openstack-capabilities"
+
+    # The descriptor lists the per-cluster chart's set, not the Composition's values.
+    base = render(umbrella, *OWNER_RELEASE)
+    got = descriptor(base)["capabilities"]
+    ok = got == source
+    print(f"  descriptor capabilities == per-cluster values.yaml set ({len(source)}): {'ok' if ok else 'WRONG'}")
+    if not ok:
+        bad.append("the umbrella descriptor's capabilities differ from the per-cluster chart's set")
+
+    # An override is refused: shape-valid (so the schema accepts it and the render must refuse),
+    # with and without the schema applied. Positive control: the render without it passed above.
+    mutated = [dict(c) for c in source]
+    mutated[0]["title"] = "Overridden title"
+    vf = td / "override.yaml"
+    vf.write_text(yaml.safe_dump({"blueprintContract": {"capabilities": mutated}}))
+    for label, extra in (("schema applied", []), ("schema skipped", ["--skip-schema-validation"])):
+        rc, out, err = try_render(umbrella, *OWNER_RELEASE, ["--values", str(vf)] + extra)
+        ok = rc != 0 and "cannot be set on the Openstack Composition" in err and want_msg in err
+        print(f"  umbrella with a capabilities override, {label}: "
+              f"{'refused, message names ' + want_msg if ok else 'NOT REFUSED' if rc == 0 else 'refused WITHOUT the message'}")
+        if not ok:
+            bad.append(f"umbrella render with a capabilities override ({label}) must fail with a message "
+                       f"pointing at {want_msg}; rc={rc} err={err[:300]!r}")
+    rc, out, err = try_render(caps, *CAPS_RELEASE, ["--values", str(vf)])
+    ok = rc != 0 and "const" in err
+    print(f"  per-cluster chart with a capabilities override: {'refused by its schema' if ok else 'NOT REFUSED'}")
+    if not ok:
+        bad.append(f"per-cluster chart accepts a capabilities override; rc={rc} err={err[:300]!r}")
+
+    # A Composition stored by 0.3.74/0.3.75 carries the retired v1 block: ignored, no output change.
+    fx = root / "hack" / "fixtures" / "openstack-0.3.75-serviceContract.values.yaml"
+    legacy = yaml.safe_load(fx.read_text())
+    if not (legacy or {}).get("serviceContract", {}).get("capabilities"):
+        sys.exit(f"{fx} holds no serviceContract.capabilities: a failed measurement, not a pass")
+    canary = yaml.safe_load(fx.read_text())
+    canary["serviceContract"]["service"]["name"] = "canary"
+    canary["serviceContract"]["capabilities"][0]["title"] = "canary"
+    vf2, vf3 = td / "legacy.yaml", td / "legacy-canary.yaml"
+    vf2.write_text(yaml.safe_dump(legacy))
+    vf3.write_text(yaml.safe_dump(canary))
+    rc, out_legacy, err = try_render(umbrella, *OWNER_RELEASE, ["--values", str(vf2)])
+    rc2, out_canary, err2 = try_render(umbrella, *OWNER_RELEASE, ["--values", str(vf3)])
+    ok = rc == 0 and rc2 == 0
+    print(f"  umbrella with the stored 0.3.75 serviceContract block renders: {'ok' if ok else 'FAILED'}")
+    if not ok:
+        bad.append(f"a Composition stored by 0.3.75 does not render: {(err or err2)[:300]!r}")
+        return
+    same = out_legacy == out_canary and yaml.safe_load(fx.read_text()) and "canary" not in out_canary
+    base_text = subprocess.run(["helm", "template", *OWNER_RELEASE[:1], str(umbrella), "--namespace",
+                                OWNER_RELEASE[1]], capture_output=True, text=True).stdout
+    same = same and out_legacy == base_text
+    print(f"  ...and ignores it (output identical to the render without it, canary values unseen): "
+          f"{'ok' if same else 'WRONG'}")
+    if not same:
+        bad.append("the retired serviceContract block changes the umbrella's render; it must be ignored")
+
+
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
     umbrella = root / "blueprints" / "openstack" / "chart"
@@ -241,9 +332,9 @@ def main() -> int:
                         str(root), "--check"], capture_output=True, text=True)
     print("  " + (r.stdout.strip() or r.stderr.strip()).replace("\n", "\n  "))
     if r.returncode != 0:
-        bad.append("the per-cluster chart's generated inputs differ from the umbrella's")
+        bad.append("a generated capability file differs from its source")
 
-    values = yaml.safe_load((umbrella / "values.yaml").read_text())
+    values = yaml.safe_load((caps / "values.yaml").read_text())
     want = expected(values)
     if not want:
         sys.exit("the umbrella declares no capabilities -- nothing to check is a failed "
@@ -270,6 +361,10 @@ def main() -> int:
 
         print("\numbrella handoff (capabilities.render, mode handoff):")
         check_handoff(umbrella, standalone, want, td, bad)
+
+        print("\none capability set (#232):")
+        check_one_source(root, stage(umbrella, td / "umbrella2", toolkit),
+                         stage(caps, td / "caps2"), values, td, bad)
 
     # The umbrella must reach the objects only through the handoff, never standalone.
     for t in sorted((umbrella / "templates").glob("*")):

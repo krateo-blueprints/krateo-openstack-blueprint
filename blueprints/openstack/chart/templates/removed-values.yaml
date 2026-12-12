@@ -2,7 +2,14 @@
 Values this chart no longer implements. Each one is refused here, not ignored: a value that
 silently does nothing reads as a feature that runs.
 
-contractEmitter (removed in 0.3.68): the CMP's single emitter of the serviceContract usage and
+The one exception is `serviceContract` (contract v1, retired in 0.3.76 for `blueprintContract`).
+It is IGNORED on purpose, and not listed below. A Composition created by 0.3.74 or 0.3.75
+stores the whole block (its CRD defaults are written into the stored object, and the apiserver
+prunes an unknown field only when the object is written), so core-provider can still pass it to
+this render. Refusing it would make the upgrade need a manual step. Nothing reads it:
+hack/validate-capability-roles.py renders the 0.3.75 block against this chart to prove it.
+
+contractEmitter (removed in 0.3.68): the CMP's single emitter of the blueprintContract usage and
 health is krateo-platformops/cmp-usage-collector. values.schema.json refuses enabled: true too;
 this guard holds when the schema is not applied (e.g. --skip-schema-validation).
 */ -}}

@@ -27,7 +27,7 @@ metadata:
   name: {{ printf "%s-node-label-preconditions" .Release.Name }}
   namespace: {{ .Release.Namespace }}
   labels:
-    app.kubernetes.io/name: {{ .Values.serviceContract.service.name }}
+    app.kubernetes.io/name: {{ .Values.blueprintContract.blueprint.name }}
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 data:
   # The node labels the SELECTED components' pods schedule on. Derived from the rendered pods of

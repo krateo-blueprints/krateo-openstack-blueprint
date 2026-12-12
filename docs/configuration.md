@@ -1,7 +1,7 @@
 ---
 type: Configuration
 title: krateo-openstack-blueprint — configuration
-description: The whole Openstack orchestrator value surface — profile, enabled, installDefinitions, ociRepo, componentValues (typed by each component's CRD), and the serviceContract stanza.
+description: The whole Openstack orchestrator value surface — profile, enabled, installDefinitions, ociRepo, componentValues (typed by each component's CRD), and the blueprintContract stanza.
 resource: oci://ghcr.io/krateo-blueprints/charts/openstack
 tags: [openstack, configuration, values, service-contract]
 timestamp: 2026-08-11T00:00:00Z
@@ -37,7 +37,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `rerunHooks` | object \| null | `null` | A token per component name (non-empty string; an unknown name is rejected). Setting or changing `rerunHooks.<component>` passes it to that component alone, as its `krateo.rerunHooksToken`, which every component schema declares and no template renders. Its values change, so core-provider runs a helm upgrade and every hook runs again. Use the current time. The recovery for `Ready=False/HooksMayNotHaveRun` (README, #297). |
 | `monitoring` | object | `enabled` unset (off) | The openstack-monitoring component (#312), explicit opt-in. `enabled`: only `true` turns it on, and is refused where alert-provider's `observability.krateo.io/v1alpha1` Alert and Metric CRDs are not served; unset and `false` are off. `otlpEndpoint`: where its collector sends OTLP (default the Krateo node agent's node-local Service). Off, the render is byte-identical; listing `openstack-monitoring` in `enabled` is refused. See below. |
 | `publicEndpoints` | object | `enabled: false` | The APIs, Horizon and the noVNC console over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
-| `serviceContract` | object | chart default | Service integration descriptor, contract v1 (see below). |
+| `blueprintContract` | object | chart default | Blueprint integration descriptor, contract v2 (see below). |
 | `contractEmitter` | object | absent | Removed in 0.3.68 (see below). |
 
 ## `publicEndpoints` — the APIs and Horizon over HTTPS (#311)
@@ -450,20 +450,20 @@ With `enabled: true` on a cluster that does not serve alert-provider's Alert and
 naming alert-provider (`templates/monitoring-precondition.yaml`). `hack/validate-openstack-monitoring.py` is the gate.
 Not measured on a cluster yet (2026-11-18): see the README's "Monitoring" section for what that leaves open.
 
-## `serviceContract` (contract v1)
+## `blueprintContract` (contract v2)
 
-The service integration descriptor. Chart defaults are authoritative; deployments override
+The blueprint integration descriptor (published as the ConfigMap `<name>-blueprint-descriptor`, label `krateo.io/blueprint-descriptor`, data key `blueprintContract.yaml`). The v1 key `serviceContract` was retired in 0.3.76; a Composition created earlier still stores it and the render ignores it. Chart defaults are authoritative; deployments override
 only environment-specific fields (URLs, realm). All top-level keys are required:
-`version`, `service`, `identity`, `roleMapping`, `capabilities`, `sso`, `usage`, `health`,
-`tagging`, `ticketing`.
+`version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
+`tagging`, `ticketing`; `capabilities` is published in the descriptor but not set here.
 
 | Key | Shape | Purpose |
 | --- | --- | --- |
-| `version` | `"v1"` (const) | Contract version. |
-| `service` | `{name, displayName, description?, owner?}` | DNS-1123 identifier + display metadata. |
+| `version` | `"v2"` (const) | Contract version. |
+| `blueprint` | `{name, displayName, description?, owner?}` | DNS-1123 identifier + display metadata. |
 | `identity.keycloak` | `{client, groupsMapper, idpBroker?}` | Keycloak client (`clientId`, `realmRef?`, `protocol`), groups mapper (`claim`, `fullPath`), optional IdP broker (`alias`, `providerRef?`). |
 | `roleMapping[]` | `{cmpRole, nativeRole, scope?, description?}` | **Mandatory**, min 1 — maps CMP roles/capabilities to native OpenStack roles. |
-| `capabilities[]` | see [api](./api.md) | Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. From 0.3.48 the per-cluster chart `openstack-capabilities` renders them (pass it the same `serviceContract`); see the README's "Capability roles and guards". |
+| `capabilities[]` | see [api](./api.md) | **Not a value of this chart (#232).** Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. The per-cluster chart `openstack-capabilities` owns the set (its `values.yaml`) and renders them; the descriptor publishes a generated copy, and a Composition that sets this key is refused. See the README's "Capability roles and guards". |
 | `sso` | `{deepLink, logout}` | Context deep-link (`urlTemplate` with `{org}/{tenant}/{namespace}/{project}`, optional `preRedirect`) + logout (`oidc-backchannel` default, or `saml-slo`). |
 | `usage` | `{interval, metrics[]}` | UsageRecord emission declaration; each metric `{name, unit, kind: gauge\|counter\|capacity, dimensions?}`. |
 | `health` | `{interval, source}` | Normalized health emission mapped to `OK\|Warning\|Critical\|Unknown`; `source.type` is `endpoint`\|`metric`\|`adapter`. |
@@ -475,7 +475,7 @@ conditional `allOf`/`if`/`then` constraints) is documented in [api](./api.md).
 
 ## `contractEmitter` (removed in 0.3.68)
 
-The chart no longer emits usage or health. The CMP's single emitter of the `serviceContract`
+The chart no longer emits usage or health. The CMP's single emitter of the `blueprintContract`
 usage and health is [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector): it reads each OpenStack from the parent with a
 read-only reader user, so the tenant cannot reach the reporting path. Both emitters running
 would double-count usage.

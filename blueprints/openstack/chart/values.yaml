@@ -2327,18 +2327,26 @@ nodeLabelPreconditions:
       - octavia
 
 # ---------------------------------------------------------------------------
-# Service integration descriptor (serviceContract).
+# Blueprint integration descriptor (blueprintContract, contract v2).
 # Uniform, machine-readable declaration of how a management platform wires
-# this service: identity federation, role mapping, capabilities, SSO
+# this blueprint: identity federation, role mapping, capabilities, SSO
 # deep-linking, usage/health emission, tagging and ticketing. Typed in
-# values.schema.json; rendered by templates/capability-*.yaml and
-# templates/service-descriptor.yaml. URLs below are per-deployment defaults —
-# override them in the Composition/platform config for a real installation.
+# values.schema.json; rendered by templates/blueprint-descriptor.yaml. URLs
+# below are per-deployment defaults — override them in the Composition/platform
+# config for a real installation.
+#
+# `capabilities` is NOT a value of this chart (#232). The capability set lives in exactly one
+# place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml), and the
+# descriptor publishes a generated copy of it (files/capabilities.yaml). A Composition that sets
+# blueprintContract.capabilities is refused at render time.
+#
+# `serviceContract` (contract v1, up to 0.3.75) is a retired key: a Composition created before
+# 0.3.76 still stores it, and the render ignores it (templates/removed-values.yaml).
 # ---------------------------------------------------------------------------
-serviceContract:
-  version: v1
+blueprintContract:
+  version: v2
 
-  service:
+  blueprint:
     name: openstack
     displayName: OpenStack
     description: OpenStack IaaS installed and orchestrated on Kubernetes via Krateo blueprints (OpenStack-Helm charts).
@@ -2392,92 +2400,6 @@ serviceContract:
       nativeRole: admin
       scope: project
       description: Full project administration across the organization.
-
-  capabilities:
-    - name: view
-      title: View OpenStack installations
-      description: List and inspect OpenStack compositions and their components.
-      enforcement: rbac
-      # Every predefined role can look. `resources` is openstacks, not "*": a role
-      # titled "View OpenStack installations" that grants read on every composition
-      # kind in the cluster is a different permission from the one its title claims.
-      aggregateTo:
-        - read-only
-        - tenant-reader
-        - auditor
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - get
-            - list
-            - watch
-    - name: provision
-      title: Provision and reconfigure OpenStack
-      enforcement: rbac
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - create
-            - update
-            - patch
-    - name: decommission
-      title: Delete an OpenStack installation
-      description: Destructive operation; requires a step-up authenticated session.
-      enforcement: acr
-      requiresAcr: "urn:krateo:loa:2"
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - delete
-    - name: compute-tier-guard
-      title: Provision the compute tier only with approval
-      description: The full profile (compute tier) must carry an explicit approval annotation.
-      enforcement: abac
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - create
-            - update
-      abac:
-        match:
-          kinds:
-            - "Openstack"
-        # has() before `in`: an object with no annotations at all has no
-        # metadata.annotations key, and `in` on a missing key is an evaluation error. With
-        # failurePolicy Fail that still denies, but with "no such key: annotations" instead
-        # of the message below, which is what a portal shows the user (measured on kind).
-        celExpression: >-
-          !has(object.spec.profile) || object.spec.profile != 'full' ||
-          (has(object.metadata.annotations) &&
-          'openstack.krateo.io/compute-approved' in object.metadata.annotations)
-        message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation."
 
   sso:
     deepLink:
@@ -2540,7 +2462,7 @@ serviceContract:
 
 # ---------------------------------------------------------------------------
 # contractEmitter was removed in 0.3.68. The CMP's single emitter of the
-# serviceContract usage and health is krateo-platformops/cmp-usage-collector,
+# blueprintContract usage and health is krateo-platformops/cmp-usage-collector,
 # which reads each OpenStack from the parent with a read-only reader user; an
 # emitter in this chart would double-count usage next to it. Only
 # `contractEmitter.enabled: false` is still accepted, so a Composition created
