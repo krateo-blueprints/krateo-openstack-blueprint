@@ -2340,8 +2340,10 @@ nodeLabelPreconditions:
 # descriptor publishes a generated copy of it (files/capabilities.yaml). A Composition that sets
 # blueprintContract.capabilities is refused at render time.
 #
-# `serviceContract` (contract v1, up to 0.3.75) is a retired key: a Composition created before
-# 0.3.76 still stores it, and the render ignores it (templates/removed-values.yaml).
+# `serviceContract` (contract v1, up to 0.3.75) is a retired key. The 0.3.76 served version prunes
+# it on read, so core-provider does not pass it today (core-provider
+# internal/tools/crd/fieldloss/fieldloss.go:26-35); the render still ignores it as a safety net
+# (templates/removed-values.yaml).
 # ---------------------------------------------------------------------------
 blueprintContract:
   version: v2
