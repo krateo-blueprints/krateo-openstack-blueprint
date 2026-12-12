@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Every serviceContract.roleMapping entry must name a real CMP role or capability.
+"""Every blueprintContract.roleMapping entry must name a real CMP role or capability.
 
 The schema types `cmpRole` as a free string and only *describes* it as "CMP role or capability
 name (see capabilities[].name / aggregateTo)". A description is not a constraint, so a name
@@ -11,7 +11,7 @@ inert as a label naming a role that does not exist, and reads just as plausibly.
 This checks the chart's own declaration, not any deployment: the deployer's descriptor is merged
 over these defaults at install time and the CMP reads the merged values. The declaration is
 still worth protecting, because it is what a reader consults to learn which roles the service
-understands, and because `additionalProperties: false` on serviceContract means the section is
+understands, and because `additionalProperties: false` on blueprintContract means the section is
 a contract surface rather than a local convenience.
 
 Reads values.yaml rather than the rendered chart: roleMapping is a declaration, and no template
@@ -34,17 +34,20 @@ except ImportError:
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 VALUES = ROOT / "blueprints/openstack/chart/values.yaml"
+# The capability set is not a value of the umbrella (#232): the per-cluster chart owns it.
+CAPS_VALUES = ROOT / "blueprints/openstack/capabilities/values.yaml"
 
-if not VALUES.is_file():
-    print(f"FAILED MEASUREMENT: no values.yaml at {VALUES} -- wrong path?")
-    sys.exit(2)
+for _f in (VALUES, CAPS_VALUES):
+    if not _f.is_file():
+        print(f"FAILED MEASUREMENT: no values.yaml at {_f} -- wrong path?")
+        sys.exit(2)
 
-contract = (yaml.safe_load(VALUES.read_text()) or {}).get("serviceContract") or {}
+contract = (yaml.safe_load(VALUES.read_text()) or {}).get("blueprintContract") or {}
 mapping = contract.get("roleMapping") or []
-caps = contract.get("capabilities") or []
+caps = ((yaml.safe_load(CAPS_VALUES.read_text()) or {}).get("blueprintContract") or {}).get("capabilities") or []
 
 if not mapping:
-    print("FAILED MEASUREMENT: serviceContract.roleMapping is absent or empty; the schema "
+    print("FAILED MEASUREMENT: blueprintContract.roleMapping is absent or empty; the schema "
           "requires at least one entry, so a gate that finds none is not passing, it is "
           "measuring the wrong file")
     sys.exit(2)

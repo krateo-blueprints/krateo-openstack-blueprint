@@ -30,7 +30,7 @@ ordered, readiness-gated rollout that avoids the all-at-once race.
 - [usage](./usage.md) — install the orchestrator or the per-component blueprints, pick a
   profile or an explicit component set, access OpenStack and Horizon.
 - [configuration](./configuration.md) — the whole `Openstack` value surface: `profile`,
-  `enabled`, `componentValues`, `serviceContract`.
+  `enabled`, `componentValues`, `blueprintContract`.
 - [api](./api.md) — the `CompositionDefinition` CRD, the per-component composition Kinds,
   and the `Openstack` composition schema.
 - [examples](./examples.md) — the runnable manifests under `examples/`.
@@ -48,7 +48,7 @@ ordered, readiness-gated rollout that avoids the all-at-once race.
   registration.
 - `blueprints/openstack/` — the orchestrator umbrella (Kind `Openstack`). Its chart does
   **not** bundle the OpenStack charts; it sequences the per-component blueprints. Carries
-  the `serviceContract` surface.
+  the `blueprintContract` surface.
 - `examples/` — one-Composition-per-component identity/compute manifests plus the single
   `Openstack` orchestrator manifest.
 - `kagent/` — the `openstack-blueprint-expert` kagent SME (Agent CR + ModelConfig) that

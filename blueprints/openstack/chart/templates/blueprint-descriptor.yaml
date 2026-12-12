@@ -1,0 +1,26 @@
+{{- /*
+The full descriptor is published as a labeled ConfigMap so platform
+components (deep-link rendering, health/usage aggregation, ticket routing)
+can discover this blueprint uniformly, with no OpenStack-specific code.
+Blueprint contract v2: <name>-blueprint-descriptor, label krateo.io/blueprint-descriptor,
+data key blueprintContract.yaml.
+
+`capabilities` is not taken from the values (#232): it is the generated copy of the per-cluster
+chart's set (capabilities.set in _capabilities.tpl), so the descriptor advertises exactly the
+capabilities the cluster enforces, and a render that sets blueprintContract.capabilities fails.
+*/ -}}
+{{- $contract := deepCopy .Values.blueprintContract -}}
+{{- $_ := set $contract "capabilities" (include "capabilities.set" . | fromJsonArray) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.blueprintContract.blueprint.name }}-blueprint-descriptor
+  labels:
+    krateo.io/blueprint-descriptor: "true"
+    app.kubernetes.io/name: {{ .Values.blueprintContract.blueprint.name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    krateo.io/blueprint-contract-version: {{ .Values.blueprintContract.version | quote }}
+data:
+  blueprintContract.yaml: |
+    {{- toYaml $contract | nindent 4 }}

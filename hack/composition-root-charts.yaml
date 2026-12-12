@@ -11,7 +11,7 @@ charts:
   - path: blueprints/openstack/capabilities
     # A real override a deployer may set alone: it must validate without the rest.
     partialOverride:
-      serviceContract:
+      blueprintContract:
         sso:
           logout:
             sessionMaxTtl: 4h
@@ -46,10 +46,10 @@ charts:
     # An override that blanks a field the templates dereference. It is valid for the schema
     # (a deployer may set it) and must be refused at render time with the sentence below.
     blankedOverrides:
-      - set: serviceContract.service=null
-        message: serviceContract.service.name is empty
-      - set: serviceContract.capabilities=null
-        message: serviceContract.capabilities is empty
+      - set: blueprintContract.blueprint=null
+        message: blueprintContract.blueprint.name is empty
+      - set: blueprintContract.capabilities=null
+        message: blueprintContract.capabilities is empty
       - set: portalVisibility=null
         message: portalVisibility is unset
       - set: portalVisibility.groups=null

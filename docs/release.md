@@ -289,7 +289,7 @@ $ helm show chart oci://ghcr.io/krateo-blueprints/charts/keystone  --version X.Y
    ignored, while a Composition that still carries `contractEmitter.enabled: false` keeps
    rendering.
 4. **Service-contract SSO deep-link** — `tools/resolve-deeplink.sh --from-chart` resolves the
-   chart's `serviceContract.sso.deepLink.urlTemplate` against sample org/tenant/namespace/project
+   chart's `blueprintContract.sso.deepLink.urlTemplate` against sample org/tenant/namespace/project
    and fails on any placeholder left unresolved.
 5. **`lint-docs`** — the shared Krateo documentation-standard linter (this bundle), added
    under `jobs:` in `lint.yaml`.

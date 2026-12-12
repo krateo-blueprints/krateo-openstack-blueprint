@@ -314,8 +314,8 @@ kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint
 # see that create. Published from 0.3.48 on; up to 0.3.47 the instance's own release rendered
 # them, so with an older BP_VERSION skip this. Needs helm 3.17 or later for --take-ownership,
 # which is what moves the objects over from a 0.3.47 install without removing them (see
-# "Capability roles and guards" below). If you override serviceContract in the Openstack
-# Composition, pass the same values here with -f so both render the same capabilities.
+# "Capability roles and guards" below). The capability set is defined by this chart alone, so
+# there is nothing to pass here for it; see "Capability roles and guards" below.
 helm upgrade --install openstack-capabilities \
   oci://ghcr.io/krateo-blueprints/charts/openstack-capabilities --version ${BP_VERSION} \
   --namespace openstack-system --take-ownership
@@ -868,9 +868,21 @@ installs, so they came into existence only with the first instance:
 - the compute-tier guard matches CREATE, and was installed by that create's own release, so it
   never saw the one create that mattered.
 
-The chart takes the same `serviceContract` values as the umbrella. If you override the
-capabilities in the Openstack Composition, pass the same values to the chart with `-f`. A file
-carrying the Composition's whole spec is accepted, and its other keys are ignored.
+**The capability set lives in exactly one place: this chart's `values.yaml`
+(`blueprints/openstack/capabilities/values.yaml`, `blueprintContract.capabilities`).** Nothing
+else defines it, and nothing can override it:
+- The Openstack descriptor (`<name>-blueprint-descriptor`) publishes a generated copy of that set
+  (`blueprints/openstack/chart/files/capabilities.yaml`), so it advertises exactly the capabilities
+  the cluster enforces.
+- An Openstack Composition that sets `blueprintContract.capabilities` is refused at render time,
+  with a message pointing at this chart. There is no `-f` to pass: a `-f` file that sets the set
+  on this chart is refused by its schema too.
+- To change the set, edit `blueprints/openstack/capabilities/values.yaml`, then run
+  `python3 hack/gen-capabilities-chart.py` to regenerate the umbrella's copy, the chart's schema and
+  the shared template. `hack/validate-capability-roles.py` fails on any generated file that differs,
+  and on any render that overrides the set.
+
+The chart still accepts a file carrying the Composition's whole spec: its other keys are ignored.
 
 Every one of these objects carries `helm.sh/resource-policy: keep`. Uninstalling the chart, or
 the umbrella, leaves them in place, because a guard should not disappear as a side effect. To
@@ -2370,7 +2382,8 @@ declared fields was pruned by the Composition CRD with only a client-side warnin
 component created before that, a newly exposed key can still be dropped: see "Any
 `spec.componentValues.<name>` property this blueprint adds after a component's origin version"
 below. The
-orchestrator also carries a `serviceContract` v1 stanza. Usage and health are emitted by
+orchestrator also carries a `blueprintContract` v2 stanza (the v1 `serviceContract` key was retired in 0.3.76; a Composition created earlier
+still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
@@ -2460,7 +2473,7 @@ Index: [docs/examples.md](docs/examples.md).
 - [docs/usage.md](docs/usage.md) — install paths and access.
 - [docs/configuration.md](docs/configuration.md) — the whole `Openstack` value surface.
 - [docs/api.md](docs/api.md) — the `CompositionDefinition` CRD + the composition Kinds +
-  `serviceContract` v1 schema.
+  `blueprintContract` v2 schema.
 - [docs/examples.md](docs/examples.md) — the runnable manifests.
 - [docs/release.md](docs/release.md) — how a tag publishes every chart to GHCR.
 - [docs/log.md](docs/log.md) — curated history.

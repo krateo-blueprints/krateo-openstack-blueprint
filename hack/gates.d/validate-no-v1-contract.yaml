@@ -1,0 +1,7 @@
+# #511: the blueprint contract is v2 from 0.3.76. A leftover serviceContract, service-descriptor or cmp-service in a
+# chart's templates, values or schema is a descriptor read as the wrong generation. Fails when it scans no file.
+name: "No chart carries a blueprint contract v1 name"
+job: capability-roles
+order: 245
+run: |
+  python3 hack/validate-no-v1-contract.py .
