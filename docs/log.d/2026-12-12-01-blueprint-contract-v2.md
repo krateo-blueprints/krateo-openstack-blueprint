@@ -9,6 +9,13 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   - **A Composition created by 0.3.74 or 0.3.75 needs no manual step.** It stores the retired `serviceContract` block; the render
     ignores it (it is not refused), and `hack/validate-capability-roles.py` renders the 0.3.75 block
     (`hack/fixtures/openstack-0.3.75-serviceContract.values.yaml`) against this chart to prove the output does not move.
+  - **A deployer's own `serviceContract` override is dropped, and recorded.** Read from core-provider's source (2.13.171; the
+    mechanism predates 2.13.160), not measured here: the served 0.3.76 CRD version is structural, so `spec.serviceContract` is pruned
+    on read and never reaches the render (`internal/tools/crd/fieldloss/fieldloss.go`). Migration relabels each instance by writing it
+    through the new version; that drops the field from storage and records it: a Warning Event `CompositionFieldsPruned` (reason
+    `VersionMigration`) names `spec.serviceContract`, and the dropped value is kept in the annotation `krateo.io/pruned-fields` (or
+    `krateo.io/pruned-fields-truncated`). To find an old override, read that event or annotation and move the value to
+    `blueprintContract`. No core-provider write path refuses the object. The live 0.3.74 to 0.3.76 run will measure this.
   - **The CompositionDefinition label is not added here.** This repo's `compositiondefinition.yaml` never carried the v1 label
     `krateo.io/cmp-service`, so there is nothing to rename; the v2 label `krateo.io/blueprint-contract` opts a CompositionDefinition in
     to the registration policy, which wants a blueprint record, and that is a rollout decision.
