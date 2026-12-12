@@ -9,7 +9,7 @@ The contract moved to v2 in 0.3.76 (#511): values key `blueprintContract`, descr
 generations, and the platform reads v1 only during a migration window, so a leftover v1 name in a chart is a
 descriptor that is read as the wrong generation or not at all.
 
-Scans every chart's templates, files, values.yaml and values.schema.json, and the blueprint's compositiondefinition.yaml, under blueprints/ (not a vendored charts/
+Scans the git-TRACKED files of every chart's templates, files, values.yaml and values.schema.json, and the blueprint's compositiondefinition.yaml, under blueprints/ (not a vendored charts/
 subdirectory), including the per-cluster chart and its generated files. A line may still name a retired v1 token
 only if the same line says it is retired (the comments that explain why the render ignores a Composition's stored
 `serviceContract` block); anything else fails.
@@ -18,6 +18,7 @@ It also fails when it scans nothing, or does not scan the files this change move
 pass, and a gate that quietly stops seeing the umbrella reads as a clean umbrella.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,7 +36,27 @@ MUST_SCAN = (
 )
 
 
+def tracked(root: Path) -> set:
+    """Repo-relative paths git tracks under root. A generated or untracked file (a __pycache__/*.pyc that an
+    earlier gate of the same job wrote beside a chart's files/) is never the chart's content, so the scan is
+    limited to tracked files. Without git there is no way to tell them apart, and falling back to the filesystem
+    would read the artifacts: that is a failed measurement, not a pass."""
+    try:
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "blueprints"],
+                           capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"FAILED MEASUREMENT: cannot list the tracked files of {root} with git ({e}); the scan is limited "
+              "to tracked files and will not fall back to the filesystem")
+        sys.exit(2)
+    return {n.decode("utf-8", "surrogateescape") for n in r.stdout.split(b"\0") if n}
+
+
 def scan_set(root: Path) -> list:
+    keep = tracked(root)
+    return [p for p in _candidates(root) if str(p.relative_to(root)) in keep]
+
+
+def _candidates(root: Path) -> list:
     out = []
     for chart in sorted(root.glob("blueprints/**/Chart.yaml")):
         d = chart.parent
@@ -66,7 +87,12 @@ def main() -> int:
         if m not in rels:
             bad.append(f"{m} was not scanned (missing, or the scan no longer reaches it)")
     for f in files:
-        for n, line in enumerate(f.read_text().splitlines(), 1):
+        try:
+            text = f.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            bad.append(f"{f.relative_to(root)}: not UTF-8 text, cannot be scanned")
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
             if TOKENS.search(line) and "retired" not in line.lower():
                 bad.append(f"{f.relative_to(root)}:{n}: {line.strip()[:140]}")
     print(f"scanned {len(files)} files under blueprints/")
