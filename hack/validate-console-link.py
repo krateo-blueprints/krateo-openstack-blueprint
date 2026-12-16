@@ -12,6 +12,9 @@ EXECUTED (jq binary), as the entries are in core-provider, over a Composition's 
                                                                  publicEndpointRoutes gives horizon's dashboard
   publicEndpoints on, no Horizon / no baseDomain / off           null
   both set                                                       the explicit url wins
+  ... + console.projectId, publicEndpoints + Horizon             https://horizon.<baseDomain>/auth/switch/<projectId>/
+  ... + console.projectId and console.url                        the explicit url, projectId ignored
+  console.projectId without publicEndpoints / Horizon            null
   urlLabel                                                       null exactly when url is null
 
 Never `empty`: null clears the field, `empty` produces no output and leaves the old value behind, so an expression containing
@@ -34,6 +37,7 @@ except ImportError:
     print("FAILED MEASUREMENT: PyYAML unavailable")
     sys.exit(2)
 import subprocess
+import tempfile
 
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 CHART = os.path.join(ROOT, "blueprints/openstack/chart")
@@ -78,9 +82,21 @@ def doc(spec=None, managed=None):
     return {"spec": spec or {}, "status": {"managed": managed if managed is not None else [KEYSTONE]}}
 
 
+PID = "0123456789abcdef0123456789abcdef"
+
+
 def cases(label_default="Open the console"):
     L = label_default
     return [
+        ("projectId with publicEndpoints + Horizon", doc({"console": {"url": "", "projectId": PID}, "publicEndpoints": PE}, [HORIZON]),
+         "https://horizon.cloud.test/auth/switch/%s/" % PID, L),
+        ("projectId and console.url: the url wins", doc({"console": {"url": "https://c.test", "projectId": PID}, "publicEndpoints": PE}, [HORIZON]),
+         "https://c.test", L),
+        ("projectId without publicEndpoints", doc({"console": {"url": "", "projectId": PID}}, [HORIZON]), None, None),
+        ("projectId with publicEndpoints but no Horizon", doc({"console": {"projectId": PID}, "publicEndpoints": PE}, [KEYSTONE]), None, None),
+        ("projectId only with console.url empty and no domain", doc({"console": {"projectId": PID}, "publicEndpoints": {"enabled": True, "baseDomain": ""}}, [HORIZON]), None, None),
+        ("an empty projectId is the plain address", doc({"console": {"projectId": ""}, "publicEndpoints": PE}, [HORIZON]), "https://horizon.cloud.test", L),
+        ("a malformed projectId in an unvalidated spec is ignored", doc({"console": {"projectId": "a/b?c"}, "publicEndpoints": PE}, [HORIZON]), "https://horizon.cloud.test", L),
         ("nothing set", doc(), None, None),
         ("a spec with no console key (older Composition)", {"spec": {"profile": "identity"}, "status": {}}, None, None),
         ("console empty", doc({"console": {"url": "", "label": L}}), None, None),
@@ -116,14 +132,14 @@ def check(exprs, problems):
     return n
 
 
-def static(problems):
+def static(problems, pid_pattern=None):
     n = 0
     values = yaml.safe_load(open(os.path.join(CHART, "values.yaml")))
     schema = json.load(open(os.path.join(CHART, "values.schema.json")))
     c = values.get("console")
     n += 1
-    if c != {"url": "", "label": "Open the console"}:
-        problems.append("values.yaml console default is %r, want url empty and label 'Open the console'" % c)
+    if c != {"url": "", "label": "Open the console", "projectId": ""}:
+        problems.append("values.yaml console default is %r, want url and projectId empty and label 'Open the console'" % c)
     sc = schema["properties"].get("console", {}).get("properties", {})
     if sc.get("url", {}).get("default") != "" or sc.get("label", {}).get("default") != "Open the console":
         problems.append("the schema's console defaults differ from values.yaml")
@@ -138,6 +154,15 @@ def static(problems):
         for m in re.finditer(r"console[^\n]*\n(?:[^\n]*\n){0,6}", t):
             if "example." in m.group(0) and "url" in m.group(0) and "https://" in m.group(0):
                 problems.append("%s: a console default carries an example address" % os.path.basename(f))
+    pp = pid_pattern if pid_pattern is not None else sc.get("projectId", {}).get("pattern", "(?!)")
+    ppat = re.compile(pp)
+    if sc.get("projectId", {}).get("default") != "":
+        problems.append("the schema's console.projectId default is not empty")
+    for pid, ok in (("", True), (PID, True), ("a-B_9", True), ("x" * 64, True), ("x" * 65, False), ("a/b", False), ("a?b", False),
+                    ("a#b", False), ("a b", False), ("a{b}", False), ("a.b", False), ("../x", False), ("a\nb", False)):
+        n += 1
+        if bool(ppat.match(pid)) != ok:
+            problems.append("the projectId pattern %s %r" % ("refuses" if ok else "accepts", pid))
     kinds = {c["name"]: c["kind"] for c in values["components"]}
     n += 1
     if kinds.get("horizon", "").lower() + "s" != "horizons":
@@ -149,6 +174,24 @@ def static(problems):
     return n
 
 
+def helm_schema(problems):
+    """The schema test: the umbrella is refused with a malformed projectId and renders with a good one (helm validates values)."""
+    n = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        w = os.path.join(tmp, "c")
+        shutil.copytree(CHART, w)
+        cy = os.path.join(w, "Chart.yaml")
+        body = open(cy).read()
+        open(cy, "w").write(body.replace("CHART_VERSION", "0.0.0-gate"))
+        for pid, ok in (("", True), (PID, True), ("a/b", False), ("a?b", False), ("a b", False), ("a{b}", False), ("x" * 65, False)):
+            n += 1
+            r = subprocess.run(["helm", "template", "g", w, "--kube-version", "1.36.0", "--set-string", "console.projectId=" + pid],
+                               capture_output=True, text=True)
+            if (r.returncode == 0) != ok:
+                problems.append("helm %s console.projectId=%r (exit %d)" % ("refused" if ok else "accepted", pid, r.returncode))
+    return n
+
+
 def main():
     problems = []
     exprs, err = entries()
@@ -156,6 +199,10 @@ def main():
         print("FAIL: " + err)
         return 1
     n = static(problems) + check(exprs, problems)
+    if shutil.which("helm") is None:
+        print("FAILED MEASUREMENT: helm not on PATH, so the schema was not exercised")
+        return 2
+    n += helm_schema(problems)
     if problems:
         print("console link: FAIL")
         for p in problems:
@@ -169,6 +216,8 @@ def main():
         "singular horizon": ("url", lambda e: e.replace('"horizons"', '"horizon"')),
         "an example default": ("url", lambda e: e.replace("else null end", 'else "https://console.example.com" end')),
         "label shown without a url": ("urlLabel", lambda e: re.sub(r"else null end", 'else "Open the console" end', e)),
+        "projectId ignored": ("url", lambda e: e.replace('"/auth/switch/" + $p + "/"', '""')),
+        "projectId overrides console.url": ("url", lambda e: e.replace('if $u != "" then $u elif', 'if $p != "" then "https://x.test/auth/switch/" + $p + "/" elif $u != "" then $u elif', 1)),
         "no baseDomain guard": ("url", lambda e: e.replace('and ((.spec.publicEndpoints.baseDomain // "") != "") ', "")),
     }
     bad = []
@@ -180,6 +229,12 @@ def main():
             return 2
         found = []
         check(m, found)
+        print("    mutation %-34s %s" % (name, "caught: " + found[0][:90] if found else "NOT CAUGHT"))
+        if not found:
+            bad.append(name)
+    for name, pat in (("a malformed projectId accepted", "^.*$"), ("a path in projectId accepted", "^[A-Za-z0-9_/-]{0,64}$")):
+        found = []
+        static(found, pid_pattern=pat)
         print("    mutation %-34s %s" % (name, "caught: " + found[0][:90] if found else "NOT CAUGHT"))
         if not found:
             bad.append(name)

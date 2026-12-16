@@ -114,6 +114,9 @@ scheduling:
 console:
   url: ""
   label: Open the console
+  # projectId: a project's id. With the address derived from publicEndpoints (url empty), the console opens in that project:
+  # https://horizon.<baseDomain>/auth/switch/<projectId>/. Empty (the default): https://horizon.<baseDomain>. Ignored when url is set.
+  projectId: ""
 
 # rerunHooks (#297): a token per component name, e.g.
 #   rerunHooks:

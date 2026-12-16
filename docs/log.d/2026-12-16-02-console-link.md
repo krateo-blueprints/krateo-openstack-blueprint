@@ -8,6 +8,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   CompositionDefinition publish them.
   - **Where the address comes from.** `console.url` when set; otherwise `https://horizon.<baseDomain>` with `publicEndpoints` enabled and
     Horizon managed; otherwise none. An explicit url wins.
+  - **A project deep link.** `console.projectId` (empty, or `^[A-Za-z0-9_-]{1,64}$`) turns the derived address into Horizon's project switch,
+    `https://horizon.<baseDomain>/auth/switch/<projectId>/`. It does not affect an explicit `console.url`, and a malformed id is refused by the schema.
   - **Nothing stale.** With no address both expressions return `null`, never `empty`: null clears the field, `empty` leaves the old value.
     `urlLabel` is null exactly when `url` is. A spec from before this value existed gives no address.
   - **No component changes.** Only the status projection reads the values; every spec and the umbrella render are byte-identical.
