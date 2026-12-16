@@ -120,6 +120,20 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled \
 # ALL -- desiredNumberScheduled=0, nothing Pending, no event. A 4-node profile=full install whose
 # nodes carried only openstack-control-plane ran 227 pods and had no nova-compute, no libvirt and
 # no openvswitch: an OpenStack that could not boot an instance, reported by nothing.
+#
+# Clusters whose node labels you cannot change (generated nodes that carry only the standard
+# kubernetes.io/os, kubernetes.io/arch and kubernetes.io/hostname labels) cannot carry
+# openstack-control-plane=enabled, so do not label anything: name a label they already carry, in
+# the Openstack resource's spec,
+#
+#   scheduling:
+#     controlPlaneNodeLabel:
+#       key: kubernetes.io/os
+#       value: linux
+#
+# and every control-plane pod selects that label, and the check above wants it, instead. Only
+# the control-plane label moves: the compute, openvswitch and network-node labels are still the
+# ones above. docs/configuration.md "scheduling.controlPlaneNodeLabel" has the details.
 
 # External Secrets Operator generates every install's credentials, so they are the install's own
 # instead of OpenStack-Helm's published defaults (#228; the Keystone admin password first, the

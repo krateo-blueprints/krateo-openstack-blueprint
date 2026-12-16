@@ -25,6 +25,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `installDefinitions` | boolean | `true` | Register each component blueprint's `CompositionDefinition` as the first step. |
 | `ociRepo` | string | `oci://ghcr.io/krateo-blueprints/charts` | Registry path holding the per-component blueprint charts. They are pulled at the orchestrator's own chart version. Up to 0.3.37 a `chartVersion` value chose it, and its schema default was frozen into every Composition at create time, so upgrades left the components behind (#179). A stale `chartVersion` in an existing Composition is accepted and ignored. |
 | `tolerations` | array of toleration \| null | `null` | Kubernetes tolerations applied to **every pod** of every component: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, helm-toolkit's Jobs included. Each component receives them as OpenStack-Helm's `pod.tolerations.<component>` `{enabled: true, tolerations: <list>}`; an explicit `componentValues` entry wins. Needed on tainted nodes (see below). |
+| `scheduling.controlPlaneNodeLabel` | object (`key`, `value`) | `openstack-control-plane` = `enabled` | The node label every control-plane pod selects on, and the node-label check wants. For clusters whose node labels you cannot change; see below. Compute, openvswitch and network-node labels are unaffected. |
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
 | `network.underlayMTU` | integer (1280-9216) | `1500` | The MTU of the node NICs that carry neutron's VXLAN tunnels. neutron gets it as `global_physnet_mtu` and ML2 `path_mtu`, so a VXLAN network advertises `underlayMTU - 50`. The OVS agent's init refuses to start on a node whose tunnel NIC's MTU is below it, naming the value to set. Set it to your nodes' MTU when that is below 1500. An explicit `componentValues.neutron` entry wins. README "neutron's underlay MTU" (#433). |
@@ -81,6 +82,40 @@ spec:
 
 `hack/validate-tolerations.py` renders every chart, at defaults and with every workload manifest on, and fails if a pod
 template carries anything but that list. Without `tolerations` nothing changes: every chart renders as before.
+
+## `scheduling.controlPlaneNodeLabel` — clusters whose node labels you cannot change
+
+Every component chart pins its control-plane pods (APIs, databases, queues, schedulers, hook Jobs, CronJobs and test pods) to
+the node label `openstack-control-plane=enabled`, and the orchestrator refuses to render while no node carries it. Where the
+nodes are generated and carry only the standard labels (`kubernetes.io/os`, `kubernetes.io/arch`, `kubernetes.io/hostname`),
+that label can never be put on them and `profile: identity` cannot install. Name a label they already carry:
+
+```yaml
+spec:
+  scheduling:
+    controlPlaneNodeLabel:
+      key: kubernetes.io/os
+      value: linux
+```
+
+`key` and `value` are set together and must be a Kubernetes label key and a non-empty label value; the schema refuses anything else.
+
+- **What moves.** Every `labels.<role>` of every component whose chart default is `openstack-control-plane=enabled`: 142 roles in
+  35 components (`libvirt` and `openvswitch` have none). The list is generated from the charts
+  (`blueprints/openstack/chart/files/control-plane-roles.yaml`, `hack/gen-control-plane-roles.py`), not kept by hand.
+- **What does not.** The compute (`openstack-compute-node`), `openvswitch` and network-node (`openstack-network-node`) labels are
+  unchanged, and still needed by the components that use them (README, node labels).
+- **The check follows.** The node-label precondition, its refusal message and the `<release>-node-label-preconditions` ConfigMap read
+  the same value, so the nodes the check wants and the nodes the pods select cannot differ. With `ha.enabled`, the three-node count
+  is of this label too.
+- **`componentValues` wins.** The setting is merged under `componentValues`, so
+  `componentValues.<component>.labels.<role>.node_selector_key` (or `_value`) overrides the setting for that role. A component
+  every one of whose control-plane roles is set that way is no longer checked against the setting (the label you set there is
+  not checked, as before); one with a role left on the setting still is.
+- **Default.** The default is the charts' own label and changes nothing: every component's spec renders as before.
+
+`hack/validate-control-plane-label.py` renders every pod of the identity components (hooks and tests included) and every chart
+both ways, and checks the precondition against nodes that carry only standard labels.
 
 ## `componentValues.<name>` — per-component overrides
 

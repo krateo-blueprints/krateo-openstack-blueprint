@@ -262,6 +262,13 @@ data:
 {{- with include "osh.publicEndpointValues" (list $ $c.name $sel) }}
 {{- $ov = mergeOverwrite (fromJson .) (deepCopy $ov) }}
 {{- end }}
+{{- /* Control-plane node label: scheduling.controlPlaneNodeLabel replaces openstack-control-plane=enabled in every role of the
+       component whose chart default is that label (osh.controlPlaneValues, from files/control-plane-roles.yaml). At the default
+       it returns nothing and nothing is merged, so the spec is unchanged. Merged UNDER componentValues: an explicit entry wins.
+       hack/validate-control-plane-label.py renders this span. */ -}}
+{{- with include "osh.controlPlaneValues" (list $ $c.name) }}
+{{- $ov = mergeOverwrite (fromJson .) (deepCopy $ov) }}
+{{- end }}
 {{- /* Re-run hooks (#297): rerunHooks.<component> reaches that component alone, as krateo.rerunHooksToken. Its values
        change, so core-provider runs a helm upgrade and every hook runs again. Merged UNDER componentValues: an explicit
        entry wins. hack/validate-rerun-hooks.py renders this span with and without a token. */ -}}
