@@ -167,6 +167,26 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
+# clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
+# 1460, with the pre-release 0.3.76-main.gef9350b, whose charts are identical to the tag's:
+#   - profile: full with the Ceph path (#308) and external networks (#307), freshly installed on core-provider 2.13.175:
+#     all 32 components Ready 33 min after the apply. A server booted through nova-kog with a Ceph volume attached,
+#     answered ping and ssh on a floating IP, and read back a marker written to the volume. Every KOG resource was
+#     deleted from Kubernetes and from OpenStack, the RBD images with them, and the uninstall left no Helm release and no
+#     volume;
+#   - the plain set of 31 components (no Ceph, so no cinder) freshly installed on core-provider 2.13.177: Ready 39 min
+#     after the apply. The render was refused until the network nodes carried their label (the labelling block above);
+#     the test labelled them by hand 11 min in, and the render proceeded within seconds. A server booted from an image
+#     through nova-kog. No composition controller was denied by Kubernetes RBAC (74 logs read). The Keystone and Glance
+#     KOG controllers were each denied once reading their placeholder token Secret, on their first reconcile, and every
+#     resource then became Ready;
+#   - 0.3.75 installed on core-provider 2.13.135, core-provider upgraded through 2.13.158 to 2.13.177, then 0.3.76 applied
+#     over it: refused until the network nodes were labelled ("Upgrading to 0.3.76" below), then all 31 components and
+#     the umbrella Ready 9 min later. A running server kept its Nova id, and the tenant network kept its MTU;
+#   - NOT run at 0.3.76: profile: identity with OIDC federation on core-provider 2.13.177, an upgrade with the Ceph
+#     path, a tenant in a virtual cluster, and a fresh install on a core-provider below 2.13.175.
+#
 # What 0.3.74 has actually been run through (2026-11-23), stated so you know what is NOT covered. All on 3-node GKE
 # clusters (n2-standard-16, zonal, node MTU 1460), profile: full-strict, which is 31 components from 0.3.74 (manila is
 # left out, #426):
@@ -289,7 +309,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.74
+BP_VERSION=0.3.76
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
