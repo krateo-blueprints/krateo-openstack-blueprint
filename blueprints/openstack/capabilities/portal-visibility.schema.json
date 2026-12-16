@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "description": "The portal's Blueprints-page visibility grant: a Role and RoleBinding that let these groups list CompositionDefinitions in the namespace the blueprint's definitions live in.",
+  "properties": {
+    "enabled": {
+      "type": "boolean",
+      "description": "Render the grant. Set false to opt out."
+    },
+    "namespace": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "description": "The namespace of the Role and RoleBinding: the one the CompositionDefinitions are applied in. It must already exist."
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Groups bound to the Role. Match the portal's blueprints-page.readerGroups.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    }
+  }
+}

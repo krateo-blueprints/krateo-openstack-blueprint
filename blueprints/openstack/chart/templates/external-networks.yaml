@@ -1,0 +1,176 @@
+{{- /* External networks (#307, P0): one NeutronNetwork and one NeutronSubnet per `external.networks` entry, as
+       neutron-kog CRs (network.openstack.krateo.io) in the release namespace, which the neutron-kog controller creates
+       and keeps in line with the spec. Nothing at all when `external.networks` is empty.
+
+       Credentials. The controller reaches neutron through neutron-kog's auth proxy, which signs every request with the
+       clouds.yaml named by the KOG's authBridge.cloudsSecret. provider:* and router:external are admin-only, so that
+       must be the admin clouds.yaml kogCredentials.enabled renders (Secret openstack-kog-clouds, #303), which is why
+       osh.external refuses external.networks without it. Each CR's configurationRef names a <Kind>Configuration whose
+       bearer token the proxy replaces, so the Secret behind it holds only a placeholder, and this release owns all three.
+
+       Order. A NeutronSubnet needs its network's neutron id, which neutron-kog writes to the NeutronNetwork's
+       status.network.id. osh.externalSubnets reads it and emits the subnet from the first render that finds it; until
+       then the subnet is listed in the ConfigMap openstack-external-networks-pending, which the umbrella reads as "not
+       Ready yet" (compositiondefinition.yaml).
+
+       Preconditions, checked only on a cluster (core-provider's own CRD is the witness of one, as in
+       monitoring-precondition.yaml; offline the CRs are rendered so the gates see them): the four neutron-kog CRDs are
+       DEFERRED to, not required: while any is absent nothing of neutron-kog's is emitted and every network is listed in
+       openstack-external-networks-pending with the reason (neutron-kog needs the openstack-kog-clouds Secret this same
+       install creates, so a refusal would make the one-spec install impossible). Once they are served, the NeutronNetwork and
+       NeutronSubnet CRDs must declare the fields this sets, and the render is REFUSED if not. A neutron-kog without them
+       would prune provider:* and router:external on the way in, and neutron would create an ordinary tenant network that
+       the CR reports as Ready.
+
+       Removing an entry deletes its CRs with the release's next upgrade, and neutron-kog then asks neutron to delete the
+       network. README "External networks" says what neutron does with that. hack/validate-external-network.py checks
+       every object here. */ -}}
+{{- $plan := include "osh.external" (list $) | fromJson }}
+{{- if $plan.networks }}
+{{- $deferred := false }}
+{{- if lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "compositiondefinitions.core.krateo.io" }}
+{{- $absent := list }}
+{{- range $crd := list "neutronnetworks.network.openstack.krateo.io" "neutronsubnets.network.openstack.krateo.io" "neutronnetworkconfigurations.network.openstack.krateo.io" "neutronsubnetconfigurations.network.openstack.krateo.io" }}
+{{- if not (lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crd) }}{{- $absent = append $absent $crd }}{{- end }}
+{{- end }}
+{{- /* refusal-not: absent CRDs DEFER (fresh install). neutron-kog needs the openstack-kog-clouds Secret this very install creates, so
+       refusing here would make the one-spec install impossible: nothing would install, and the Secret would never exist. */ -}}
+{{- if $absent }}{{- $deferred = true }}{{- end }}
+{{- /* Both CRDs must declare the provider fields and the subnet's pools: a CRD from before neutron-kog 0.2.0 does not. */ -}}
+{{- if not $deferred }}
+{{- $want := dict "neutronnetworks.network.openstack.krateo.io" (dict "spec" "network" "fields" (list "router:external" "provider:network_type" "provider:physical_network" "provider:segmentation_id")) "neutronsubnets.network.openstack.krateo.io" (dict "spec" "subnet" "fields" (list "gateway_ip" "allocation_pools")) }}
+{{- range $crdName, $w := $want }}
+{{- $crd := lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crdName }}
+{{- $props := dict }}
+{{- range $v := ($crd.spec.versions | default list) }}
+{{- if eq $v.name "v2-0" }}{{- $props = dig "schema" "openAPIV3Schema" "properties" "spec" "properties" $w.spec "properties" dict $v }}{{- end }}
+{{- end }}
+{{- $missing := list }}
+{{- range $f := $w.fields }}{{- if not (hasKey $props $f) }}{{- $missing = append $missing $f }}{{- end }}{{- end }}
+{{- if $missing }}
+{{- fail (printf "\n\nexternal.networks is set, but the %s CRD (version v2-0) does not declare these fields of spec.%s: %s.\n\nThe API server would drop them, and neutron would create a different network than the one declared. Install neutron-kog 0.2.0 or later, which declares them. README \"External networks\" (#307).\n" $crdName $w.spec (join ", " $missing)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $ns := $.Release.Namespace }}
+{{- if $deferred }}
+{{- $names := list }}
+{{- range $n := $plan.networks }}{{- $names = append $names $n.crName }}{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openstack-external-networks-pending
+  namespace: {{ $ns }}
+  labels:
+    krateo.io/external-networks-pending: "true"
+data:
+  pending: {{ $names | join " " | quote }}
+  count: {{ len $plan.networks | quote }}
+  reason: "waiting for neutron-kog's CRDs"
+{{- else }}
+{{- $sub := include "osh.externalSubnets" (list $) | fromJson }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: openstack-external-networks-token
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: openstack-external-networks
+type: Opaque
+stringData:
+  # A placeholder: neutron-kog's auth proxy replaces the Authorization header on every request.
+  token: proxy-injects-real-token
+---
+apiVersion: network.openstack.krateo.io/v1alpha1
+kind: NeutronNetworkConfiguration
+metadata:
+  name: openstack-external-networks
+  namespace: {{ $ns }}
+spec:
+  authentication:
+    bearer:
+      tokenRef:
+        name: openstack-external-networks-token
+        namespace: {{ $ns }}
+        key: token
+---
+apiVersion: network.openstack.krateo.io/v1alpha1
+kind: NeutronSubnetConfiguration
+metadata:
+  name: openstack-external-networks
+  namespace: {{ $ns }}
+spec:
+  authentication:
+    bearer:
+      tokenRef:
+        name: openstack-external-networks-token
+        namespace: {{ $ns }}
+        key: token
+{{- range $n := $plan.networks }}
+---
+apiVersion: network.openstack.krateo.io/v2-0
+kind: NeutronNetwork
+metadata:
+  name: {{ $n.crName }}
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: openstack-external-networks
+spec:
+  configurationRef:
+    name: openstack-external-networks
+    namespace: {{ $ns }}
+  network:
+    name: {{ $n.name }}
+    admin_state_up: true
+    "router:external": true
+    "provider:network_type": {{ $n.type }}
+    "provider:physical_network": {{ $n.physnet }}
+{{- if $n.segmentationId }}
+    "provider:segmentation_id": {{ $n.segmentationId }}
+{{- end }}
+{{- end }}
+{{- range $n := $sub.emit }}
+---
+apiVersion: network.openstack.krateo.io/v2-0
+kind: NeutronSubnet
+metadata:
+  name: {{ $n.crName }}
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: openstack-external-networks
+spec:
+  configurationRef:
+    name: openstack-external-networks
+    namespace: {{ $ns }}
+  subnet:
+    name: {{ $n.name }}
+    network_id: {{ $n.networkId | quote }}
+    cidr: {{ $n.cidr }}
+    ip_version: 4
+    gateway_ip: {{ $n.gateway }}
+    enable_dhcp: false
+    allocation_pools:
+{{- range $p := $n.pools }}
+      - start: {{ $p.start }}
+        end: {{ $p.end }}
+{{- end }}
+{{- end }}
+{{- if $sub.pending }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openstack-external-networks-pending
+  namespace: {{ $ns }}
+  labels:
+    krateo.io/external-networks-pending: "true"
+data:
+  pending: {{ join " " $sub.pending | quote }}
+  count: {{ len $sub.pending | quote }}
+  reason: "waiting for the network's id"
+{{- end }}
+{{- end }}
+{{- end }}

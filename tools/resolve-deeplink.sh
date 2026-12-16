@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Resolve a serviceContract SSO deep-link template against a context, and
+# Resolve a blueprintContract SSO deep-link template against a context, and
 # optionally probe the resolved URL. This is the same substitution a portal
 # performs when rendering the "open in native console" link from the service
 # descriptor: placeholders {org} {tenant} {namespace} {project} are replaced
@@ -9,7 +9,7 @@
 #   tools/resolve-deeplink.sh [--from-chart | <urlTemplate>]
 #     [--org v] [--tenant v] [--namespace v] [--project v] [--check]
 #
-#   --from-chart  read serviceContract.sso.deepLink.urlTemplate from the
+#   --from-chart  read blueprintContract.sso.deepLink.urlTemplate from the
 #                 umbrella chart values (requires python3 + pyyaml)
 #   --check       HTTP-probe the resolved URL (HEAD, 5s timeout)
 set -euo pipefail
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
       TEMPLATE="$(python3 -c '
 import yaml
 v = yaml.safe_load(open("blueprints/openstack/chart/values.yaml"))
-print(v["serviceContract"]["sso"]["deepLink"]["urlTemplate"])
+print(v["blueprintContract"]["sso"]["deepLink"]["urlTemplate"])
 ')" ;;
     --org)       ORG="$2"; shift ;;
     --tenant)    TENANT="$2"; shift ;;

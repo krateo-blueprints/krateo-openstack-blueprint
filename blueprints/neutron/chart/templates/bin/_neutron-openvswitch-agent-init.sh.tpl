@@ -464,12 +464,39 @@ function check_underlay_mtu {
   echo "neutron-ovs-agent-init: tunnel interface ${iface} MTU ${have} >= underlay MTU ${want}: ok"
 }
 
+# krateo (#307, upstream divergence neutron-307): an uplink is a NIC that carries nothing but the bridge's traffic.
+# Upstream skips a configured uplink that does not exist, silently, and moves the NIC's address to the bridge (not its
+# routes), which cuts a node off when the NIC is its primary one. Refuse instead, naming the field to set:
+#   - an uplink that does not exist on this node;
+#   - an uplink that carries the node's default route, or holds any IPv4 address.
+# hack/validate-external-network.py runs this function against ip and ovs-vsctl stand-ins.
+function check_uplink {
+  local bridge=$1 iface=$2 addrs
+  if ! ip link show "${iface}" 1>/dev/null 2>&1; then
+    echo "neutron-ovs-agent-init: the uplink '${iface}' configured for bridge '${bridge}' does not exist on this node. Set external.uplinks (default, byLabel or byHost) in the Openstack spec to this node's dedicated NIC or VLAN interface, or remove the entry (for a standalone Neutron: conf.auto_bridge_add). Refusing to start." >&2
+    return 1
+  fi
+  if ip -4 -o route show default | awk -v want="${iface}" '{ for (n = 1; n < NF; n++) if ($n == "dev" && $(n + 1) == want) found = 1 } END { exit !found }'; then
+    echo "neutron-ovs-agent-init: the uplink '${iface}' for bridge '${bridge}' carries this node's default route. Bridging it would cut the node off. Use a dedicated NIC or VLAN interface with no address (external.uplinks). Refusing to start." >&2
+    return 1
+  fi
+  addrs=$(ip -4 -o addr show dev "${iface}" | awk '{ print $4 }' | tr '\n' ' ')
+  if [ -n "${addrs}" ]; then
+    echo "neutron-ovs-agent-init: the uplink '${iface}' for bridge '${bridge}' holds the IPv4 address ${addrs}. An uplink carries no address of its own, and bridging it would move the address. Use a dedicated NIC or VLAN interface with no IPv4 address (external.uplinks). Refusing to start." >&2
+    return 1
+  fi
+  echo "neutron-ovs-agent-init: uplink ${iface} for bridge ${bridge}: ok"
+}
+
 # handle any bridge mappings
 # /tmp/auto_bridge_add is one line json file: {"br-ex1":"eth1","br-ex2":"eth2"}
 for bmap in `sed 's/[{}"]//g' /tmp/auto_bridge_add | tr "," "\n"`
 do
   bridge=${bmap%:*}
   iface=${bmap#*:}
+  if [ -n "$iface" ] && [ "$iface" != "null" ]; then
+    check_uplink "$bridge" "$iface" || exit 1
+  fi
   if [[ "${DPDK_ENABLED}" == "true" ]]; then
     ovs-vsctl --db=unix:${OVS_SOCKET} --may-exist add-br $bridge -- set bridge $bridge datapath_type=netdev
   else

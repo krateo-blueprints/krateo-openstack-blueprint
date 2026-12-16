@@ -1,0 +1,6 @@
+# zaqar's default installs no token check (GHSA-323x-mwjm-3gg8): the chart sets it, and refuses to render without it.
+name: "zaqar authenticates every request"
+job: capability-roles
+order: 118
+run: |
+  python3 hack/validate-zaqar-auth.py .

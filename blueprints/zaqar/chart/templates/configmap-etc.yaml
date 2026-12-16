@@ -15,8 +15,15 @@ limitations under the License.
 {{- if .Values.manifests.configmap_etc }}
 {{- $envAll := . }}
 
-{{- if empty .Values.conf.zaqar.keystone_authtoken.identity_uri -}}
-{{- $_ := tuple "identity" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup"| set .Values.conf.zaqar.keystone_authtoken "identity_uri" -}}
+{{- /* A zaqar without its token check answers every request; refuse to render one. */ -}}
+{{- if ne (.Values.conf.zaqar.DEFAULT.auth_strategy | default "" | toString) "keystone" -}}
+{{- fail "conf.zaqar.DEFAULT.auth_strategy must be \"keystone\": with any other value zaqar-api answers requests without a token" -}}
+{{- end -}}
+{{- if empty .Values.conf.zaqar.keystone_authtoken.www_authenticate_uri -}}
+{{- $_ := tuple "identity" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup"| set .Values.conf.zaqar.keystone_authtoken "www_authenticate_uri" -}}
+{{- end -}}
+{{- if empty .Values.conf.zaqar.keystone_authtoken.auth_url -}}
+{{- $_ := tuple "identity" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup"| set .Values.conf.zaqar.keystone_authtoken "auth_url" -}}
 {{- end -}}
 {{- if empty .Values.conf.zaqar.keystone_authtoken.memcached_servers -}}
 {{- $_ := tuple "oslo_cache" "internal" "memcache" . | include "helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup" | set .Values.conf.zaqar.keystone_authtoken "memcached_servers" -}}

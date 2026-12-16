@@ -1,0 +1,7 @@
+# external networking (#307, P0): the umbrella's uplinks, physnet MTU and external networks as neutron-kog CRs, the OVS agent's
+# uplink guards run against stand-ins for ip and ovs-vsctl, off byte-identical, each render refusal, with mutants of each.
+name: "External networking: uplinks, refusals, the neutron-kog CRs and the OVS agent's uplink guards"
+job: capability-roles
+order: 133
+run: |
+  python3 hack/validate-external-network.py .

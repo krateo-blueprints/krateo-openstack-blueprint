@@ -1,28 +1,32 @@
 #!/usr/bin/env python3
-"""Generate the per-cluster chart's inputs from the umbrella, so the two cannot disagree.
+"""Generate what the two capability charts share, from ONE source (#232).
 
-    python3 hack/gen-capabilities-chart.py [root]           write the three files
+    python3 hack/gen-capabilities-chart.py [root]           write the generated files
     python3 hack/gen-capabilities-chart.py [root] --check   exit 1 if any differs; write nothing
 
-The per-cluster chart blueprints/openstack/capabilities renders the capability ClusterRoles and
-guards that the umbrella rendered up to 0.3.46. During the handoff from a 0.3.46 install, the
-umbrella re-renders the objects it still owns (templates/_capabilities.tpl explains why). So
-the two charts must render the same objects from the same values. Copies of templates and
-values drift silently: an edit to one copy renders fine and changes only one chart. So the
-per-cluster chart has no hand-written copy. Three files are generated from the umbrella:
+The capability SET (blueprintContract.capabilities) lives in exactly one place, hand-edited:
+blueprints/openstack/capabilities/values.yaml (the per-cluster chart). Everything else here is
+generated from it or from the umbrella:
 
-  templates/_capabilities.tpl   byte-for-byte copy of the umbrella's
-  values.yaml                   the umbrella's `serviceContract:` block, verbatim with comments
-  values.schema.json            the umbrella's `serviceContract` schema and the definitions it
-                                references, so a deployer's serviceContract override is
-                                validated identically by both charts. The top level is left
-                                open, as the umbrella's is, so the SAME values file a deployer
-                                uses for the Openstack spec can be passed to this chart unchanged.
+  capabilities/templates/_capabilities.tpl   byte-for-byte copy of the umbrella's
+  capabilities/values.schema.json            the per-cluster chart's schema. The umbrella's
+                                             capability and policyRule definitions type the set;
+                                             the set itself is pinned as a `const` equal to
+                                             values.yaml's, so a `-f` override of it is refused
+                                             (no second source). Other blueprintContract keys
+                                             are accepted and ignored, so the umbrella's values
+                                             file still passes unchanged.
+  chart/files/capabilities.yaml              the umbrella's copy of the set, which its descriptor
+                                             publishes. The umbrella refuses a render whose values
+                                             set the key (templates/_capabilities.tpl).
+  capabilities/portal-visibility.schema.json hand-written, merged into the schema.
 
-hack/validate-capability-roles.py runs this with --check, so a hand edit to the generated files,
-or an umbrella edit without regenerating, fails CI.
+The per-cluster values.yaml is checked against the umbrella's capability schema here, so a hand
+edit that breaks the shape fails before it renders. hack/validate-capability-roles.py runs this
+with --check, so a hand edit to a generated file, or an edit to the source without
+regenerating, fails CI.
 
-Requires: pyyaml.
+Requires: pyyaml, jsonschema.
 """
 import difflib
 import json
@@ -30,31 +34,34 @@ import re
 import sys
 from pathlib import Path
 
+import jsonschema
 import yaml
 
 TPL = "templates/_capabilities.tpl"
+COPY = "files/capabilities.yaml"
 
 
-def serviceContract_block(values_text: str) -> str:
-    """The `serviceContract:` top-level block of the umbrella values.yaml, as text.
+def capabilities_block(values_text: str) -> str:
+    """The `  capabilities:` block of the per-cluster values.yaml, de-indented by two, as text.
 
-    It ends at the first later line that starts in column 0 (a key or a comment), with trailing
-    blank lines dropped. The comment banner after the block (the contractEmitter removal note) is not part of it.
+    It ends at the first later line that is not blank and not indented deeper than two spaces
+    (a sibling key or a column-0 line), with trailing blank lines dropped; comments inside the
+    block keep their place.
     """
     lines = values_text.splitlines()
     try:
-        start = next(i for i, l in enumerate(lines) if l == "serviceContract:")
+        start = next(i for i, l in enumerate(lines) if l == "  capabilities:")
     except StopIteration:
-        sys.exit("umbrella values.yaml has no top-level `serviceContract:` line")
+        sys.exit("per-cluster values.yaml has no `  capabilities:` line under blueprintContract")
     end = len(lines)
     for i in range(start + 1, len(lines)):
-        if lines[i] and not lines[i][0].isspace():
+        if lines[i].strip() and not lines[i].startswith("   "):
             end = i
             break
     block = lines[start:end]
     while block and not block[-1].strip():
         block.pop()
-    return "\n".join(block) + "\n"
+    return "\n".join(l[2:] if l.startswith("  ") else l for l in block) + "\n"
 
 
 def referenced_definitions(node, definitions, out):
@@ -68,52 +75,81 @@ def referenced_definitions(node, definitions, out):
 
 
 def generate(root: Path) -> dict:
+    """{path relative to the repo root: content}."""
     umbrella = root / "blueprints" / "openstack" / "chart"
-    values_text = (umbrella / "values.yaml").read_text()
-    umbrella_values = yaml.safe_load(values_text)
-    block = serviceContract_block(values_text)
+    target = root / "blueprints" / "openstack" / "capabilities"
+    values_text = (target / "values.yaml").read_text()
+    values = yaml.safe_load(values_text)
+    caps = values["blueprintContract"]["capabilities"]
+    block = capabilities_block(values_text)
 
-    # The text slice must mean exactly what the umbrella's parsed values mean, or the slice
-    # rule above has cut the block in the wrong place.
-    if yaml.safe_load(block) != {"serviceContract": umbrella_values["serviceContract"]}:
-        sys.exit("the extracted serviceContract block does not parse to the umbrella's "
-                 "serviceContract; the column-0 end rule cut it in the wrong place")
-
-    values = (
-        "# GENERATED by hack/gen-capabilities-chart.py from blueprints/openstack/chart/values.yaml.\n"
-        "# Do not edit: change the umbrella's serviceContract and regenerate.\n"
-        "#\n"
-        "# The same serviceContract the umbrella takes. Pass this chart the same values file you\n"
-        "# pass the Openstack Composition (its other keys are ignored here), so a deployer's\n"
-        "# override of the capabilities applies to the objects this chart renders.\n"
-        + block
-    )
+    # The text slice must mean exactly what the parsed source means.
+    if yaml.safe_load(block) != {"capabilities": caps}:
+        sys.exit("the extracted capabilities block does not parse to the source's "
+                 "blueprintContract.capabilities; the end rule cut it in the wrong place")
 
     schema_in = json.loads((umbrella / "values.schema.json").read_text())
-    sc = schema_in["properties"]["serviceContract"]
+    bc = schema_in["properties"]["blueprintContract"]
+    cap_array = {
+        "type": "array",
+        "minItems": 1,
+        "items": {"$ref": "#/definitions/capability"},
+    }
+    defs = referenced_definitions(cap_array, schema_in.get("definitions", {}), {})
+
+    # The source is typed by the umbrella's capability definition.
+    try:
+        jsonschema.Draft7Validator(
+            {**cap_array, "definitions": schema_in.get("definitions", {})}).validate(caps)
+    except jsonschema.ValidationError as e:
+        sys.exit(f"blueprintContract.capabilities in the per-cluster values.yaml violates the "
+                 f"capability schema: {'/'.join(map(str, e.absolute_path))}: {e.message}")
+
+    blueprint = {k: v for k, v in bc["properties"]["blueprint"].items()
+                 if k not in ("required", "additionalProperties")}
+    pv_schema = json.loads((target / "portal-visibility.schema.json").read_text())
     schema = {
         "$schema": schema_in.get("$schema", "http://json-schema.org/draft-07/schema"),
         "type": "object",
         "title": "OpenStack capabilities (per cluster)",
         "description": (
-            "GENERATED by hack/gen-capabilities-chart.py from the umbrella's values.schema.json. "
-            "The capability ClusterRoles and admission guards of the OpenStack blueprint, "
-            "rendered from the same serviceContract the umbrella takes. Other top-level keys "
-            "are accepted and ignored, so the umbrella's values file can be passed unchanged."
+            "GENERATED by hack/gen-capabilities-chart.py. The capability ClusterRoles and "
+            "admission guards of the OpenStack blueprint. The capability set is the one in this "
+            "chart's values.yaml and is pinned: it cannot be overridden (a second set would "
+            "diverge from the Openstack descriptor). Other top-level keys, and other "
+            "blueprintContract keys, are accepted and ignored."
         ),
-        "required": [
-            "serviceContract",
-        ],
         "properties": {
-            "serviceContract": sc,
+            "blueprintContract": {
+                "type": "object",
+                "properties": {
+                    "version": {"const": "v2"},
+                    "blueprint": blueprint,
+                    "capabilities": {
+                        "description": (
+                            "Pinned to the set in this chart's values.yaml (#232): it cannot be "
+                            "overridden. Edit blueprints/openstack/capabilities/values.yaml and "
+                            "run hack/gen-capabilities-chart.py instead."
+                        ),
+                        "allOf": [cap_array, {"const": caps}],
+                    },
+                },
+            },
+            "portalVisibility": pv_schema,
         },
-        "definitions": referenced_definitions(sc, schema_in.get("definitions", {}), {}),
+        "definitions": defs,
     }
 
+    copy = (
+        "# GENERATED by hack/gen-capabilities-chart.py from blueprints/openstack/capabilities/values.yaml.\n"
+        "# Do not edit: that chart's values.yaml is the one source of the capability set (#232).\n"
+        "# The descriptor (templates/blueprint-descriptor.yaml) publishes this copy.\n"
+        + block
+    )
     return {
-        TPL: (umbrella / TPL).read_text(),
-        "values.yaml": values,
-        "values.schema.json": json.dumps(schema, indent=2) + "\n",
+        "blueprints/openstack/capabilities/" + TPL: (umbrella / TPL).read_text(),
+        "blueprints/openstack/capabilities/values.schema.json": json.dumps(schema, indent=2) + "\n",
+        "blueprints/openstack/chart/" + COPY: copy,
     }
 
 
@@ -121,19 +157,18 @@ def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--check"]
     check = "--check" in sys.argv[1:]
     root = Path(args[0] if args else ".")
-    target = root / "blueprints" / "openstack" / "capabilities"
-    if not (target / "Chart.yaml").is_file():
-        sys.exit(f"no per-cluster chart at {target}")
+    if not (root / "blueprints" / "openstack" / "capabilities" / "Chart.yaml").is_file():
+        sys.exit(f"no per-cluster chart under {root}")
 
     stale = []
     for rel, want in generate(root).items():
-        path = target / rel
+        path = root / rel
         have = path.read_text() if path.is_file() else None
         if have == want:
             continue
         stale.append(rel)
         if check:
-            print(f"--- {path} differs from what the umbrella generates:")
+            print(f"--- {path} differs from what the generator produces:")
             sys.stdout.writelines(difflib.unified_diff(
                 (have or "").splitlines(keepends=True), want.splitlines(keepends=True),
                 fromfile=f"{rel} (committed)", tofile=f"{rel} (generated)", n=2))
@@ -147,7 +182,7 @@ def main() -> int:
         print("Run: python3 hack/gen-capabilities-chart.py")
         return 1
     if check:
-        print("per-cluster chart inputs match the umbrella")
+        print("generated capability files match their sources")
     return 0
 
 

@@ -18,10 +18,10 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 ## Summary
 
 - **61 distinct images** across 39 published charts.
-- **By registry:** docker.io 9, ghcr.io 9, quay.io 43.
+- **By registry:** docker.io 8, ghcr.io 10, quay.io 43.
 - **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 7.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 41, commit 3, version 16, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 42, commit 3, version 15, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -48,20 +48,20 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | --- | --- | --- | --- | --- | --- |
 | `docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830` | digest | Bitnami (Broadcom) | yes | linux/amd64, linux/arm64 | libvirt (x) |
 | `docker.io/docker:17.07.0` | version | Docker Official Images | yes | linux/amd64 | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), heat (x), horizon (x), ironic (x), keystone (x), magnum (x), manila (x), mistral (x), neutron (x), nova (x), octavia (x), placement (x), swift (x), trove (x), watcher (x), zaqar (x) |
-| `docker.io/library/redis:7.2.17` | version | Docker Official Images | yes | linux/386, linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le | redis (d) |
 | `docker.io/nginx:1.13.3` | version | Docker Official Images | yes | linux/amd64 | ironic (d) |
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.18` | version | PowerDNS | yes | linux/amd64, linux/arm64/v8 | powerdns (d) |
 | `docker.io/prom/mysqld-exporter:v0.12.1` | version | Prometheus project | yes | linux/amd64 | mariadb (x) |
 | `docker.io/rabbitmq:3.13.7-management` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), glance (m), heat (d), ironic (d), keystone (m), magnum (d), manila (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), tacker (d), trove (d), watcher (d) |
 | `docker.io/xrally/xrally-openstack:2.0.0` | version | OpenStack Rally project | yes | linux/amd64 | blazar (m), cinder (m), freezer (x), glance (m), heat (m), keystone (m), mistral (m), neutron (m), nova (m), octavia (x), trove (m), watcher (m), zaqar (x) |
-| `ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | barbican (d) |
-| `ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | cloudkitty (d) |
-| `ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | gnocchi (d) |
-| `ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | gnocchi (d) |
-| `ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | gnocchi (d) |
-| `ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | gnocchi (d) |
-| `ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml) | yes | linux/amd64 | masakari (d) |
+| `ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | barbican (d) |
+| `ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | cloudkitty (d) |
+| `ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
+| `ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
+| `ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
+| `ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
+| `ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | masakari (d) |
+| `ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/386, linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le | redis (d) |
 | `ghcr.io/openstack-exporter/openstack-exporter:2.0.0-alpha` | version | openstack-exporter project | yes | linux/amd64, linux/arm64, linux/s390x | openstack-monitoring (d) |
 | `ghcr.io/vexxhost/netoffload:v1.0.1` | version | VEXXHOST | yes | linux/amd64 | neutron (x) |
 | `quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d) |
@@ -118,7 +118,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `docker.io/powerdns/` | PowerDNS | github.com/PowerDNS/pdns |
 | `docker.io/prom/` | Prometheus project | github.com/prometheus/mysqld_exporter |
 | `docker.io/xrally/` | OpenStack Rally project | opendev.org/openstack/rally-openstack |
-| `ghcr.io/krateo-blueprints/images/` | this repository (.github/workflows/image-build.yaml) | hack/image-build.yaml: opendev.org/openstack/openstack-helm-images' Dockerfiles at a pinned commit, with one extra Python package (masakari, cloudkitty, issue 463); OpenStack-Helm's barbican and Kolla's gnocchi builds (gnocchi only, replacing upstream's unpullable images, issues 115 and 117), minus compile-time Debian packages (issue 454) |
+| `ghcr.io/krateo-blueprints/images/` | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | hack/image-build.yaml: opendev.org/openstack/openstack-helm-images' Dockerfiles at a pinned commit, with one extra Python package (masakari, cloudkitty, issue 463); OpenStack-Helm's barbican and Kolla's gnocchi builds (gnocchi only, replacing upstream's unpullable images, issues 115 and 117), minus compile-time Debian packages (issue 454) hack/image-mirror.yaml: byte-for-byte copies, by digest, of an upstream image whose tag was re-pushed (redis 7.2.17, Docker Official Images), under a dated tag that is never moved |
 | `ghcr.io/openstack-exporter/` | openstack-exporter project | github.com/openstack-exporter/openstack-exporter (openstack-monitoring, issue 312) |
 | `ghcr.io/vexxhost/` | VEXXHOST | github.com/vexxhost/netoffload |
 | `quay.io/airshipit/` | OpenStack-Helm (OpenInfra Airship) | opendev.org/openstack/loci (OpenStack service images), opendev.org/openstack/openstack-helm-images (infrastructure images), opendev.org/airship/kubernetes-entrypoint, opendev.org/airship/porthole |

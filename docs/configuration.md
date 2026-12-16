@@ -1,7 +1,7 @@
 ---
 type: Configuration
 title: krateo-openstack-blueprint — configuration
-description: The whole Openstack orchestrator value surface — profile, enabled, installDefinitions, ociRepo, componentValues (typed by each component's CRD), and the serviceContract stanza.
+description: The whole Openstack orchestrator value surface — profile, enabled, installDefinitions, ociRepo, componentValues (typed by each component's CRD), and the blueprintContract stanza.
 resource: oci://ghcr.io/krateo-blueprints/charts/openstack
 tags: [openstack, configuration, values, service-contract]
 timestamp: 2026-08-11T00:00:00Z
@@ -28,13 +28,16 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
 | `network.underlayMTU` | integer (1280-9216) | `1500` | The MTU of the node NICs that carry neutron's VXLAN tunnels. neutron gets it as `global_physnet_mtu` and ML2 `path_mtu`, so a VXLAN network advertises `underlayMTU - 50`. The OVS agent's init refuses to start on a node whose tunnel NIC's MTU is below it, naming the value to set. Set it to your nodes' MTU when that is below 1500. An explicit `componentValues.neutron` entry wins. README "neutron's underlay MTU" (#433). |
+| `external.uplinks` | object \| null | `null` | The NIC each node's br-ex is wired to (neutron's `auto_bridge_add`): `default` for every node the OVS agent runs on, `byLabel` (a list of `key`, `value`, `interface`) and `byHost` (node name to interface) for the nodes they select, each through one helm-toolkit DaemonSet override, so the OVS agent runs as one DaemonSet per entry. An uplink carries no IPv4 address and not the default route, and the OVS agent's init refuses to start on one that does, or that does not exist. README "External networks" (#307). |
+| `external.mtu` | integer (576-9216) \| null | `null` | The external physnet's MTU, as ML2 `physical_network_mtus external:<mtu>`. |
+| `external.networks` | array \| null | `null` | External (provider) networks, each created with its subnet by neutron-kog (0.2.0 or later, in the release's namespace) from a `NeutronNetwork` and a `NeutronSubnet` CR this release renders: `name`, `physnet` (default `external`), `type` (`flat` or `vlan`), `segmentationId` (vlan only), `cidr`, `gateway` (outside every pool), `allocationPools`. Needs `external.uplinks` and `kogCredentials.enabled`. The render is refused, naming the field, for a duplicate name, an unknown physnet, a vlan without a segment or a flat with one, a gateway outside the cidr or inside a pool, a pool outside the cidr or overlapping another. A vlan network's `segmentationId` must not be edited after creation (oasgen-provider#960). Removing a network deletes its CRs, and neutron-kog asks neutron to delete the network. README "External networks" (#307). |
 | `kogCredentials.enabled` | boolean | `false` | Opt-in: keystone renders, in the release's namespace, `openstack-kog-clouds` (a clouds.yaml for the keystone-, neutron- and glance-kog auth proxies), `openstack-kog-token` (an admin token for nova-kog, re-minted every 6 h) and `openstack-kog-endpoints` (nova's and keystone's internal URLs and the region, no secret), all from the generated admin root; nova's own hook writes `nova_url` once nova registered its endpoint. A failed mint fails keystone's (or nova's) release. Cross-namespace isn't supported: `kogCredentials` takes no `namespace`. README "Driving this OpenStack with Krateo KOG operators" (#303). |
 | `ha.enabled` | boolean | `false` | Opt-in high availability (#309). memcached runs 3 replicas behind a headless Service (`memcached-ha`), every component lists each replica in its memcache server list, and the render is refused while fewer than 3 nodes carry `openstack-control-plane=enabled` (when the orchestrator can read nodes). More than one memcached replica without it is refused. Off changes nothing. RabbitMQ's host count follows `componentValues.rabbitmq.pod.replicas.server` regardless. README "High availability". |
 | `messaging.backend` | string (`chart` \| `operator`) | `chart` | `operator` runs RabbitMQ as a RabbitmqCluster `openstack-mq` (krateo-blueprints/rabbitmq-operator-blueprint, which needs cert-manager), for fresh installs only: every client lists its pods and runs quorum queues, and the rabbitmq component refuses a cluster without the operator's CRD or with a chart-mode broker already running. `chart` changes nothing. README "High availability" (#309). |
 | `rerunHooks` | object \| null | `null` | A token per component name (non-empty string; an unknown name is rejected). Setting or changing `rerunHooks.<component>` passes it to that component alone, as its `krateo.rerunHooksToken`, which every component schema declares and no template renders. Its values change, so core-provider runs a helm upgrade and every hook runs again. Use the current time. The recovery for `Ready=False/HooksMayNotHaveRun` (README, #297). |
 | `monitoring` | object | `enabled` unset (off) | The openstack-monitoring component (#312), explicit opt-in. `enabled`: only `true` turns it on, and is refused where alert-provider's `observability.krateo.io/v1alpha1` Alert and Metric CRDs are not served; unset and `false` are off. `otlpEndpoint`: where its collector sends OTLP (default the Krateo node agent's node-local Service). Off, the render is byte-identical; listing `openstack-monitoring` in `enabled` is refused. See below. |
 | `publicEndpoints` | object | `enabled: false` | The APIs, Horizon and the noVNC console over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
-| `serviceContract` | object | chart default | Service integration descriptor, contract v1 (see below). |
+| `blueprintContract` | object | chart default | Blueprint integration descriptor, contract v2 (see below). |
 | `contractEmitter` | object | absent | Removed in 0.3.68 (see below). |
 
 ## `publicEndpoints` — the APIs and Horizon over HTTPS (#311)
@@ -447,20 +450,20 @@ With `enabled: true` on a cluster that does not serve alert-provider's Alert and
 naming alert-provider (`templates/monitoring-precondition.yaml`). `hack/validate-openstack-monitoring.py` is the gate.
 Not measured on a cluster yet (2026-11-18): see the README's "Monitoring" section for what that leaves open.
 
-## `serviceContract` (contract v1)
+## `blueprintContract` (contract v2)
 
-The service integration descriptor. Chart defaults are authoritative; deployments override
+The blueprint integration descriptor (published as the ConfigMap `<name>-blueprint-descriptor`, label `krateo.io/blueprint-descriptor`, data key `blueprintContract.yaml`). The v1 key `serviceContract` was retired in 0.3.76; a Composition created earlier still stores it and the render ignores it. Chart defaults are authoritative; deployments override
 only environment-specific fields (URLs, realm). All top-level keys are required:
-`version`, `service`, `identity`, `roleMapping`, `capabilities`, `sso`, `usage`, `health`,
-`tagging`, `ticketing`.
+`version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
+`tagging`, `ticketing`; `capabilities` is published in the descriptor but not set here.
 
 | Key | Shape | Purpose |
 | --- | --- | --- |
-| `version` | `"v1"` (const) | Contract version. |
-| `service` | `{name, displayName, description?, owner?}` | DNS-1123 identifier + display metadata. |
+| `version` | `"v2"` (const) | Contract version. |
+| `blueprint` | `{name, displayName, description?, owner?}` | DNS-1123 identifier + display metadata. |
 | `identity.keycloak` | `{client, groupsMapper, idpBroker?}` | Keycloak client (`clientId`, `realmRef?`, `protocol`), groups mapper (`claim`, `fullPath`), optional IdP broker (`alias`, `providerRef?`). |
 | `roleMapping[]` | `{cmpRole, nativeRole, scope?, description?}` | **Mandatory**, min 1 — maps CMP roles/capabilities to native OpenStack roles. |
-| `capabilities[]` | see [api](./api.md) | Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. From 0.3.48 the per-cluster chart `openstack-capabilities` renders them (pass it the same `serviceContract`); see the README's "Capability roles and guards". |
+| `capabilities[]` | see [api](./api.md) | **Not a value of this chart (#232).** Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. The per-cluster chart `openstack-capabilities` owns the set (its `values.yaml`) and renders them; the descriptor publishes a generated copy, and a Composition that sets this key is refused. See the README's "Capability roles and guards". |
 | `sso` | `{deepLink, logout}` | Context deep-link (`urlTemplate` with `{org}/{tenant}/{namespace}/{project}`, optional `preRedirect`) + logout (`oidc-backchannel` default, or `saml-slo`). |
 | `usage` | `{interval, metrics[]}` | UsageRecord emission declaration; each metric `{name, unit, kind: gauge\|counter\|capacity, dimensions?}`. |
 | `health` | `{interval, source}` | Normalized health emission mapped to `OK\|Warning\|Critical\|Unknown`; `source.type` is `endpoint`\|`metric`\|`adapter`. |
@@ -472,7 +475,7 @@ conditional `allOf`/`if`/`then` constraints) is documented in [api](./api.md).
 
 ## `contractEmitter` (removed in 0.3.68)
 
-The chart no longer emits usage or health. The CMP's single emitter of the `serviceContract`
+The chart no longer emits usage or health. The CMP's single emitter of the `blueprintContract`
 usage and health is [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector): it reads each OpenStack from the parent with a
 read-only reader user, so the tenant cannot reach the reporting path. Both emitters running
 would double-count usage.

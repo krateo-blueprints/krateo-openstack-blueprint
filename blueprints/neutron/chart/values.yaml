@@ -1932,16 +1932,16 @@ jobs:
 labels:
   agent:
     dhcp:
-      node_selector_key: openstack-control-plane
+      node_selector_key: openstack-network-node
       node_selector_value: enabled
     l2gw:
       node_selector_key: openstack-control-plane
       node_selector_value: enabled
     l3:
-      node_selector_key: openstack-control-plane
+      node_selector_key: openstack-network-node
       node_selector_value: enabled
     metadata:
-      node_selector_key: openstack-control-plane
+      node_selector_key: openstack-network-node
       node_selector_value: enabled
     ovn_vpn:
       node_selector_key: openstack-control-plane
@@ -1959,7 +1959,7 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
   netns_cleanup_cron:
-    node_selector_key: openstack-control-plane
+    node_selector_key: openstack-network-node
     node_selector_value: enabled
   ovs:
     node_selector_key: openvswitch

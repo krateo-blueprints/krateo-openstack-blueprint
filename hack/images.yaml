@@ -60,7 +60,7 @@ images:
     keys:
     - kubectl
   registry_facts:
-    observed: '2026-11-23'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -166,34 +166,12 @@ images:
     keys:
     - image_repo_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
     - linux/amd64
     digest: sha256:7d8ad759a57a8b8f6a87446c0561c2a453fee272f3a8b781641e42b65553e0a9
-- image: docker.io/library/redis:7.2.17
-  registry: docker.io
-  repository: library/redis
-  tag: 7.2.17
-  tag_form: version
-  used_by:
-  - chart: redis
-    rendered: defaults
-    keys:
-    - helm_tests
-    - redis
-  registry_facts:
-    observed: '2026-12-01'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/386
-    - linux/amd64
-    - linux/arm/v7
-    - linux/arm64/v8
-    - linux/ppc64le
-    digest: sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc
 - image: docker.io/nginx:1.13.3
   registry: docker.io
   repository: library/nginx
@@ -205,7 +183,7 @@ images:
     keys:
     - ironic_pxe_http
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -222,7 +200,7 @@ images:
     keys:
     - otel_collector
   registry_facts:
-    observed: '2026-11-18'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -243,7 +221,7 @@ images:
     keys:
     - powerdns
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -261,7 +239,7 @@ images:
     keys:
     - prometheus_mysql_exporter
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -362,7 +340,7 @@ images:
     keys:
     - rabbit_init
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -432,7 +410,7 @@ images:
     keys:
     - test
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -450,7 +428,7 @@ images:
     - barbican_api
     - barbican_db_sync
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -470,7 +448,7 @@ images:
     - cloudkitty_processor
     - cloudkitty_storage_init
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -490,7 +468,7 @@ images:
     - db_sync
     - gnocchi_api
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -507,7 +485,7 @@ images:
     keys:
     - gnocchi_resources_cleaner
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -524,7 +502,7 @@ images:
     keys:
     - gnocchi_metricd
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -541,7 +519,7 @@ images:
     keys:
     - gnocchi_statsd
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -560,12 +538,34 @@ images:
     - masakari_api
     - masakari_engine
   registry_facts:
-    observed: '2026-11-24'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
     digest: sha256:b758fee7d50de5dac0643cf82b36d0d23c9c5f318ef64cc43793ccd9569776ef
+- image: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
+  registry: ghcr.io
+  repository: krateo-blueprints/images/redis
+  tag: 7.2.17-20261124
+  tag_form: dated
+  used_by:
+  - chart: redis
+    rendered: defaults
+    keys:
+    - helm_tests
+    - redis
+  registry_facts:
+    observed: '2026-12-01'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/386
+    - linux/amd64
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    digest: sha256:8ee762cfc4d740ebe5f1371b108487a129cf5fd68b40156d183fc17f0ae512dc
 - image: ghcr.io/openstack-exporter/openstack-exporter:2.0.0-alpha
   registry: ghcr.io
   repository: openstack-exporter/openstack-exporter
@@ -577,7 +577,7 @@ images:
     keys:
     - openstack_exporter
   registry_facts:
-    observed: '2026-11-18'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -596,7 +596,7 @@ images:
     keys:
     - netoffload
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -618,7 +618,7 @@ images:
     - aodh_listener
     - aodh_notifier
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -637,7 +637,7 @@ images:
     - blazar_db_sync
     - blazar_manager
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -658,7 +658,7 @@ images:
     - ceilometer_ipmi
     - ceilometer_notification
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -679,7 +679,7 @@ images:
     keys:
     - ceph_config_helper
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -707,7 +707,7 @@ images:
     - nova_storage_init
     - nova_wait_for_computes_init
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -730,7 +730,7 @@ images:
     - cinder_volume
     - cinder_volume_usage_audit
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -750,7 +750,7 @@ images:
     - cyborg_conductor
     - cyborg_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -774,7 +774,7 @@ images:
     - designate_sink
     - designate_worker
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -819,7 +819,7 @@ images:
     keys:
     - image_repo_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -837,7 +837,7 @@ images:
     - freezer_api
     - freezer_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -856,7 +856,7 @@ images:
     - glance_db_sync
     - glance_metadefs_load
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -904,7 +904,7 @@ images:
     - ks_service
     - ks_user
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -922,7 +922,7 @@ images:
     - horizon
     - horizon_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -943,7 +943,7 @@ images:
     - ironic_pxe
     - ironic_pxe_init
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -966,7 +966,7 @@ images:
     - keystone_fernet_rotate
     - keystone_fernet_setup
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -983,7 +983,7 @@ images:
     keys:
     - dep_check
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -1140,7 +1140,7 @@ images:
     keys:
     - dep_check
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1157,7 +1157,7 @@ images:
     keys:
     - libvirt
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1176,7 +1176,7 @@ images:
     - magnum_conductor
     - magnum_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1198,7 +1198,7 @@ images:
     - manila_scheduler
     - manila_share
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1215,7 +1215,7 @@ images:
     keys:
     - prometheus_create_mysql_user
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -1238,7 +1238,7 @@ images:
     keys:
     - powerdns_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1258,7 +1258,7 @@ images:
     - masakari_introspective_instance_monitor
     - masakari_process_monitor
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1275,7 +1275,7 @@ images:
     keys:
     - memcached
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -1296,7 +1296,7 @@ images:
     - mistral_event_engine
     - mistral_executor
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1331,7 +1331,7 @@ images:
     - neutron_sriov_agent
     - neutron_sriov_agent_init
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1361,7 +1361,7 @@ images:
     - nova_spiceproxy
     - nova_spiceproxy_assets
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1383,7 +1383,7 @@ images:
     - octavia_housekeeping
     - octavia_worker
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1634,7 +1634,7 @@ images:
     - ks_service
     - ks_user
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1651,7 +1651,7 @@ images:
     keys:
     - openvswitch_vswitchd
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1669,7 +1669,7 @@ images:
     - openvswitch_db_server
     - openvswitch_vswitchd
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1686,7 +1686,7 @@ images:
     keys:
     - test
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1704,7 +1704,7 @@ images:
     - placement
     - placement_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1721,7 +1721,7 @@ images:
     keys:
     - mariadb_backup
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1738,7 +1738,7 @@ images:
     keys:
     - rabbitmq
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -1755,7 +1755,7 @@ images:
     keys:
     - scripted_test
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
@@ -1774,7 +1774,7 @@ images:
     - skyline_db_sync
     - skyline_nginx
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1799,7 +1799,7 @@ images:
     - swift_storage_init
     - test
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1818,7 +1818,7 @@ images:
     - tacker_db_sync
     - tacker_server
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1838,7 +1838,7 @@ images:
     - trove_db_sync
     - trove_taskmanager
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1858,7 +1858,7 @@ images:
     - watcher_db_sync
     - watcher_decision_engine
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1876,7 +1876,7 @@ images:
     - zaqar_api
     - zaqar_db_sync
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -1893,7 +1893,7 @@ images:
     keys:
     - mysqld_exporter
   registry_facts:
-    observed: '2026-11-17'
+    observed: '2026-12-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:

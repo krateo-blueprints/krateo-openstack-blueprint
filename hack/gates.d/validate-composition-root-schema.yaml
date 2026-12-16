@@ -1,0 +1,8 @@
+# The installer installs openstack-capabilities as a Composition with no values, so its CR spec is
+# {}. A root `required` in values.schema.json refused that CR on 34 of 34 nightly runs
+# (krateo-platformops/installer#1097). Completeness belongs at render time on the merged values.
+name: "A chart installed as a Composition with no values accepts {} and refuses an incomplete render"
+job: capability-roles
+order: 493
+run: |
+  python3 hack/validate-composition-root-schema.py .

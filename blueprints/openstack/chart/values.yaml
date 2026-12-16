@@ -14,8 +14,8 @@ profile: identity
 
 # enabled: explicit component selection (overrides profile). Each name is expanded to
 # its transitive dependency closure, so selecting just `heat` also pulls in keystone,
-# rabbitmq, mariadb and memcached. Leave empty (null) to use `profile`.
-enabled:
+# rabbitmq, mariadb and memcached. Leave empty ([]) to use `profile`.
+enabled: []
 
 # storage (#196, #308): the backend that provides block storage, the `block-storage` capability a component lists
 # under components[].requires (cinder). `none`, the default, provides nothing: profile full-strict then leaves cinder
@@ -89,7 +89,7 @@ storage:
 #       operator: Equal
 #       value: my-namespace
 #       effect: NoSchedule
-tolerations:
+tolerations: []
 
 # rerunHooks (#297): a token per component name, e.g.
 #   rerunHooks:
@@ -211,6 +211,39 @@ compute:
 # neutron, 1500 included; an explicit componentValues.neutron conf entry wins. README "neutron's underlay MTU".
 network:
   underlayMTU: 1500
+
+# external (#307, P0): external networking, provider networks and floating IPs. Unset (the default) changes nothing, every
+# chart renders as it always has. Three independent parts:
+#   uplinks   the NIC each node's br-ex is wired to, as neutron's auto_bridge_add. `default` applies to every node the OVS
+#             agent runs on; `byLabel` (a node label key and value) and `byHost` (a node name) override it for the nodes
+#             they select, each through one helm-toolkit DaemonSet override. An uplink carries no IPv4 address and not
+#             the node's default route; the OVS agent's init refuses to start on one that does, and on one that does not
+#             exist. A dedicated NIC or VLAN interface, never the node's primary NIC.
+#   mtu       the MTU of the external physnet: ML2 physical_network_mtus external:<mtu>.
+#   networks  one external (provider) network and its subnet each, created by the neutron-kog operator from NeutronNetwork
+#             and NeutronSubnet CRs this release renders. name, physnet (default external, the one mapped to br-ex), type
+#             (flat or vlan), segmentationId (vlan only), cidr, gateway (the physical router, outside every pool) and
+#             allocationPools (the floating IP and router-gateway ranges). Needs uplinks, kogCredentials.enabled and
+#             neutron-kog 0.2.0 or later in the release's namespace. A vlan or tunnel network's segmentationId must not be
+#             edited after creation: neutron-kog sends it on every update and neutron refuses (oasgen-provider#960).
+#   e.g.
+#   external:
+#     uplinks:
+#       byLabel:
+#         - key: openstack-network-node
+#           value: enabled
+#           interface: eth1
+#     networks:
+#       - name: public
+#         cidr: 203.0.113.0/24
+#         gateway: 203.0.113.1
+#         allocationPools:
+#           - start: 203.0.113.100
+#             end: 203.0.113.200
+# The render is refused, naming the field, for a duplicate name, an unknown physnet, a vlan without a segment or a flat with
+# one, a gateway inside a pool, a pool outside the cidr or overlapping another, and networks without an uplink.
+# README "External networks".
+external:
 
 # kogCredentials (#303): opt-in credentials for Krateo KOG operators, from the install's own generated admin root
 # (nothing copied by hand, #228). enabled renders, through keystone and in the release's namespace (the KOGs are
@@ -2284,24 +2317,38 @@ nodeLabelPreconditions:
     components:
       - neutron
       - openvswitch
+  # The network nodes (#307): neutron's L3, DHCP and metadata agents and its netns cleanup, and octavia's worker,
+  # health-manager and driver-agent. Every one of these nodes must also carry openvswitch=enabled: the agents wait for an
+  # OVS agent Ready on their own node (hack/node-colocation.yaml).
   - key: openstack-network-node
     value: enabled
     components:
+      - neutron
       - octavia
 
 # ---------------------------------------------------------------------------
-# Service integration descriptor (serviceContract).
+# Blueprint integration descriptor (blueprintContract, contract v2).
 # Uniform, machine-readable declaration of how a management platform wires
-# this service: identity federation, role mapping, capabilities, SSO
+# this blueprint: identity federation, role mapping, capabilities, SSO
 # deep-linking, usage/health emission, tagging and ticketing. Typed in
-# values.schema.json; rendered by templates/capability-*.yaml and
-# templates/service-descriptor.yaml. URLs below are per-deployment defaults —
-# override them in the Composition/platform config for a real installation.
+# values.schema.json; rendered by templates/blueprint-descriptor.yaml. URLs
+# below are per-deployment defaults — override them in the Composition/platform
+# config for a real installation.
+#
+# `capabilities` is NOT a value of this chart (#232). The capability set lives in exactly one
+# place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml), and the
+# descriptor publishes a generated copy of it (files/capabilities.yaml). A Composition that sets
+# blueprintContract.capabilities is refused at render time.
+#
+# `serviceContract` (contract v1, up to 0.3.75) is a retired key. The 0.3.76 served version prunes
+# it on read, so core-provider does not pass it today (core-provider
+# internal/tools/crd/fieldloss/fieldloss.go:26-35); the render still ignores it as a safety net
+# (templates/removed-values.yaml).
 # ---------------------------------------------------------------------------
-serviceContract:
-  version: v1
+blueprintContract:
+  version: v2
 
-  service:
+  blueprint:
     name: openstack
     displayName: OpenStack
     description: OpenStack IaaS installed and orchestrated on Kubernetes via Krateo blueprints (OpenStack-Helm charts).
@@ -2355,92 +2402,6 @@ serviceContract:
       nativeRole: admin
       scope: project
       description: Full project administration across the organization.
-
-  capabilities:
-    - name: view
-      title: View OpenStack installations
-      description: List and inspect OpenStack compositions and their components.
-      enforcement: rbac
-      # Every predefined role can look. `resources` is openstacks, not "*": a role
-      # titled "View OpenStack installations" that grants read on every composition
-      # kind in the cluster is a different permission from the one its title claims.
-      aggregateTo:
-        - read-only
-        - tenant-reader
-        - auditor
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - get
-            - list
-            - watch
-    - name: provision
-      title: Provision and reconfigure OpenStack
-      enforcement: rbac
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - create
-            - update
-            - patch
-    - name: decommission
-      title: Delete an OpenStack installation
-      description: Destructive operation; requires a step-up authenticated session.
-      enforcement: acr
-      requiresAcr: "urn:krateo:loa:2"
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - delete
-    - name: compute-tier-guard
-      title: Provision the compute tier only with approval
-      description: The full profile (compute tier) must carry an explicit approval annotation.
-      enforcement: abac
-      aggregateTo:
-        - operator
-        - tenant-admin
-        - org-admin
-      rules:
-        - apiGroups:
-            - composition.krateo.io
-          resources:
-            - openstacks
-          verbs:
-            - create
-            - update
-      abac:
-        match:
-          kinds:
-            - "Openstack"
-        # has() before `in`: an object with no annotations at all has no
-        # metadata.annotations key, and `in` on a missing key is an evaluation error. With
-        # failurePolicy Fail that still denies, but with "no such key: annotations" instead
-        # of the message below, which is what a portal shows the user (measured on kind).
-        celExpression: >-
-          !has(object.spec.profile) || object.spec.profile != 'full' ||
-          (has(object.metadata.annotations) &&
-          'openstack.krateo.io/compute-approved' in object.metadata.annotations)
-        message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation."
 
   sso:
     deepLink:
@@ -2498,10 +2459,12 @@ serviceContract:
   ticketing:
     category: openstack
     subcategory: provisioning
+    routing:
+      defaultPriority: normal
 
 # ---------------------------------------------------------------------------
 # contractEmitter was removed in 0.3.68. The CMP's single emitter of the
-# serviceContract usage and health is krateo-platformops/cmp-usage-collector,
+# blueprintContract usage and health is krateo-platformops/cmp-usage-collector,
 # which reads each OpenStack from the parent with a read-only reader user; an
 # emitter in this chart would double-count usage next to it. Only
 # `contractEmitter.enabled: false` is still accepted, so a Composition created

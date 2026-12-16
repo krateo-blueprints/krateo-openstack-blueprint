@@ -105,14 +105,14 @@ stays at its deployed revision with `Ready=False/Unavailable` carrying the chart
 later change (values or versions) applies until the cause is fixed, and it retries every
 reconcile. The only uninstall is the Composition's deletion.
 
-## Service contract
+## Blueprint contract
 
-The orchestrator carries a `serviceContract` stanza (contract v1): identity federation
+The orchestrator carries a `blueprintContract` stanza (contract v2; the v1 `serviceContract` key was retired in 0.3.76): identity federation
 (Keycloak client, groups mapper, optional IdP broker), a mandatory role mapping (CMP roles →
 native OpenStack roles), a capability catalog (each capability renders an aggregation-labeled
 ClusterRole, and ABAC capabilities additionally a ValidatingAdmissionPolicy and binding; from
 0.3.48 these come from the per-cluster chart `openstack-capabilities`, installed before any
-instance, which takes the same `serviceContract`), an SSO
+instance, and is the one source of the capability set: the descriptor publishes a generated copy and a Composition that sets `blueprintContract.capabilities` is refused), an SSO
 deep-link, and usage/health/tagging/ticketing declarations. The chart only *declares* usage
 and health: the CMP's single emitter of both is [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), which reads each
 OpenStack from the parent with a read-only reader user. The chart's own contract emitter was

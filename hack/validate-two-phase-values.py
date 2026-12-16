@@ -521,6 +521,19 @@ if comp_text.count(CRDS_LINE) != 1:
         "CRDS_LINE with the template.")
 
 
+# The CRD list is stubbed non-empty, which is how this gate stands in for a LIVE cluster; a live cluster
+# also lists nodes (osh.requireNodesListed refuses CRDs without nodes). So the node list is stubbed with one
+# node carrying every label any profile needs, replacing the one lookup line like CRDS_LINE.
+NODES_LINE = '{{- $nodes := ((lookup "v1" "Node" "" "").items | default list) }}'
+if comp_text.count(NODES_LINE) != 1:
+    measurement_failed(
+        "compositions.yaml no longer fetches the node list with the one line this gate replaces by a "
+        "synthetic list, so part 3 cannot stand in for a live cluster. Update NODES_LINE with the template.")
+STUB_NODES = ('{{- $nodes := list (dict "metadata" (dict "name" "gate-node" "labels" '
+              '(dict "openstack-control-plane" "enabled" "openstack-compute-node" "enabled" '
+              '"openvswitch" "enabled" "openstack-network-node" "enabled"))) }}')
+
+
 def crd_list(versions):
     return [{"spec": {"group": GROUP, "names": {"kind": k},
                       "versions": [{"name": n, "served": True} for n in versions]}} for k in kinds]
@@ -564,6 +577,7 @@ _e2e_helpers = (E2E_CHART / "templates/_helpers.tpl").read_text()
 def e2e(crds, exists, cd, origin, live):
     """The probe component's emitted Composition (or None) for one stubbed cluster state."""
     comp = _e2e_comp.replace(CRDS_LINE, "{{- $crds := %s | fromJsonArray }}" % gotmpl_raw(json.dumps(crds)))
+    comp = comp.replace(NODES_LINE, STUB_NODES)
     h = _e2e_helpers
     for name, body in (("osh.exists", exists),
                        ("osh.definition", gotmpl_raw(json.dumps(cd)).join(("{{- ", " -}}"))),
@@ -972,7 +986,7 @@ def live_reads(crds, cd, rotate, latched=None):
     cp = d / "templates/compositions.yaml"
     # Counted inside compositions.yaml itself: helm gives each template its own copy of the values, so a count kept
     # in .Values is visible only to the template that made it (measured).
-    cp.write_text(cp.read_text().replace(CRDS_LINE, "{{- $crds := %s | fromJsonArray }}" % gotmpl_raw(json.dumps(crds)))
+    cp.write_text(cp.read_text().replace(CRDS_LINE, "{{- $crds := %s | fromJsonArray }}" % gotmpl_raw(json.dumps(crds))).replace(NODES_LINE, STUB_NODES)
                   + '\n# GATEREADS {{ $.Values.gateReads | default list | toJson }}\n')
     hp = d / "templates/_helpers.tpl"
     h = hp.read_text()
