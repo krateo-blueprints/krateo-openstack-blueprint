@@ -26,6 +26,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `ociRepo` | string | `oci://ghcr.io/krateo-blueprints/charts` | Registry path holding the per-component blueprint charts. They are pulled at the orchestrator's own chart version. Up to 0.3.37 a `chartVersion` value chose it, and its schema default was frozen into every Composition at create time, so upgrades left the components behind (#179). A stale `chartVersion` in an existing Composition is accepted and ignored. |
 | `tolerations` | array of toleration \| null | `null` | Kubernetes tolerations applied to **every pod** of every component: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, helm-toolkit's Jobs included. Each component receives them as OpenStack-Helm's `pod.tolerations.<component>` `{enabled: true, tolerations: <list>}`; an explicit `componentValues` entry wins. Needed on tainted nodes (see below). |
 | `scheduling.controlPlaneNodeLabel` | object (`key`, `value`) | `openstack-control-plane` = `enabled` | The node label every control-plane pod selects on, and the node-label check wants. For clusters whose node labels you cannot change; see below. Compute, openvswitch and network-node labels are unaffected. |
+| `console.url`, `console.label` | string, string | `""`, `Open the console` | The address of this installation's console, published on the instance as `status.url`, and the text of the button that opens it, `status.urlLabel`. `url` is empty or a full `https` URL (no spaces, no braces, no `user:password@`). See below. |
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
 | `network.underlayMTU` | integer (1280-9216) | `1500` | The MTU of the node NICs that carry neutron's VXLAN tunnels. neutron gets it as `global_physnet_mtu` and ML2 `path_mtu`, so a VXLAN network advertises `underlayMTU - 50`. The OVS agent's init refuses to start on a node whose tunnel NIC's MTU is below it, naming the value to set. Set it to your nodes' MTU when that is below 1500. An explicit `componentValues.neutron` entry wins. README "neutron's underlay MTU" (#433). |
@@ -116,6 +117,20 @@ spec:
 
 `hack/validate-control-plane-label.py` renders every pod of the identity components (hooks and tests included) and every chart
 both ways, and checks the precondition against nodes that carry only standard labels.
+
+## `console` — the console's address on the instance
+
+The Openstack resource publishes where to open this installation's console as `status.url`, with `status.urlLabel` as the text of
+the button; a portal that reads them shows the button. The address is, in order:
+
+1. `console.url`, when set (empty, or a full `https` URL without spaces, braces or `user:password@`);
+2. otherwise, with `publicEndpoints.enabled` and a `baseDomain`, and Horizon among the managed components,
+   `https://horizon.<baseDomain>`, the hostname `publicEndpoints` gives the dashboard;
+3. otherwise none: both fields are cleared (set to null), so a link that no longer applies does not stay behind.
+
+`console.label` (default `Open the console`) is the button text; it is cleared with the url. Nothing is rendered into any component:
+only the CompositionDefinition's `statusDataTemplate` reads these values, so every spec renders as before. `hack/validate-console-link.py`
+runs both expressions over each case.
 
 ## `componentValues.<name>` — per-component overrides
 

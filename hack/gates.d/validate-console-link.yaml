@@ -1,0 +1,9 @@
+# status.url and status.urlLabel: the console's address for the portal. The CompositionDefinition's two statusDataTemplate
+# expressions are executed over the cases that matter (nothing set, empty, set, publicEndpoints with and without Horizon, both
+# set, an older spec without `console`); they must return null and never `empty` (which leaves the old value behind), and no
+# example address may be a default. Mutations must be caught.
+name: "The instance publishes its console's address, and clears it when there is none"
+job: capability-roles
+order: 165
+run: |
+  python3 hack/validate-console-link.py .

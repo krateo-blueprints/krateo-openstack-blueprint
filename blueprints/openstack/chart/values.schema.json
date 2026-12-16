@@ -105,6 +105,29 @@
         }
       }
     },
+    "console": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "title": "Console link",
+      "description": "The address of this installation's console, published as status.url with status.urlLabel as the button text. Empty url: the public Horizon address when publicEndpoints is on and Horizon is deployed, else none.",
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string",
+          "default": "",
+          "pattern": "^$|^https://[^\\s{}@/?#]+([/?#][^\\s{}]*)?$",
+          "description": "Empty, or a full https URL: no spaces, no braces, no user:password@ part."
+        },
+        "label": {
+          "type": "string",
+          "default": "Open the console",
+          "minLength": 1,
+          "description": "The text of the button that opens the console."
+        }
+      }
+    },
     "installDefinitions": {
       "type": "boolean",
       "title": "Register component CompositionDefinitions",
