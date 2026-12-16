@@ -77,7 +77,7 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled
 #   EVERY node carrying openstack-network-node=enabled must ALSO carry openvswitch=enabled.
 #
 # Not a preference. neutron's dhcp, l3 and metadata agents are scheduled by
-# openstack-network-node (by openstack-control-plane up to 0.3.74), and each one refuses to
+# openstack-network-node (by openstack-control-plane up to 0.3.75), and each one refuses to
 # start until a neutron-ovs-agent pod is Ready ON ITS OWN NODE (kubernetes-entrypoint's
 # requireSameNode). The ovs agent is scheduled by openvswitch. So a node with the first label
 # and not the second runs three agents that wait forever for a pod that will never be scheduled
@@ -2064,8 +2064,8 @@ node. **Upgrading from a release that scheduled them on `openstack-control-plane
 agents before upgrading, `kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled`. Until a
 node carries the label, the new agents have nowhere to run. While the orchestrator can read the nodes and none carries the label,
 it refuses to render the upgrade: the Composition reports `Ready=False`, naming the label, and retries until you label the nodes.
-The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (read from
-core-provider's source at 2.13.139, not measured; docs/external-networks-plan.md).
+The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (measured
+on an upgrade from 0.3.75: "Upgrading to 0.3.76" below).
 
 **Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
 neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
@@ -2430,6 +2430,29 @@ still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
+
+### Upgrading to 0.3.76: label the network nodes first
+
+neutron's L3, DHCP and metadata agents and its netns cleanup move from `openstack-control-plane` to
+`openstack-network-node` (#307). **Before you apply 0.3.76 over 0.3.75 or earlier,** label the nodes that should run
+them -- usually the ones that run them now -- with both labels:
+
+```
+kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled
+```
+
+Every node that carries `openstack-network-node=enabled` must also carry `openvswitch=enabled` (see the labelling block
+above). On GKE those nodes must use the `UBUNTU_CONTAINERD` image.
+
+**If you upgrade without the label, the running cloud is not touched.** The umbrella refuses to render 0.3.76: its
+Composition reports `Ready=False` with `ChartRenderable=False`, naming the label and the command. The components keep
+running the previous release, and the render proceeds by itself on the next reconcile after you label the nodes.
+
+Measured on GKE with core-provider 2.13.177 (2026-12-16), upgrading the `plain` set of 31 components from 0.3.75 with a
+server running. The upgrade was applied without the label and was refused, while the 0.3.75 components stayed
+Ready. The three nodes that ran the agents were then labelled. The render proceeded 7 seconds later, and all 31
+components and the umbrella were Ready on 0.3.76 9 minutes after that. The server kept running on the same Nova id
+throughout.
 
 ### Monitoring
 
