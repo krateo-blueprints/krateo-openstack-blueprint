@@ -1,0 +1,7 @@
+# The Marketplace lists outcomes (krateo-blueprints/charts PUBLISHING.md rules 17-21): the umbrella says so with krateo.io/kind: outcome, a category
+# from the closed vocabulary, a maturity, and the CRDs the default install is refused without, which must match what the template refuses on.
+name: "The umbrella's Marketplace annotations are the standard's"
+job: capability-roles
+order: 166
+run: |
+  python3 hack/validate-outcome-annotations.py .
