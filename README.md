@@ -1034,6 +1034,17 @@ Two consequences to know:
   clients. Before this they reached a Service with no pods.
 - **Not routed in this release:** Skyline, and nova's spice and serial consoles.
 
+**The console link.** The Openstack resource publishes where to open the console as `status.url` (button text `status.urlLabel`): `console.url`, else
+`https://horizon.<baseDomain>` once the routes above exist. To open it in a project, set its id and the address becomes Horizon's project switch:
+
+```yaml
+spec:
+  console:
+    projectId: 0123456789abcdef0123456789abcdef
+```
+
+gives `https://horizon.<baseDomain>/auth/switch/0123456789abcdef0123456789abcdef/`. See `docs/configuration.md`, "`console`".
+
 ## Editing or deleting a root Secret
 
 Each generated credential's root is an External Secrets Operator `ExternalSecret` (`refreshPolicy: CreatedOnce`,

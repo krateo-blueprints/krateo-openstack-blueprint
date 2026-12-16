@@ -93,7 +93,8 @@ see [configuration](./configuration.md)).
 
 `status.url` on the Openstack resource is the address of the console, and `status.urlLabel` the text of the button that opens it. Set it
 with `spec.console.url` (a full `https` URL; `spec.console.label` changes the text). Left empty, it is `https://horizon.<baseDomain>`
-when `publicEndpoints` is enabled with a `baseDomain` and Horizon is deployed, and absent otherwise.
+when `publicEndpoints` is enabled with a `baseDomain` and Horizon is deployed, and absent otherwise. Set `spec.console.projectId` to open it
+in a project: `https://horizon.<baseDomain>/auth/switch/<projectId>/`.
 See [configuration](./configuration.md).
 
 ## Accessing OpenStack (CLI)
