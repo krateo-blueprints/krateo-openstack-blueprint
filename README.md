@@ -77,7 +77,7 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled
 #   EVERY node carrying openstack-network-node=enabled must ALSO carry openvswitch=enabled.
 #
 # Not a preference. neutron's dhcp, l3 and metadata agents are scheduled by
-# openstack-network-node (by openstack-control-plane up to 0.3.74), and each one refuses to
+# openstack-network-node (by openstack-control-plane up to 0.3.75), and each one refuses to
 # start until a neutron-ovs-agent pod is Ready ON ITS OWN NODE (kubernetes-entrypoint's
 # requireSameNode). The ovs agent is scheduled by openvswitch. So a node with the first label
 # and not the second runs three agents that wait forever for a pod that will never be scheduled
@@ -166,6 +166,26 @@ kubectl create namespace openstack-system
 # becomes Ready. designate-worker's init container runs designate-manage without designate.conf.d, so it never
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
+#
+# What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
+# clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
+# 1460, with the pre-release 0.3.76-main.gef9350b, whose charts are identical to the tag's:
+#   - profile: full with the Ceph path (#308) and external networks (#307), freshly installed on core-provider 2.13.175:
+#     all 32 components Ready 33 min after the apply. A server booted through nova-kog with a Ceph volume attached,
+#     answered ping and ssh on a floating IP, and read back a marker written to the volume. Every KOG resource was
+#     deleted from Kubernetes and from OpenStack, the RBD images with them, and the uninstall left no Helm release and no
+#     volume;
+#   - the plain set of 31 components (no Ceph, so no cinder) freshly installed on core-provider 2.13.177: Ready 39 min
+#     after the apply. The render was refused until the network nodes carried their label (the labelling block above);
+#     the test labelled them by hand 11 min in, and the render proceeded within seconds. A server booted from an image
+#     through nova-kog. No composition controller was denied by Kubernetes RBAC (74 logs read). The Keystone and Glance
+#     KOG controllers were each denied once reading their placeholder token Secret, on their first reconcile, and every
+#     resource then became Ready;
+#   - 0.3.75 installed on core-provider 2.13.135, core-provider upgraded through 2.13.158 to 2.13.177, then 0.3.76 applied
+#     over it: refused until the network nodes were labelled ("Upgrading to 0.3.76" below), then all 31 components and
+#     the umbrella Ready 9 min later. A running server kept its Nova id, and the tenant network kept its MTU;
+#   - NOT run at 0.3.76: profile: identity with OIDC federation on core-provider 2.13.177, an upgrade with the Ceph
+#     path, a tenant in a virtual cluster, and a fresh install on a core-provider below 2.13.175.
 #
 # What 0.3.74 has actually been run through (2026-11-23), stated so you know what is NOT covered. All on 3-node GKE
 # clusters (n2-standard-16, zonal, node MTU 1460), profile: full-strict, which is 31 components from 0.3.74 (manila is
@@ -289,7 +309,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.74
+BP_VERSION=0.3.76
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -2064,8 +2084,8 @@ node. **Upgrading from a release that scheduled them on `openstack-control-plane
 agents before upgrading, `kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled`. Until a
 node carries the label, the new agents have nowhere to run. While the orchestrator can read the nodes and none carries the label,
 it refuses to render the upgrade: the Composition reports `Ready=False`, naming the label, and retries until you label the nodes.
-The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (read from
-core-provider's source at 2.13.139, not measured; docs/external-networks-plan.md).
+The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (measured
+on an upgrade from 0.3.75: "Upgrading to 0.3.76" below).
 
 **Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
 neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
@@ -2123,7 +2143,7 @@ your provider's documentation for the instance types and images that support it.
 
 ### Driving this OpenStack with Krateo KOG operators
 
-The KOG operators (keystone-, neutron-, glance- and nova-kog) need credentials. Never copy the admin password by hand
+The KOG operators (keystone-, neutron-, glance-, nova- and cinder-kog) need credentials. Never copy the admin password by hand
 (#228). Opt in, and keystone renders them from the install's own generated admin root:
 
 ```yaml
@@ -2137,18 +2157,19 @@ and the schema refuses `kogCredentials.namespace`.
 
 | Object | Consumed by | What it is |
 |---|---|---|
-| Secret `openstack-kog-clouds` (key `clouds.yaml`) | the auth proxies of keystone-, neutron- and glance-kog | rendered by an ExternalSecret from the identity-admin root. Cloud `openstack`: keystone's internal endpoint, the admin user and project, interface `internal`, the region. |
+| Secret `openstack-kog-clouds` (key `clouds.yaml`) | the auth proxies of keystone-, neutron-, glance- and cinder-kog | rendered by an ExternalSecret from the identity-admin root. Cloud `openstack`: keystone's internal endpoint, the admin user and project, interface `internal`, the region. |
 | Secret `openstack-kog-token` (key `token`) | nova-kog (apiKey auth, no proxy) | an admin token. Keystone tokens here last 12 hours (`token.expiration: 43200`), so a CronJob, `keystone-kog-token`, re-mints it every 6 hours. A post-install,post-upgrade hook Job mints it when keystone installs or upgrades. |
 | ConfigMap `openstack-kog-endpoints` (no secret) | you, when you install nova-kog | `nova_url`: nova's internal endpoint from keystone's catalog, with the admin project id from the token response appended (`.../v2.1/<project id>`). `keystone_url`: keystone's internal endpoint. `region_name`. keystone's runs write `keystone_url` and `region_name`; nova's own hook writes `nova_url` when nova installs or upgrades. |
 
-Set each KOG to these names (read from each KOG chart's default branch, 2026-11-17):
+Set each KOG to these names (read from each KOG chart's default branch, 2026-11-17; the cinder-kog row from its tag 0.1.0, 2026-12-06):
 
 | KOG | Setting | Its default | Set it to |
 |---|---|---|---|
 | keystone-kog | `authBridge.cloudsSecret` | `keystone-clouds` | `openstack-kog-clouds`. Or skip the clouds file: `authBridge.openrcSecret: keystone-keystone-admin` (0.4.1 and later). |
 | neutron-kog | `authBridge.cloudsSecret` | `neutron-clouds` | `openstack-kog-clouds` |
 | glance-kog | `authBridge.cloudsSecret` | `glance-clouds` | `openstack-kog-clouds` |
-| all three proxies | `authBridge.osCloud` | `openstack` | leave the default. The key `clouds.yaml` is fixed: the proxy mounts the Secret at `/etc/openstack` and reads that file. |
+| cinder-kog | `authBridge.cloudsSecret` | `cinder-clouds` | `openstack-kog-clouds` |
+| all four proxies | `authBridge.osCloud` | `openstack` | leave the default. The key `clouds.yaml` is fixed: the proxy mounts the Secret at `/etc/openstack` and reads that file. |
 | nova-kog | `nova.url` (chart value, required) | empty | the `nova_url` of `openstack-kog-endpoints`: `kubectl -n openstack get configmap openstack-kog-endpoints -o jsonpath='{.data.nova_url}'` |
 | nova-kog | `spec.authentication.apiKey.tokenRef` on each `<Kind>Configuration` | sample: `nova-token` / `krateo-system` / `token` | name `openstack-kog-token`, namespace the Openstack release's, key `token` |
 
@@ -2175,20 +2196,62 @@ How the token and the endpoints are written:
   in with the old password, and keystone locks the account after five failures. keystone-kog re-reads its Secret and
   backs off after a rejection.
 
-**Install oasgen-provider 0.80.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Some KOG
-READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it. The evidence for 0.80.0:
+**The KOG set for 0.3.76.** Release 0.3.76 moves to this set, which is the one it is proven with. Earlier releases used
+oasgen-provider 0.80.0 and the KOG versions of their time (the 0.80.0 evidence is kept below):
+
+| Component | Version | Chart (OCI) |
+|---|---|---|
+| oasgen-provider | 1.0.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
+| keystone-kog | 0.4.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
+| neutron-kog | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
+| glance-kog | 0.1.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
+| nova-kog | 0.1.13 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
+| Cinder KOG | 0.1.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
+
+Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515.
+
+The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
+is still `openstack-nova-operator-kog`.
+
+**Install oasgen-provider 1.0.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Never
+install 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
+says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
+Before you choose any other version, check oasgen-provider's own
+[retracted-versions.yaml](https://github.com/krateo-platformops/oasgen-provider/blob/main/retracted-versions.yaml). On
+2026-12-06 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0, 0.85.1, 0.91.0, 1.0.1 and 1.8.0.
+
+**The Cinder KOG** (repo
+[krateo-blueprints/openstack-cinder-provider-kog](https://github.com/krateo-blueprints/openstack-cinder-provider-kog),
+chart `openstack-cinder-provider-kog`) turns Cinder volumes (block storage v3) into the Kubernetes kind `Volume`
+(`blockstorage.openstack.krateo.io/v3-0`; create, get and delete, no update). It was built for #308, where Cinder stores
+volumes in Ceph. Like keystone-, neutron- and glance-kog it ships a Keystone auth-bridge proxy, so it consumes the same
+Secret, `openstack-kog-clouds` (key `clouds.yaml`), and no other credential. Install it in the Openstack release's
+namespace, as the others:
+
+```bash
+helm upgrade --install openstack-cinder-provider-kog \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.1.0 \
+  -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds
+```
+
+Its catalog service type is `block-storage`, which keystoneauth matches to the `volumev3` entry the blueprint registers.
+Its own README, at tag 0.1.0, states "oasgen-provider >= 0.80.0" except some retracted versions, and that its CI renders
+with 0.80.0 and 0.93.0; it does not name 1.0.0.
+
+**Evidence for oasgen-provider 0.80.0, used by earlier releases:**
 - 2026-11-17, nova-kog's owner: all 6 nova Kinds of that time had their RestDefinitions Ready and Synced on 0.80.0. This
   was a local kind cluster against an unreachable endpoint, so nothing was created. It is recorded in nova-kog's
-  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-operator-kog/blob/main/docs/configuration.md),
+  [docs/configuration.md](https://github.com/krateo-blueprints/openstack-nova-provider-kog/blob/main/docs/configuration.md),
   in the oasgen-provider version table.
 - 2026-11-21, this repo's data-plane test, on GKE with blueprint 0.3.74-main.gc16973f: the four KOGs' 14 RestDefinitions
   were Ready, and a nova `Instance` was created, went `ACTIVE` on KVM and was deleted, against a real Nova.
 - 2026-11-21, nova-kog's owner: 0.80.0 grants the controllers read access to their API-key Secret.
 
-0.80.0 lacks the fix for a 401 during create (oasgen-provider PR #793, first released in 0.82.0); without it, a create
-refused with 401 can strand the resource. So mint the KOG credentials shortly before creating resources. Before you choose any other version, check oasgen-provider's own
-[retracted-versions.yaml](https://github.com/krateo-platformops/oasgen-provider/blob/main/retracted-versions.yaml). On
-2026-11-21 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0 and 0.85.1.
+0.80.0 lacks the fix for a 401 during create (oasgen-provider PR #793, "a 401 means nothing was created, so retry",
+merged 2026-11-17 and first released in 0.82.0); without it, a create refused with 401 can strand the resource.
+oasgen-provider 1.0.0 (tagged 2026-11-28) contains that fix: its tag is a descendant of the merge commit
+`e6bb7cec6843031cbb5850083fc0048b9f625a42` (read with the GitHub compare API, 2026-12-06). So on 1.0.0 the caveat no
+longer applies. On 0.80.0, mint the KOG credentials shortly before creating resources.
 
 ### High availability
 
@@ -2387,6 +2450,29 @@ still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
+
+### Upgrading to 0.3.76: label the network nodes first
+
+neutron's L3, DHCP and metadata agents and its netns cleanup move from `openstack-control-plane` to
+`openstack-network-node` (#307). **Before you apply 0.3.76 over 0.3.75 or earlier,** label the nodes that should run
+them -- usually the ones that run them now -- with both labels:
+
+```
+kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch=enabled
+```
+
+Every node that carries `openstack-network-node=enabled` must also carry `openvswitch=enabled` (see the labelling block
+above). On GKE those nodes must use the `UBUNTU_CONTAINERD` image.
+
+**If you upgrade without the label, the running cloud is not touched.** The umbrella refuses to render 0.3.76: its
+Composition reports `Ready=False` with `ChartRenderable=False`, naming the label and the command. The components keep
+running the previous release, and the render proceeds by itself on the next reconcile after you label the nodes.
+
+Measured on GKE with core-provider 2.13.177 (2026-12-16), upgrading the `plain` set of 31 components from 0.3.75 with a
+server running. The upgrade was applied without the label and was refused, while the 0.3.75 components stayed
+Ready. The three nodes that ran the agents were then labelled. The render proceeded 7 seconds later, and all 31
+components and the umbrella were Ready on 0.3.76 9 minutes after that. The server kept running on the same Nova id
+throughout.
 
 ### Monitoring
 
