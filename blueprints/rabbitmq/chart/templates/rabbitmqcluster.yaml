@@ -130,7 +130,7 @@ spec:
               - name: rabbitmq
             # The same node label as every other control-plane pod (the umbrella's node-label precondition).
             nodeSelector:
-              {{ .Values.labels.server.node_selector_key }}: {{ .Values.labels.server.node_selector_value | quote }}
+              {{ .Values.labels.server.node_selector_key | quote }}: {{ .Values.labels.server.node_selector_value | quote }}
 {{- if gt (int .Values.pod.replicas.server) 1 }}
 ---
 # The cluster-operator renders no PodDisruptionBudget (v2.23.2's internal/resource builds none), so without this a node

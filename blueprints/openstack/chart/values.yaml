@@ -100,7 +100,8 @@ tolerations: []
 # network-node labels are NOT affected and are still needed as before. Merged UNDER componentValues: an explicit
 # componentValues.<component>.labels.<role> wins for that role, and a component whose every control-plane role is set that
 # way is no longer checked against this label (the label componentValues sets is not checked, as it never was). With ha.enabled
-# the three-node check counts this label. The default changes nothing: every spec renders exactly as before.
+# the three-node check counts this label. Any string works as the value, including yes, no, on, off, true, false, null and
+# numbers: every template quotes the selector it renders (hack/validate-node-selector-strings.py). The default changes nothing: every spec renders exactly as before.
 scheduling:
   controlPlaneNodeLabel:
     key: openstack-control-plane

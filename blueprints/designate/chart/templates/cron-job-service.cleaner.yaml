@@ -52,7 +52,7 @@ spec:
 {{ tuple $envAll "designate" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 10 }}
 {{- end }}
           nodeSelector:
-            {{ .Values.labels.service_cleaner.node_selector_key }}: {{ .Values.labels.service_cleaner.node_selector_value }}
+            {{ .Values.labels.service_cleaner.node_selector_key | quote }}: {{ .Values.labels.service_cleaner.node_selector_value | quote }}
           initContainers:
 {{ tuple $envAll "service_cleaner" $mounts_designate_service_cleaner_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 12 }}
           containers:

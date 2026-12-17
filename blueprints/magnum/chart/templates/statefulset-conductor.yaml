@@ -55,7 +55,7 @@ spec:
 {{ tuple $envAll "magnum" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.conductor.node_selector_key }}: {{ .Values.labels.conductor.node_selector_value }}
+        {{ .Values.labels.conductor.node_selector_key | quote }}: {{ .Values.labels.conductor.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "conductor" $mounts_magnum_conductor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         - name: magnum-conductor-init

@@ -45,7 +45,7 @@ Usage, in a chart's templates/job-hook-cleanup.yaml:
 {{- $image := index . "image" | required "helm-toolkit.manifests.job_hook_cleanup needs an image with python" -}}
 {{- $nodeSelector := index . "nodeSelector" -}}
 {{- if not $nodeSelector -}}
-{{- $nodeSelector = dict $envAll.Values.labels.job.node_selector_key $envAll.Values.labels.job.node_selector_value -}}
+{{- $nodeSelector = dict ($envAll.Values.labels.job.node_selector_key | toString) ($envAll.Values.labels.job.node_selector_value | toString) -}}
 {{- end -}}
 {{- $tolerationsEnabled := index . "tolerationsEnabled" | default false -}}
 {{- $serviceNamePretty := $serviceName | replace "_" "-" -}}

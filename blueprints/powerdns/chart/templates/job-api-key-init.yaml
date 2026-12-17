@@ -91,7 +91,7 @@ spec:
 {{ tuple $envAll "powerdns" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.job.node_selector_key }}: {{ .Values.labels.job.node_selector_value }}
+        {{ .Values.labels.job.node_selector_key | quote }}: {{ .Values.labels.job.node_selector_value | quote }}
       containers:
         - name: powerdns-api-key-init
 {{ tuple $envAll "db_init" | include "helm-toolkit.snippets.image" | indent 10 }}

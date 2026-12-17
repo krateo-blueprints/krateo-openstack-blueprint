@@ -56,7 +56,7 @@ spec:
 {{ tuple $envAll "designate" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.producer.node_selector_key }}: {{ .Values.labels.producer.node_selector_value }}
+        {{ .Values.labels.producer.node_selector_key | quote }}: {{ .Values.labels.producer.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "producer" $mounts_designate_producer_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

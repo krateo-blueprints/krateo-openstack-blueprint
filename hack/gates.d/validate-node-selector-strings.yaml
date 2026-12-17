@@ -1,0 +1,10 @@
+# A nodeSelector label value of yes, no, on, off, true, false, null or a number rendered as a non-string (the templates wrote
+# node_selector_value unquoted), and the apiserver refused every Deployment: "cannot unmarshal bool into ... nodeSelector of
+# type string". Every template now quotes both sides. This renders every component with each such value, as the control-plane
+# label and as a componentValues override, parses the output and requires strings; it checks the umbrella's node-label
+# precondition for each value, and a mutation (one template unquoted) must be caught by name.
+name: "A nodeSelector label is always a string, whatever its value"
+job: capability-roles
+order: 286
+run: |
+  python3 hack/validate-node-selector-strings.py .

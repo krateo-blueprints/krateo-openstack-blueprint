@@ -56,7 +56,7 @@ spec:
 {{ tuple $envAll "trove" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.taskmanager.node_selector_key }}: {{ .Values.labels.taskmanager.node_selector_value }}
+        {{ .Values.labels.taskmanager.node_selector_key | quote }}: {{ .Values.labels.taskmanager.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "taskmanager" $mounts_trove_taskmanager_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

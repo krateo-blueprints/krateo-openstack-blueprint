@@ -90,7 +90,7 @@ spec:
 {{ tuple $envAll "neutron" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.ovs.node_selector_key }}: {{ .Values.labels.ovs.node_selector_value }}
+        {{ .Values.labels.ovs.node_selector_key | quote }}: {{ .Values.labels.ovs.node_selector_value | quote }}
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
       shareProcessNamespace: true

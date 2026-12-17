@@ -52,7 +52,7 @@ spec:
 {{ tuple $envAll "mistral" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.executor.node_selector_key }}: {{ .Values.labels.executor.node_selector_value }}
+        {{ .Values.labels.executor.node_selector_key | quote }}: {{ .Values.labels.executor.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "executor" $mounts_mistral_executor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

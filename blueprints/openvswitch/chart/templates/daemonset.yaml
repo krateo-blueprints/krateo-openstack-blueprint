@@ -88,7 +88,7 @@ spec:
       serviceAccountName: {{ $serviceAccountName }}
 {{ dict "envAll" $envAll "application" "ovs" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       nodeSelector:
-        {{ .Values.labels.ovs.node_selector_key }}: {{ .Values.labels.ovs.node_selector_value }}
+        {{ .Values.labels.ovs.node_selector_key | quote }}: {{ .Values.labels.ovs.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.openvswitch.enabled }}
 {{ tuple $envAll "openvswitch" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

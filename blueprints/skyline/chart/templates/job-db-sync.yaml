@@ -19,7 +19,7 @@ limitations under the License.
 {{- $envAll := index . 0 }}
 {{- with $envAll }}
 {{- $serviceName := "skyline" -}}
-{{- $nodeSelector := dict .Values.labels.job.node_selector_key .Values.labels.job.node_selector_value -}}
+{{- $nodeSelector := dict (.Values.labels.job.node_selector_key | toString) (.Values.labels.job.node_selector_value | toString) -}}
 {{- $configMapEtc := (printf "%s-%s" $serviceName "etc" ) -}}
 {{- $dbAdminTlsSecret := .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
 {{- $serviceAccountName := printf "%s-%s" $serviceName "db-sync" }}

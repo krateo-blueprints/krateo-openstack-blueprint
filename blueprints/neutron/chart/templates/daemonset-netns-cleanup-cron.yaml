@@ -63,7 +63,7 @@ spec:
 {{ tuple $envAll "neutron" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.netns_cleanup_cron.node_selector_key }}: {{ .Values.labels.netns_cleanup_cron.node_selector_value }}
+        {{ .Values.labels.netns_cleanup_cron.node_selector_key | quote }}: {{ .Values.labels.netns_cleanup_cron.node_selector_value | quote }}
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
       shareProcessNamespace: true

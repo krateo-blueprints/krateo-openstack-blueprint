@@ -120,7 +120,7 @@ spec:
     spec:
       serviceAccountName: {{ $serviceAccountName }}
       nodeSelector:
-        {{ .Values.labels.statsd.node_selector_key }}: {{ .Values.labels.statsd.node_selector_value }}
+        {{ .Values.labels.statsd.node_selector_key | quote }}: {{ .Values.labels.statsd.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.gnocchi.enabled }}
 {{ tuple $envAll "gnocchi" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

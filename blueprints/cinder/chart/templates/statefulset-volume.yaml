@@ -72,7 +72,7 @@ spec:
 {{ tuple $envAll "cinder" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.volume.node_selector_key }}: {{ .Values.labels.volume.node_selector_value }}
+        {{ .Values.labels.volume.node_selector_key | quote }}: {{ .Values.labels.volume.node_selector_value | quote }}
 {{- if .Values.pod.useHostNetwork.volume }}
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet

@@ -23,7 +23,7 @@ limitations under the License.
 {{- $jobNameRef := printf "%s_%s" $serviceName "bootstrap" -}}
 {{- $jobAnnotations := index . "jobAnnotations" -}}
 {{- $jobLabels := index . "jobLabels" -}}
-{{- $nodeSelector := index . "nodeSelector" | default ( dict $envAll.Values.labels.job.node_selector_key $envAll.Values.labels.job.node_selector_value ) -}}
+{{- $nodeSelector := index . "nodeSelector" | default ( dict ($envAll.Values.labels.job.node_selector_key | toString) ($envAll.Values.labels.job.node_selector_value | toString) ) -}}
 {{- $tolerationsEnabled := index . "tolerationsEnabled" | default false -}}
 {{- $podVolMounts := index . "podVolMounts" | default (dig $jobNameRef $jobNameRef "volumeMounts" false $envAll.Values.pod.mounts) -}}
 {{- $podVols := index . "podVols" | default (dig $jobNameRef $jobNameRef "volumes" false $envAll.Values.pod.mounts) -}}

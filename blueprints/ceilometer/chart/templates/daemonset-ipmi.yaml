@@ -55,7 +55,7 @@ spec:
       hostPID: true
       dnsPolicy: ClusterFirstWithHostNet
       nodeSelector:
-        {{ .Values.labels.ipmi.node_selector_key }}: {{ .Values.labels.ipmi.node_selector_value }}
+        {{ .Values.labels.ipmi.node_selector_key | quote }}: {{ .Values.labels.ipmi.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.ceilometer.enabled }}
 {{ tuple $envAll "ceilometer" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

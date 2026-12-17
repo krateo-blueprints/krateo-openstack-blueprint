@@ -72,7 +72,7 @@
         "null"
       ],
       "title": "Scheduling",
-      "description": "controlPlaneNodeLabel: the node label the control-plane pods select on (default openstack-control-plane=enabled), for clusters whose node labels cannot be changed, e.g. kubernetes.io/os=linux. It replaces the default in every role of every component whose chart default it is; the compute, openvswitch and network-node labels are unaffected. The node-label precondition checks the same label. An explicit componentValues.<component>.labels.<role> wins. README \"Scheduling the control plane\".",
+      "description": "controlPlaneNodeLabel: the node label the control-plane pods select on (default openstack-control-plane=enabled), for clusters whose node labels cannot be changed, e.g. kubernetes.io/os=linux. It replaces the default in every role of every component whose chart default it is; the compute, openvswitch and network-node labels are unaffected. The node-label precondition checks the same label. Any string is a valid value (yes, on, true, null and numbers included). An explicit componentValues.<component>.labels.<role> wins. README \"Scheduling the control plane\".",
       "additionalProperties": false,
       "properties": {
         "controlPlaneNodeLabel": {

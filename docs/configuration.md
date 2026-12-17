@@ -100,6 +100,8 @@ spec:
 ```
 
 `key` and `value` are set together and must be a Kubernetes label key and a non-empty label value; the schema refuses anything else.
+Any string works as the value, `yes`, `on`, `true`, `null` and `010` included: every template quotes the selector it renders, so none is
+read as a boolean or a number (`hack/validate-node-selector-strings.py`). The same holds for a `componentValues.<component>.labels.<role>.node_selector_value`.
 
 - **What moves.** Every `labels.<role>` of every component whose chart default is `openstack-control-plane=enabled`: 142 roles in
   35 components (`libvirt` and `openvswitch` have none). The list is generated from the charts

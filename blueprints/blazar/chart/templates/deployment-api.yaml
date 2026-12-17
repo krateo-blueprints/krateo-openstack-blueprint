@@ -64,7 +64,7 @@ spec:
       affinity:
 {{ tuple $envAll "blazar" "api" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
       nodeSelector:
-        {{ .Values.labels.api.node_selector_key }}: {{ .Values.labels.api.node_selector_value }}
+        {{ .Values.labels.api.node_selector_key | quote }}: {{ .Values.labels.api.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.blazar.enabled }}
 {{ tuple $envAll "blazar" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

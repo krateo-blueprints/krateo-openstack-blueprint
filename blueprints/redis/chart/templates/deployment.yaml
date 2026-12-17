@@ -155,7 +155,7 @@ spec:
 {{ tuple $envAll "redis" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.redis.node_selector_key }}: {{ .Values.labels.redis.node_selector_value | quote }}
+        {{ .Values.labels.redis.node_selector_key | quote }}: {{ .Values.labels.redis.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "redis" list | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

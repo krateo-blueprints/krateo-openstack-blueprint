@@ -87,7 +87,7 @@ spec:
 {{ tuple $envAll "mariadb" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.controller.node_selector_key }}: {{ .Values.labels.controller.node_selector_value }}
+        {{ .Values.labels.controller.node_selector_key | quote }}: {{ .Values.labels.controller.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "controller" list | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

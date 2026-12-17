@@ -16,7 +16,7 @@ limitations under the License.
 {{- $envAll := . }}
 
 {{- $serviceName := "cinder" }}
-{{- $nodeSelector := index . "nodeSelector" | default ( dict $envAll.Values.labels.job.node_selector_key $envAll.Values.labels.job.node_selector_value ) -}}
+{{- $nodeSelector := index . "nodeSelector" | default ( dict ($envAll.Values.labels.job.node_selector_key | toString) ($envAll.Values.labels.job.node_selector_value | toString) ) -}}
 {{- $configMapBin := index . "configMapBin" | default (printf "%s-%s" $serviceName "bin" ) -}}
 {{- $serviceUser := index . "serviceUser" | default $serviceName -}}
 {{- $serviceUserPretty := $serviceUser | replace "_" "-" -}}

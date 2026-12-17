@@ -52,7 +52,7 @@ spec:
 {{ tuple $envAll "watcher" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.decision_engine.node_selector_key }}: {{ .Values.labels.decision_engine.node_selector_value }}
+        {{ .Values.labels.decision_engine.node_selector_key | quote }}: {{ .Values.labels.decision_engine.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "decision_engine" $mounts_watcher_decision_engine_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:

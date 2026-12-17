@@ -84,7 +84,7 @@ spec:
 {{ tuple $envAll "nova" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.agent.compute_ironic.node_selector_key }}: {{ .Values.labels.agent.compute_ironic.node_selector_value }}
+        {{ .Values.labels.agent.compute_ironic.node_selector_key | quote }}: {{ .Values.labels.agent.compute_ironic.node_selector_value | quote }}
       hostPID: true
       dnsPolicy: ClusterFirstWithHostNet
       initContainers:

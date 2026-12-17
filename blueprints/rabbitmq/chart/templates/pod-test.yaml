@@ -49,7 +49,7 @@ spec:
 {{ tuple $envAll "rabbitmq" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 2 }}
 {{ end }}
   nodeSelector:
-    {{ $envAll.Values.labels.test.node_selector_key }}: {{ $envAll.Values.labels.test.node_selector_value | quote }}
+    {{ $envAll.Values.labels.test.node_selector_key | quote }}: {{ $envAll.Values.labels.test.node_selector_value | quote }}
   restartPolicy: Never
   initContainers:
 {{ tuple $envAll "tests" list | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 4 }}

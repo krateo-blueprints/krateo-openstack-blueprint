@@ -67,7 +67,7 @@ spec:
 {{ tuple $envAll "octavia" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.housekeeping.node_selector_key }}: {{ .Values.labels.housekeeping.node_selector_value }}
+        {{ .Values.labels.housekeeping.node_selector_key | quote }}: {{ .Values.labels.housekeeping.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "housekeeping" $mounts_octavia_housekeeping_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       containers:
