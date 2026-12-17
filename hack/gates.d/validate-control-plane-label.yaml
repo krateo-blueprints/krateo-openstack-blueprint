@@ -1,0 +1,12 @@
+# scheduling.controlPlaneNodeLabel: clusters whose node labels cannot be changed (generated nodes that carry only the
+# standard kubernetes.io/* labels) could never install profile identity: every pod selected openstack-control-plane=enabled and
+# the umbrella refused to render without a node carrying it. The value replaces that label in every role the charts
+# default to it (generated from the charts), and the node-label precondition reads the same value. This renders the identity
+# components' every pod (hooks and tests included) and every chart both ways, proves the default changes no spec, the
+# compute/openvswitch/network labels do not move, componentValues wins, the check and the pods cannot disagree, and that
+# each injected defect is caught.
+name: "scheduling.controlPlaneNodeLabel moves every control-plane pod and the node-label check with it"
+job: capability-roles
+order: 285
+run: |
+  python3 hack/validate-control-plane-label.py .

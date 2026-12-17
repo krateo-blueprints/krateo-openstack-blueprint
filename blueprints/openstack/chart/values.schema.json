@@ -66,6 +66,45 @@
       },
       "default": []
     },
+    "scheduling": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "title": "Scheduling",
+      "description": "controlPlaneNodeLabel: the node label the control-plane pods select on (default openstack-control-plane=enabled), for clusters whose node labels cannot be changed, e.g. kubernetes.io/os=linux. It replaces the default in every role of every component whose chart default it is; the compute, openvswitch and network-node labels are unaffected. The node-label precondition checks the same label. An explicit componentValues.<component>.labels.<role> wins. README \"Scheduling the control plane\".",
+      "additionalProperties": false,
+      "properties": {
+        "controlPlaneNodeLabel": {
+          "type": "object",
+          "title": "Control-plane node label",
+          "description": "A Kubernetes label: key and value are set together.",
+          "required": [
+            "key",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 317,
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$",
+              "default": "openstack-control-plane",
+              "description": "A Kubernetes label key: an optional DNS-subdomain prefix and a slash, then a name of up to 63 characters."
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$",
+              "default": "enabled",
+              "description": "A Kubernetes label value: at most 63 characters, alphanumeric at both ends (not empty here: the node-label check compares key=value)."
+            }
+          }
+        }
+      }
+    },
     "installDefinitions": {
       "type": "boolean",
       "title": "Register component CompositionDefinitions",

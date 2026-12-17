@@ -1242,7 +1242,7 @@ true
 {{- define "osh.nodeLabelsWanted" -}}
 {{- $top := index . 0 -}}{{- $sel := index . 1 -}}
 {{- $out := list -}}
-{{- range $p := ($top.Values.nodeLabelPreconditions | default list) -}}
+{{- range $p := (include "osh.nodeLabelTable" $top | fromJsonArray) -}}
 {{- range $c := ($p.components | default list) -}}
 {{- if has $c $sel -}}{{- $out = append $out (printf "%s=%s" $p.key ($p.value | toString)) -}}{{- end -}}
 {{- end -}}
@@ -1302,7 +1302,7 @@ true
 {{- $lines := list "" (printf "node labels missing: none of the %d node(s) this release can see carries %d label(s) that the selected OpenStack components schedule their pods on." (len $nodes) (len $tokens)) "" -}}
 {{- range $t := $tokens -}}
 {{- $who := list -}}
-{{- range $p := ($top.Values.nodeLabelPreconditions | default list) -}}
+{{- range $p := (include "osh.nodeLabelTable" $top | fromJsonArray) -}}
 {{- if eq (printf "%s=%s" $p.key ($p.value | toString)) $t -}}
 {{- range $c := ($p.components | default list) -}}
 {{- if has $c $sel -}}{{- $who = append $who $c -}}{{- end -}}
@@ -2076,6 +2076,9 @@ spec:
 {{- if and (($top.Values.ha | default dict).enabled) (gt (len $nodes) 0) -}}
 {{- $topo := $top.Values.haTopology | default dict -}}
 {{- $key := $topo.nodeLabel.key -}}{{- $value := $topo.nodeLabel.value | toString -}}
+{{- /* The HA nodes are the control-plane nodes: with scheduling.controlPlaneNodeLabel set, that is the label counted. */ -}}
+{{- $cp := include "osh.controlPlaneLabel" $top | fromJson -}}
+{{- if and $cp.custom (eq $key (include "osh.controlPlaneRoles" $top | fromJson).label.key) -}}{{- $key = $cp.key -}}{{- $value = $cp.value -}}{{- end -}}
 {{- $min := int ($topo.minNodes | default 3) -}}
 {{- $carry := 0 -}}
 {{- range $n := $nodes -}}

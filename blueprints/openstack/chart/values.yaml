@@ -91,6 +91,21 @@ storage:
 #       effect: NoSchedule
 tolerations: []
 
+# scheduling.controlPlaneNodeLabel: the node label the control-plane pods are scheduled on, for clusters whose node labels
+# cannot be changed -- generated nodes that carry only the standard kubernetes.io/* labels, so the default below can never
+# be put on them. Set key and value together, e.g. kubernetes.io/os: linux. It replaces openstack-control-plane=enabled in
+# every `labels.<role>` of every component whose chart default is that label (the list is generated from the charts:
+# files/control-plane-roles.yaml, hack/gen-control-plane-roles.py), and the node-label precondition checks the same label, so
+# what is checked and what the pods select cannot disagree. The compute (openstack-compute-node), openvswitch and
+# network-node labels are NOT affected and are still needed as before. Merged UNDER componentValues: an explicit
+# componentValues.<component>.labels.<role> wins for that role, and a component whose every control-plane role is set that
+# way is no longer checked against this label (the label componentValues sets is not checked, as it never was). With ha.enabled
+# the three-node check counts this label. The default changes nothing: every spec renders exactly as before.
+scheduling:
+  controlPlaneNodeLabel:
+    key: openstack-control-plane
+    value: enabled
+
 # rerunHooks (#297): a token per component name, e.g.
 #   rerunHooks:
 #     cyborg: "2026-11-18T10:00:00Z"
