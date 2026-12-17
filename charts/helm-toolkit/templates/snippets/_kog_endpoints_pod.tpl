@@ -31,7 +31,7 @@ usage: |
 serviceAccountName: {{ .serviceAccount }}
 restartPolicy: Never
 nodeSelector:
-  {{ $envAll.Values.labels.job.node_selector_key }}: {{ $envAll.Values.labels.job.node_selector_value }}
+  {{ $envAll.Values.labels.job.node_selector_key | quote }}: {{ $envAll.Values.labels.job.node_selector_value | quote }}
 initContainers:
 {{ tuple $envAll .depsKey list | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" }}
 # The mint step: the only container that holds the admin password (the admin openrc, from the generated root). Each

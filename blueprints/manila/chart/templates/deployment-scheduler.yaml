@@ -58,7 +58,7 @@ spec:
       affinity:
 {{ tuple $envAll "manila" "scheduler" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
       nodeSelector:
-        {{ .Values.labels.scheduler.node_selector_key }}: {{ .Values.labels.scheduler.node_selector_value }}
+        {{ .Values.labels.scheduler.node_selector_key | quote }}: {{ .Values.labels.scheduler.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.manila.enabled }}
 {{ tuple $envAll "manila" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

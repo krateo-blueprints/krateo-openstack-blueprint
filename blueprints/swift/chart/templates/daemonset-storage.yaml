@@ -50,7 +50,7 @@ spec:
       hostPID: true
       dnsPolicy: ClusterFirstWithHostNet
       nodeSelector:
-        {{ .Values.labels.storage.node_selector_key }}: {{ .Values.labels.storage.node_selector_value }}
+        {{ .Values.labels.storage.node_selector_key | quote }}: {{ .Values.labels.storage.node_selector_value | quote }}
 {{- if .Values.pod.tolerations.swift.enabled }}
 {{ tuple $envAll "swift" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}

@@ -69,7 +69,7 @@ spec:
       affinity:
 {{ tuple $envAll "memcached" "server" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
       nodeSelector:
-        {{ .Values.labels.server.node_selector_key }}: {{ .Values.labels.server.node_selector_value | quote }}
+        {{ .Values.labels.server.node_selector_key | quote }}: {{ .Values.labels.server.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.memcached.enabled }}
 {{ tuple $envAll "memcached" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

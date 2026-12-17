@@ -31,7 +31,7 @@ spec:
 {{ dict "envAll" $envAll "application" "mysqld_exporter" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
       nodeSelector:
-        {{ .Values.labels.exporter.node_selector_key }}: {{ .Values.labels.exporter.node_selector_value }}
+        {{ .Values.labels.exporter.node_selector_key | quote }}: {{ .Values.labels.exporter.node_selector_value | quote }}
 {{- if (index .Values.pod.tolerations "openstack-monitoring").enabled }}
 {{ tuple $envAll "openstack-monitoring" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}

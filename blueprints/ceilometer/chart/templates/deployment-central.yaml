@@ -53,7 +53,7 @@ spec:
       affinity:
 {{ tuple $envAll "ceilometer" "central" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
       nodeSelector:
-        {{ .Values.labels.central.node_selector_key }}: {{ .Values.labels.central.node_selector_value }}
+        {{ .Values.labels.central.node_selector_key | quote }}: {{ .Values.labels.central.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.ceilometer.enabled }}
 {{ tuple $envAll "ceilometer" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

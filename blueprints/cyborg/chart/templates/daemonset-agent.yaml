@@ -50,7 +50,7 @@ spec:
 {{ tuple $envAll "cyborg" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.agent.node_selector_key }}: {{ .Values.labels.agent.node_selector_value }}
+        {{ .Values.labels.agent.node_selector_key | quote }}: {{ .Values.labels.agent.node_selector_value | quote }}
       hostNetwork: true
       hostPID: true
       hostIPC: true

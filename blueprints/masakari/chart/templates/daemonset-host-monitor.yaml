@@ -52,7 +52,7 @@ spec:
 {{ tuple $envAll "masakari" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.monitors.node_selector_key }}: {{ .Values.labels.monitors.node_selector_value }}
+        {{ .Values.labels.monitors.node_selector_key | quote }}: {{ .Values.labels.monitors.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "masakari_host_monitor" $mounts_masakari_host_monitor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         - name: hostmonitor-init

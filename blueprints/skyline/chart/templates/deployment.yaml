@@ -53,7 +53,7 @@ spec:
 {{ tuple $envAll "skyline" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.skyline.node_selector_key }}: {{ .Values.labels.skyline.node_selector_value }}
+        {{ .Values.labels.skyline.node_selector_key | quote }}: {{ .Values.labels.skyline.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "skyline" $mounts_skyline_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         - name: api-init

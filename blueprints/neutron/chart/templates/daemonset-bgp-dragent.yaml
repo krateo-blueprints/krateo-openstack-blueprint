@@ -75,7 +75,7 @@ spec:
 {{ tuple $envAll "neutron" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
       nodeSelector:
-        {{ .Values.labels.bgp_dragent.node_selector_key }}: {{ .Values.labels.bgp_dragent.node_selector_value }}
+        {{ .Values.labels.bgp_dragent.node_selector_key | quote }}: {{ .Values.labels.bgp_dragent.node_selector_value | quote }}
       dnsPolicy: ClusterFirstWithHostNet
       hostNetwork: true
       shareProcessNamespace: true

@@ -64,7 +64,7 @@ spec:
 {{ dict "envAll" $envAll "application" "libvirt" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
       nodeSelector:
-        {{ .Values.labels.agent.libvirt.node_selector_key }}: {{ .Values.labels.agent.libvirt.node_selector_value }}
+        {{ .Values.labels.agent.libvirt.node_selector_key | quote }}: {{ .Values.labels.agent.libvirt.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.libvirt.enabled }}
 {{ tuple $envAll "libvirt" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}

@@ -56,7 +56,7 @@ spec:
 {{ tuple $envAll "designate" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
       nodeSelector:
-        {{ .Values.labels.worker.node_selector_key }}: {{ .Values.labels.worker.node_selector_value }}
+        {{ .Values.labels.worker.node_selector_key | quote }}: {{ .Values.labels.worker.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "worker" $mounts_designate_worker_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         - name: designate-worker-init

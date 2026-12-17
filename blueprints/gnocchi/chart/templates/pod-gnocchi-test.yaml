@@ -32,7 +32,7 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation
 spec:
   nodeSelector:
-    {{ .Values.labels.test.node_selector_key }}: {{ .Values.labels.test.node_selector_value }}
+    {{ .Values.labels.test.node_selector_key | quote }}: {{ .Values.labels.test.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.gnocchi.enabled }}
 {{ tuple $envAll "gnocchi" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 2 }}
 {{ end }}

@@ -31,7 +31,7 @@ metadata:
 spec:
   serviceAccountName: {{ $serviceAccountName }}
   nodeSelector:
-    {{ .Values.labels.test.node_selector_key }}: {{ .Values.labels.test.node_selector_value }}
+    {{ .Values.labels.test.node_selector_key | quote }}: {{ .Values.labels.test.node_selector_value | quote }}
   restartPolicy: Never
   containers:
     - name: {{.Release.Name}}-helm-tests

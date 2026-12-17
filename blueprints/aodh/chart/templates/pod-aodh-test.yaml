@@ -36,7 +36,7 @@ metadata:
 spec:
   restartPolicy: Never
   nodeSelector:
-    {{ .Values.labels.test.node_selector_key }}: {{ .Values.labels.test.node_selector_value }}
+    {{ .Values.labels.test.node_selector_key | quote }}: {{ .Values.labels.test.node_selector_value | quote }}
 {{ if $envAll.Values.pod.tolerations.aodh.enabled }}
 {{ tuple $envAll "aodh" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 2 }}
 {{ end }}

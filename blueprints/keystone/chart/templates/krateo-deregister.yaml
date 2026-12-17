@@ -102,7 +102,7 @@ spec:
       serviceAccountName: keystone-deregister
       restartPolicy: Never
       nodeSelector:
-        {{ .Values.labels.job.node_selector_key }}: {{ .Values.labels.job.node_selector_value }}
+        {{ .Values.labels.job.node_selector_key | quote }}: {{ .Values.labels.job.node_selector_value | quote }}
       initContainers:
 {{ tuple $envAll "deregister" list | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         # The only container that holds the admin password. It deletes catalog entries and nothing else.
