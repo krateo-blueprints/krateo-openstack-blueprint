@@ -9,6 +9,11 @@ scheduling.controlPlaneNodeLabel (or componentValues.<c>.labels.<role>.node_sele
 the apiserver refused the Deployment: "cannot unmarshal bool into ... nodeSelector of type string". The default `enabled` was
 never affected.
 
+The same holds for tolerations: the umbrella's `tolerations` (and a per-component pod.tolerations override) carry a value that is a
+namespace name in a trusted tenant, which may be yes, no, on, off, true, false, null or all digits (123, 0123). Part 2 also sets
+them and requires every pod of every chart (DaemonSets, Jobs, CronJobs, tests included) to carry exactly one toleration whose key
+and value are the input strings. The charts render them with toYaml, which quotes ambiguous strings; this verifies it by rendering.
+
 Three parts, each failing on an empty input:
  1. STATIC. Every use of node_selector_key / node_selector_value in a component or helm-toolkit template is quoted (| quote) or
     stringified (| toString); the file is named.
@@ -41,7 +46,9 @@ except ImportError:
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 HACK = Path(__file__).resolve().parent
-VALUES = ["yes", "no", "on", "off", "true", "false", "null", "0", "1.5", "010"]
+VALUES = ["yes", "no", "on", "off", "true", "false", "null", "0", "1.5", "010", "123", "0123"]
+TKEY = "krateo.io/trusted-tenant"
+OKEY = "override.test/tenant"
 K = "placement.test/control-plane"
 O = "placement.test/other"
 POD_SPEC_AT = {
@@ -154,7 +161,7 @@ def render_pods(w, spec, tmp):
                 spec_ = at(d)
             except (KeyError, TypeError):
                 continue
-            out.append((src, "%s/%s" % (d["kind"], d["metadata"]["name"]), (spec_ or {}).get("nodeSelector") or {}))
+            out.append((src, "%s/%s" % (d["kind"], d["metadata"]["name"]), (spec_ or {}).get("nodeSelector") or {}, (spec_ or {}).get("tolerations")))
     return out
 
 
@@ -180,16 +187,32 @@ def rendered(root, comps, problems, only_values=None, only_comps=None):
                     roles = all_roles[c] if explicit else [r for r in all_roles[c] if r not in cp_roles.get(c, [])]
                     for r in roles:
                         cv = merge(cv, {c: {"labels": nest(r, {"node_selector_key": O, "node_selector_value": val})}})
+                # Tolerations: the umbrella list carries the value as a namespace-like name; the explicit pass overrides it per component.
+                if explicit:
+                    for c in comps:
+                        cv = merge(cv, {c: {"pod": {"tolerations": {c: {"enabled": True, "tolerations": [
+                            {"key": OKEY, "operator": "Equal", "value": val, "effect": "NoSchedule"}]}}}}})
+                want_key = OKEY if explicit else TKEY
                 values = dict(storage, profile="full", componentValues=cv,
-                              scheduling={"controlPlaneNodeLabel": {"key": K, "value": val}})
+                              scheduling={"controlPlaneNodeLabel": {"key": K, "value": val}},
+                              tolerations=[{"key": TKEY, "operator": "Equal", "value": val, "effect": "NoSchedule"}])
                 specs = umbrella_spec.specs(str(root), values)
                 for c, w in staged.items():
                     if not (explicit and False):
                         pods = render_pods(w, specs[c], tmp)
                     got_k = 0
-                    for src, name, sel in pods:
+                    got_tol = 0
+                    for src, name, sel, tol in pods:
                         CHECKS["pods"] += 1
                         CHECKS["n"] += 1
+                        # Every pod carries exactly the toleration, key and value the exact input string.
+                        # (A pod with no tolerations at all is a different defect, not a string one: redis's test Pod renders none.)
+                        if tol is not None:
+                            got_tol += 1
+                        if tol is not None and (not isinstance(tol, list) or len(tol) != 1 or tol[0].get("key") != want_key
+                                or not isinstance(tol[0].get("value"), str) or tol[0]["value"] != val):
+                            problems.append("%s: %s tolerations are %r, want one toleration %s=%r as a string"
+                                            % (src, name, tol, want_key, val))
                         for k, v in sel.items():
                             if k not in (K, O):
                                 problems.append("%s: %s selects unexpected %r (value %r)" % (src, name, k, val))
@@ -199,6 +222,8 @@ def rendered(root, comps, problems, only_values=None, only_comps=None):
                         got_k += K in sel
                     if c in cp_roles and not explicit and not got_k:
                         problems.append("%s: no pod selected %s at value %r: nothing measured" % (c, K, val))
+                    if pods and not got_tol:
+                        problems.append("%s: no pod carried a toleration at value %r: nothing measured" % (c, val))
                     if not pods:
                         problems.append("%s rendered no pod at all: nothing measured" % c)
     return
@@ -293,6 +318,19 @@ def main():
             hit = [p for p in found if "deployment-api.yaml" in p]
             print("    mutation unquoted keystone deployment-api  %-9s %s" % (what, "caught: " + hit[0][:110] if hit else "NOT CAUGHT"))
             ok = ok and bool(hit)
+        # Mutation 2: field-by-field toleration rendering without quotes, in the helm-toolkit snippet.
+        snip = mroot / "charts/helm-toolkit/templates/snippets/_kubernetes_tolerations.tpl"
+        st = snip.read_text()
+        old = "{{ toYaml $pod.tolerations }}"
+        if old not in st:
+            measurement_failed("toleration mutation target not found")
+        snip.write_text(st.replace(old, "{{- range $pod.tolerations }}\n- key: {{ .key }}\n  operator: {{ .operator }}\n  value: {{ .value }}\n  effect: {{ .effect }}\n{{- end }}"))
+        target.write_text(t)
+        found_tol = []
+        rendered(mroot, ["keystone"], found_tol, only_values=["yes"], only_comps=["keystone"])
+        hit = [p for p in found_tol if "tolerations" in p]
+        print("    mutation unquoted toleration value          rendered  %s" % ("caught: " + hit[0][:110] if hit else "NOT CAUGHT"))
+        ok = ok and bool(hit)
         return 0 if ok else 1
     finally:
         shutil.rmtree(mtmp, ignore_errors=True)
