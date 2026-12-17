@@ -89,6 +89,14 @@ populated by Keystone. By default Horizon is exposed on a NodePort (`31000`); se
 IP wherever the cluster implements LoadBalancer Services (a cloud provider's load balancer, or MetalLB on bare metal;
 see [configuration](./configuration.md)).
 
+### The console link
+
+`status.url` on the Openstack resource is the address of the console, and `status.urlLabel` the text of the button that opens it. Set it
+with `spec.console.url` (a full `https` URL; `spec.console.label` changes the text). Left empty, it is `https://horizon.<baseDomain>`
+when `publicEndpoints` is enabled with a `baseDomain` and Horizon is deployed, and absent otherwise. Set `spec.console.projectId` to open it
+in a project: `https://horizon.<baseDomain>/auth/switch/<projectId>/`.
+See [configuration](./configuration.md).
+
 ## Accessing OpenStack (CLI)
 
 From inside the cluster use the **internal** Keystone interface (`keystone-api:5000`):

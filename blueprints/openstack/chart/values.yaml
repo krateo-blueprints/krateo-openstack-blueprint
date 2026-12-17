@@ -106,6 +106,18 @@ scheduling:
     key: openstack-control-plane
     value: enabled
 
+# console: the address of this installation's console, published on the instance as status.url, with status.urlLabel as the text
+# of the button that opens it (the portal shows both). url is empty or a full https URL (no spaces, no braces, no user:password@).
+# Empty (the default): with publicEndpoints enabled and a baseDomain, and Horizon among the managed components, the address is
+# https://horizon.<baseDomain>; otherwise there is none and both fields are cleared. An explicit url wins over that. Not part
+# of any component's spec: the render is unchanged, only the CompositionDefinition's statusDataTemplate reads it.
+console:
+  url: ""
+  label: Open the console
+  # projectId: a project's id. With the address derived from publicEndpoints (url empty), the console opens in that project:
+  # https://horizon.<baseDomain>/auth/switch/<projectId>/. Empty (the default): https://horizon.<baseDomain>. Ignored when url is set.
+  projectId: ""
+
 # rerunHooks (#297): a token per component name, e.g.
 #   rerunHooks:
 #     cyborg: "2026-11-18T10:00:00Z"

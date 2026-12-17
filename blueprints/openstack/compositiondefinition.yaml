@@ -32,3 +32,15 @@ spec:
     - forPath: credentialRotation
       preserveUnknownFields: true
       expression: '${ [(.status.managed // [])[] | select(.resource == "configmaps" and (.name | startswith("openstack-credential-rotation-"))) | .name | ltrimstr("openstack-credential-rotation-")] }'
+    # The console's address, for the portal: status.url and its button text status.urlLabel. url is spec.console.url when set;
+    # otherwise, with publicEndpoints on and Horizon among the managed children, the dashboard's own public hostname
+    # (templates/_public-endpoints.tpl: <host>.<baseDomain>, host horizon), at Horizon's project switch /auth/switch/<console.projectId>/
+    # when console.projectId is set (and well formed); otherwise null. null, never `empty`: null clears
+    # the field, `empty` produces no output and leaves the old value behind. urlLabel is null exactly when url is.
+    # hack/validate-console-link.py executes both.
+    - forPath: url
+      preserveUnknownFields: true
+      expression: '${ (.spec.console.url // "") as $u | (.spec.console.projectId // "") as $p | if $u != "" then $u elif (.spec.publicEndpoints.enabled == true) and ((.spec.publicEndpoints.baseDomain // "") != "") and ((.status.managed // []) | any(.resource == "horizons")) then (if ($p | test("^[A-Za-z0-9_-]{1,64}$")) then "https://horizon." + .spec.publicEndpoints.baseDomain + "/auth/switch/" + $p + "/" else "https://horizon." + .spec.publicEndpoints.baseDomain end) else null end }'
+    - forPath: urlLabel
+      preserveUnknownFields: true
+      expression: '${ (.spec.console.url // "") as $u | if ($u != "") or ((.spec.publicEndpoints.enabled == true) and ((.spec.publicEndpoints.baseDomain // "") != "") and ((.status.managed // []) | any(.resource == "horizons"))) then ((.spec.console.label // "") | if . == "" then "Open the console" else . end) else null end }'
