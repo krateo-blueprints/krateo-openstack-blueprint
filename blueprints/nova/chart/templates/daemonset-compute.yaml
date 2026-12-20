@@ -40,6 +40,10 @@ exec:
     - /etc/nova/nova.conf.d
     - --service-queue-name
     - compute
+    {{- if and ( empty .Values.conf.nova.DEFAULT.host ) ( .Values.pod.use_fqdn.compute ) }}
+    - --config-file
+    - /tmp/pod-shared/nova-compute-fqdn.conf
+    {{- end }}
     {{- if .Values.pod.use_fqdn.compute }}
     - --use-fqdn
     {{- end }}

@@ -30,6 +30,10 @@ python \
     /etc/neutron/plugins/ml2/openvswitch_agent.ini \
     --agent-queue-name \
     q-agent-notifier-tunnel-update \
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    --config-file \
+    /tmp/pod-shared/neutron-agent.ini \
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     --use-fqdn \
 {{- end }}

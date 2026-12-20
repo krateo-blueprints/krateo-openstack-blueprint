@@ -20,3 +20,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   the helper without `NODE_NAME` from `spec.nodeName` (neutron's agents, a byLabel override, nova, manila as a Deployment
   and a StatefulSet, libvirt), and runs the rule under a stand-in `hostname` for the four cases. It fails on the previous
   main.
+- **The probes:** neutron's and nova-compute's RPC probes named the server by recomputing the FQDN, which an agent
+  registered under its node name would not match. They now read the agent's configured `host` (the drop-in its init wrote, passed to
+  the probe as a `--config-file`) and recompute only when none is configured, so `use_fqdn: false` and clusters that set no host
+  behave as before.

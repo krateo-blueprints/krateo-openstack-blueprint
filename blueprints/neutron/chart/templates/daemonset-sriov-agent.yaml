@@ -24,6 +24,10 @@ exec:
 {{- end }}
     - --config-file
     - /etc/neutron/sriov_agent.ini
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}

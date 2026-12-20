@@ -24,8 +24,18 @@ line saying which source was used. Checked here:
      nothing and exits 0: host is $NODE_NAME; (c) --fqdn exits non-zero with stderr: host is $NODE_NAME; (d) both
      empty or NODE_NAME unset: non-zero exit, a message naming both sources. A log line names the source used.
 
+  4. THE PROBES READ THE SAME HOST. A readiness or liveness probe that runs health-probe.py with --use-fqdn named the RPC
+     server by recomputing the FQDN, so an agent registered under its node name would have been probed under another
+     name. Every such probe of a pod whose init writes the host file passes that file as a --config-file, from a
+     volume the init container and the probe's container share, and the rendered probe code names the server by the
+     configured `host` (registering the option: an unregistered one raises and the probe's catch-all calls it a pass),
+     falling back to socket.getfqdn() / gethostname() only when none is configured. The rendered function is run with a
+     stand-in config (host=node1) whose getfqdn answers something else: the target is node1; with no host it is what
+     it was before.
+
 --self-test also runs two mutants on a copy: a template that calls `hostname --fqdn` again must fail part 1, and a
-DaemonSet whose NODE_NAME env is dropped must fail part 2.
+DaemonSet whose NODE_NAME env is dropped must fail part 2, and a probe that no longer reads the host file must fail
+part 4.
 
 Fails when helm or PyYAML is missing, when no file was scanned, and when a render or a case finds nothing to check.
 """
@@ -160,6 +170,20 @@ def node_name_ok(c):
     return False
 
 
+# Workloads whose init runs the helper but whose probes are not health-probe.py with --use-fqdn.
+NO_AGENT_PROBE = ("neutron-ironic-agent", "manila-share", "libvirt")
+
+
+def volume_of(container, path):
+    """The volume holding `path` in the container: the mount with the longest mountPath that is a prefix of it."""
+    best = None
+    for m in container.get("volumeMounts") or []:
+        mp = m["mountPath"].rstrip("/")
+        if (path == mp or path.startswith(mp + "/")) and (best is None or len(mp) > len(best[0])):
+            best = (mp, m["name"])
+    return best[1] if best else None
+
+
 def check_case(root, chart_dir, tmp, chart, label, values, expect):
     files = []
     if chart == "manila":
@@ -180,12 +204,45 @@ def check_case(root, chart_dir, tmp, chart, label, values, expect):
                 if isinstance(v, str):
                     scripts.setdefault(k, []).append(v)
     found = {}
+    probed = {}
     for d in docs:
         if d.get("kind") not in POD_KINDS:
             continue
         spec = d["spec"]
         spec = spec.get("jobTemplate", {}).get("spec", spec)
         pod = spec["template"]["spec"]
+        written = {}  # host file path -> volume the init container writes it into
+        for c in pod.get("initContainers") or []:
+            cmd = (c.get("command") or [None])[0]
+            if not cmd:
+                continue
+            key = next((m["subPath"] for m in c.get("volumeMounts") or [] if m.get("mountPath") == cmd
+                        and m.get("subPath")), os.path.basename(cmd))
+            for text in scripts.get(key, []):
+                m = re.search(r"^agent_host=.*?^fi\n.*?^\S* ?tee > (\S+) << EOF", text, re.M | re.S)
+                if m:
+                    written[m.group(1)] = volume_of(c, m.group(1))
+        for c in pod.get("containers") or []:
+            argv = []
+            for kind in ("livenessProbe", "readinessProbe", "startupProbe"):
+                argv_c = ((c.get(kind) or {}).get("exec") or {}).get("command") or []
+                argv += argv_c
+                for a in argv_c[:1]:
+                    key = next((m["subPath"] for m in c.get("volumeMounts") or [] if m.get("mountPath") == a
+                                and m.get("subPath")), None)
+                    for text in scripts.get(key, []) if key else []:
+                        argv += text.replace("\\\n", " ").split()
+            if "/tmp/health-probe.py" not in argv or "--use-fqdn" not in argv or not written:
+                continue
+            probed[(d["metadata"]["name"], c["name"])] = True
+            for path, vol in written.items():
+                reads = [argv[i + 1] for i in range(len(argv) - 1) if argv[i] == "--config-file"]
+                if path not in reads:
+                    fail("4: %s: %s/%s probes with --use-fqdn but does not read the host file %s the init wrote "
+                         "(--config-file args: %s)" % (tag, d["metadata"]["name"], c["name"], path, reads))
+                elif volume_of(c, path) != vol:
+                    fail("4: %s: %s/%s reads %s from volume %r but the init container wrote it into %r"
+                         % (tag, d["metadata"]["name"], c["name"], path, volume_of(c, path), vol))
         for c in (pod.get("initContainers") or []) + (pod.get("containers") or []):
             cmd = (c.get("command") or [None])[0]
             if not cmd:
@@ -205,6 +262,9 @@ def check_case(root, chart_dir, tmp, chart, label, values, expect):
                          "spec.nodeName" % (tag, d["metadata"]["name"], c["name"], key or cmd))
                 break
     for prefix, cname, minimum in expect:
+        if prefix not in NO_AGENT_PROBE and not [1 for (w, c) in probed if w.startswith(prefix)]:
+            fail("4: %s: no probe of %s* runs health-probe.py with --use-fqdn, so its host file was never checked"
+                 % (tag, prefix))
         n = len([1 for (w, c) in found if w.startswith(prefix) and c == cname])
         if n < minimum:
             fail("2: %s: %d workload(s) named %s* run the helper in container %s, want at least %d (found: %s)"
@@ -282,6 +342,70 @@ def check_rule(tmp):
     return ran
 
 
+PROBE_STUB = """
+class _Conf(object):
+    def __init__(self, host):
+        self.host = host
+class _Cfg(object):
+    def __init__(self, host):
+        self.CONF = _Conf(host)
+class _Socket(object):
+    @staticmethod
+    def getfqdn():
+        return "recomputed.example.internal"
+    @staticmethod
+    def gethostname():
+        return "recomputed"
+"""
+
+
+def probe_function(source, name):
+    m = re.search(r"^def %s\(.*?(?=^\S)" % name, source, re.M | re.S)
+    return m.group(0) if m else None
+
+
+def check_probes(root, tmp):
+    """Part 4, behaviour: the rendered probes name the server by the configured host."""
+    ran = 0
+    for chart, args in (("neutron", (True,)), ("nova", ("compute", True))):
+        d = os.path.join(tmp, "probe-" + chart)
+        os.makedirs(d)
+        shutil.copytree(os.path.join(root, "blueprints", chart, "chart"), os.path.join(d, chart))
+        cy = os.path.join(d, chart, "Chart.yaml")
+        text = open(cy).read()
+        open(cy, "w").write(text.replace("CHART_VERSION", "0.0.0-gate"))
+        os.makedirs(os.path.join(d, chart, "charts"))
+        shutil.copytree(os.path.join(root, "charts", "helm-toolkit"), os.path.join(d, chart, "charts", "helm-toolkit"))
+        docs, err = render(os.path.join(d, chart), chart, [])
+        if docs is None:
+            fail("4: %s does not render for its probe: %s" % (chart, err))
+            continue
+        src = next((x["data"]["health-probe.py"] for x in docs if x.get("kind") == "ConfigMap"
+                    and "health-probe.py" in (x.get("data") or {})), None)
+        fn = probe_function(src or "", "_get_hostname")
+        if not fn:
+            fail("4: %s: the rendered health-probe.py has no _get_hostname" % chart)
+            continue
+        if chart == "neutron" and not re.search(r"register_opt\(cfg\.StrOpt\('host'\)\)", src):
+            fail("4: neutron's rendered health-probe.py never registers the `host` option, so reading it raises and the "
+                 "probe's catch-all reports success")
+        for host, want_fqdn, want_short in (("node1", "node1", "node1"), (None, "recomputed.example.internal", None)):
+            ns = {}
+            exec(PROBE_STUB + "\ncfg = _Cfg(%r)\nsocket = _Socket\n" % host + fn, ns)
+            got = ns["_get_hostname"](*args)
+            ran += 1
+            if got != want_fqdn:
+                fail("4: %s probe with host=%r and a getfqdn answering something else targets %r, want %r"
+                     % (chart, host, got, want_fqdn))
+        ns = {}
+        exec(PROBE_STUB + "\ncfg = _Cfg(None)\nsocket = _Socket\n" + fn, ns)
+        got = ns["_get_hostname"](*(args[:-1] + (False,)))
+        ran += 1
+        if got != "recomputed":
+            fail("4: %s probe with no host and use_fqdn false targets %r, want today's gethostname" % (chart, got))
+    return ran
+
+
 def check_identical(tmp):
     """3a again, on the file each script writes: the helper's output is what `$(hostname --fqdn)` wrote before."""
     seen, ran = set(), 0
@@ -324,7 +448,8 @@ def run_checks(root):
             check_case(root, staged[chart], tmp, chart, label, values, expect)
         ran = check_rule(tmp)
         ident = check_identical(tmp)
-    return scanned, len(CASES), ran, ident
+        pran = check_probes(root, tmp)
+    return scanned, len(CASES), ran, ident, pran
 
 
 def mutate_copy(root, tmp):
@@ -343,6 +468,8 @@ def self_test(root):
             ("a template calls hostname --fqdn again", lambda t: open(os.path.join(
                 t, "blueprints", "neutron", "chart", "templates", "bin", "_neutron-l3-agent-init.sh.tpl"), "a").write(
                     "\nx=$(hostname --fqdn)\n"), "1:"),
+            ("a probe stops reading the host file", lambda t: _drop_probe_read(os.path.join(
+                t, "blueprints", "neutron", "chart", "templates", "daemonset-l3-agent.yaml")), "4:"),
             ("a DaemonSet drops NODE_NAME", lambda t: _drop_env(os.path.join(
                 t, "blueprints", "neutron", "chart", "templates", "daemonset-l3-agent.yaml")), "2:")):
         with tempfile.TemporaryDirectory() as t:
@@ -364,6 +491,13 @@ def _drop_env(path):
                                     "            - name: UNRELATED\n              value: x"))
 
 
+def _drop_probe_read(path):
+    t = open(path).read()
+    if t.count("    - /tmp/pod-shared/neutron-agent.ini\n") != 2:
+        raise SystemExit("self-test: the l3 DaemonSet does not read the host file in both probes")
+    open(path, "w").write(t.replace("    - /tmp/pod-shared/neutron-agent.ini\n", "    - /etc/neutron/l3_agent.ini\n"))
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != "--self-test"]
     root = os.path.abspath(args[0] if args else ".")
@@ -373,14 +507,14 @@ def main():
             sys.exit(1)
         print("OK: self-test")
         return
-    scanned, ncases, nrule, nident = run_checks(root)
+    scanned, ncases, nrule, nident, npr = run_checks(root)
     if failures:
         for f in failures:
             print("FAIL: " + f)
         sys.exit(1)
     print("OK: no `hostname --fqdn` outside the helper (%d files scanned); NODE_NAME from spec.nodeName in every container "
           "that runs it across %d render cases; the rule ran %d times and the written files matched the old output in %d "
-          "script(s)" % (scanned, ncases, nrule, nident))
+          "script(s); probes read the configured host (%d stand-in runs)" % (scanned, ncases, nrule, nident, npr))
 
 
 main()
