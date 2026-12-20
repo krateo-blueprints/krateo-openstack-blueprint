@@ -79,8 +79,9 @@ my_ip  = $hypervisor_address
 EOF
 
 {{- if and ( empty .Values.conf.nova.DEFAULT.host ) ( .Values.pod.use_fqdn.compute ) }}
+{{ include "helm-toolkit.scripts.agent_host" . }}
 tee > /tmp/pod-shared/nova-compute-fqdn.conf << EOF
 [DEFAULT]
-host = $(hostname --fqdn)
+host = ${agent_host}
 EOF
 {{- end }}

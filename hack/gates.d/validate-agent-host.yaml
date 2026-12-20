@@ -1,0 +1,11 @@
+# An agent's OpenStack host came from `hostname --fqdn` alone. In a tenant's virtual cluster the synced hostNetwork pod
+# has only *.cluster.local search domains, the command printed nothing and neutron-openvswitch-agent crash-looped on
+# `host = ` (empty). One rule, helm-toolkit.scripts.agent_host (the FQDN, else the node name, else refuse), is now the
+# only place the command runs; every container running it gets NODE_NAME from spec.nodeName; the rule is run under a
+# stand-in hostname. --self-test reinserts the command and drops the env, and both must be caught.
+name: "Agents take their host from the FQDN, else the node name, through one helper"
+job: capability-roles
+order: 152
+run: |
+  python3 hack/validate-agent-host.py --self-test .
+  python3 hack/validate-agent-host.py .

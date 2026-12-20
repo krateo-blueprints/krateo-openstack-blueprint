@@ -76,7 +76,8 @@ spec:
 {{ tuple $envAll "manila_share" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.share | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "manila" "container" "manila_share" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-          env: []
+          env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
           command:
             - /tmp/manila-share-init.sh
           volumeMounts:

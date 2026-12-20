@@ -131,10 +131,12 @@ pod:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
   use_fqdn:
-    # NOTE: Setting the option here to true will cause use $(hostname --fqdn)
-    # as the host name by default. If the short name is desired
-    # $(hostname --short), set the option to false. Specifying a host in the
-    # manila.conf via the conf section will supersede the value of this option.
+    # NOTE: Setting the option here to true uses the node's FQDN as the host
+    # name by default, and the Kubernetes node name when the FQDN is empty
+    # (helm-toolkit.scripts.agent_host: the same rule neutron, nova and libvirt
+    # use). If the short name is desired, set the option to false. Specifying a
+    # host in the manila.conf via the conf section will supersede the value of
+    # this option.
     share: true
   affinity:
     anti:

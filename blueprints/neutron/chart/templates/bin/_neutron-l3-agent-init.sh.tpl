@@ -18,8 +18,9 @@ set -ex
 
 {{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
 mkdir -p /tmp/pod-shared
+{{ include "helm-toolkit.scripts.agent_host" . }}
 tee > /tmp/pod-shared/neutron-agent.ini << EOF
 [DEFAULT]
-host = $(hostname --fqdn)
+host = ${agent_host}
 EOF
 {{- end }}

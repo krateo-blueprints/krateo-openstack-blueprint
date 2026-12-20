@@ -101,6 +101,7 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.agent.ovn_metadata | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "neutron_ovn_agent" "container" "neutron_ovn_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
             - name: NEUTRON_USER_UID
               value: "{{ .Values.pod.security_context.neutron_ovn_agent.pod.runAsUser }}"
           command:

@@ -125,8 +125,9 @@ spec:
 {{ tuple $envAll "neutron_openvswitch_agent" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.agent.ovs | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "neutron_ovs_agent" "container" "neutron_ovs_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-          {{- if .Values.conf.ovs_dpdk.enabled }}
           env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
+          {{- if .Values.conf.ovs_dpdk.enabled }}
             - name: UPDATE_DPDK_BOND_CONFIG
               valueFrom:
                 secretKeyRef:

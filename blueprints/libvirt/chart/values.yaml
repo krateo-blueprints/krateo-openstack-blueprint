@@ -76,27 +76,53 @@ conf:
     vnc_tls: '0'
     vnc_tls_x509_verify: '0'
   vencrypt:
-    cert_init_sh: "#!/bin/bash\nset -x\n\nHOSTNAME_FQDN=$(hostname --fqdn)\n\n# Script\
-      \ to create certs for each libvirt pod based on pod IP (by default).\ncat <<EOF\
-      \ | kubectl apply -f -\napiVersion: cert-manager.io/v1\nkind: Certificate\n\
-      metadata:\n  name: ${POD_NAME}-${TYPE}\n  namespace: ${POD_NAMESPACE}\n  ownerReferences:\n\
-      \    - apiVersion: v1\n      kind: Pod\n      name: ${POD_NAME}\n      uid:\
-      \ ${POD_UID}\nspec:\n  secretName: ${POD_NAME}-${TYPE}\n  commonName: ${POD_IP}\n\
-      \  usages:\n  - client auth\n  - server auth\n  dnsNames:\n  - ${HOSTNAME}\n\
-      \  - ${HOSTNAME_FQDN}\n  ipAddresses:\n  - ${POD_IP}\n  issuerRef:\n    kind:\
-      \ ${ISSUER_KIND}\n    name: ${ISSUER_NAME}\nEOF\n\nkubectl -n ${POD_NAMESPACE}\
-      \ wait --for=condition=Ready --timeout=300s \\\n  certificate/${POD_NAME}-${TYPE}\n\
-      \n# NOTE(mnaser): cert-manager does not clean-up the secrets when the certificate\n\
-      #               is deleted, so we should add an owner reference to the secret\n\
-      #               to ensure that it is cleaned up when the pod is deleted.\nkubectl\
-      \ -n ${POD_NAMESPACE} patch secret ${POD_NAME}-${TYPE} \\\n  --type=json -p='[{\"\
-      op\": \"add\", \"path\": \"/metadata/ownerReferences\", \"value\": [{\"apiVersion\"\
-      : \"v1\", \"kind\": \"Pod\", \"name\": \"'${POD_NAME}'\", \"uid\": \"'${POD_UID}'\"\
-      }]}]'\n\nkubectl -n ${POD_NAMESPACE} get secret ${POD_NAME}-${TYPE} -o jsonpath='{.data.tls\\\
-      .crt}' | base64 -d > /tmp/${TYPE}.crt\nkubectl -n ${POD_NAMESPACE} get secret\
-      \ ${POD_NAME}-${TYPE} -o jsonpath='{.data.tls\\.key}' | base64 -d > /tmp/${TYPE}.key\n\
-      kubectl -n ${POD_NAMESPACE} get secret ${POD_NAME}-${TYPE} -o jsonpath='{.data.ca\\\
-      .crt}' | base64 -d > /tmp/${TYPE}-ca.crt\n"
+    cert_init_sh: |
+      #!/bin/bash
+      set -x
+
+      {{ include "helm-toolkit.scripts.agent_host" . }}
+      HOSTNAME_FQDN=${agent_host}
+
+      # Script to create certs for each libvirt pod based on pod IP (by default).
+      cat <<EOF | kubectl apply -f -
+      apiVersion: cert-manager.io/v1
+      kind: Certificate
+      metadata:
+        name: ${POD_NAME}-${TYPE}
+        namespace: ${POD_NAMESPACE}
+        ownerReferences:
+          - apiVersion: v1
+            kind: Pod
+            name: ${POD_NAME}
+            uid: ${POD_UID}
+      spec:
+        secretName: ${POD_NAME}-${TYPE}
+        commonName: ${POD_IP}
+        usages:
+        - client auth
+        - server auth
+        dnsNames:
+        - ${HOSTNAME}
+        - ${HOSTNAME_FQDN}
+        ipAddresses:
+        - ${POD_IP}
+        issuerRef:
+          kind: ${ISSUER_KIND}
+          name: ${ISSUER_NAME}
+      EOF
+
+      kubectl -n ${POD_NAMESPACE} wait --for=condition=Ready --timeout=300s \
+        certificate/${POD_NAME}-${TYPE}
+
+      # NOTE(mnaser): cert-manager does not clean-up the secrets when the certificate
+      #               is deleted, so we should add an owner reference to the secret
+      #               to ensure that it is cleaned up when the pod is deleted.
+      kubectl -n ${POD_NAMESPACE} patch secret ${POD_NAME}-${TYPE} \
+        --type=json -p='[{"op": "add", "path": "/metadata/ownerReferences", "value": [{"apiVersion": "v1", "kind": "Pod", "name": "'${POD_NAME}'", "uid": "'${POD_UID}'"}]}]'
+
+      kubectl -n ${POD_NAMESPACE} get secret ${POD_NAME}-${TYPE} -o jsonpath='{.data.tls\.crt}' | base64 -d > /tmp/${TYPE}.crt
+      kubectl -n ${POD_NAMESPACE} get secret ${POD_NAME}-${TYPE} -o jsonpath='{.data.tls\.key}' | base64 -d > /tmp/${TYPE}.key
+      kubectl -n ${POD_NAMESPACE} get secret ${POD_NAME}-${TYPE} -o jsonpath='{.data.ca\.crt}' | base64 -d > /tmp/${TYPE}-ca.crt
     issuer:
       kind: ClusterIssuer
       name: ca-clusterissuer
