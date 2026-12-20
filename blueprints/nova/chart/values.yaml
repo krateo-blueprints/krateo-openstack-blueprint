@@ -2990,6 +2990,8 @@ pod:
     # route to. hack/validate-hostnetwork-services.py refuses any Service selecting a hostNetwork pod.
     novncproxy: false
   use_fqdn:
+    # The agent host is the node FQDN, else the Kubernetes node name when the FQDN
+    # is empty (helm-toolkit.scripts.agent_host).
     compute: true
 rbd_pool:
   app_name: nova-vms

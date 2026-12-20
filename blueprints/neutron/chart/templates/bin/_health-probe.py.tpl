@@ -57,6 +57,12 @@ log.logging.basicConfig(level=log.{{ .Values.health_probe.logging.level }})
 
 
 def _get_hostname(use_fqdn):
+    # The host the agent registered under: its configured `host`, which for
+    # an agent started with use_fqdn is the drop-in its init wrote (FQDN, else
+    # the node name). Only when none is configured is it recomputed.
+    configured_host = cfg.CONF.host
+    if configured_host:
+        return configured_host
     if use_fqdn:
         return socket.getfqdn()
     return socket.gethostname()
@@ -266,6 +272,8 @@ def test_rpc_liveness():
                                           required=False))
     cfg.CONF.register_cli_opt(cfg.BoolOpt('use-fqdn', default=False,
                                           required=False))
+    # `host` is in neutron.conf and the init's drop-in; the probe reads it.
+    cfg.CONF.register_opt(cfg.StrOpt('host'))
 
     cfg.CONF(sys.argv[1:])
 

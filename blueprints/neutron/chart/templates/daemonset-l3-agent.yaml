@@ -26,6 +26,10 @@ exec:
     - /etc/neutron/l3_agent.ini
     - --agent-queue-name
     - l3_agent
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -45,6 +49,10 @@ exec:
     - --agent-queue-name
     - l3_agent
     - --liveness-probe
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -111,6 +119,8 @@ spec:
 {{ tuple $envAll "neutron_l3" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.agent.l3 | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "neutron_l3_agent" "container" "neutron_l3_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
           command:
             - /tmp/neutron-l3-agent-init.sh
           volumeMounts:

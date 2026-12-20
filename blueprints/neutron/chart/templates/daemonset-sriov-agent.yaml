@@ -24,6 +24,10 @@ exec:
 {{- end }}
     - --config-file
     - /etc/neutron/sriov_agent.ini
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -90,6 +94,8 @@ spec:
 {{ tuple $envAll "neutron_sriov_agent_init" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.agent.sriov | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "neutron_sriov_agent" "container" "neutron_sriov_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
           command:
             - /tmp/neutron-sriov-agent-init.sh
           volumeMounts:

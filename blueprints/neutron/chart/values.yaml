@@ -2764,6 +2764,8 @@ pod:
         key: node-role.kubernetes.io/control-plane
         operator: Exists
   use_fqdn:
+    # The agent host is the node FQDN, else the Kubernetes node name when the FQDN
+    # is empty (helm-toolkit.scripts.agent_host).
     neutron_agent: true
 release_group: null
 secrets:

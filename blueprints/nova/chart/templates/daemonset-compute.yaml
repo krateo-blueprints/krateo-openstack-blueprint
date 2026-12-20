@@ -40,6 +40,10 @@ exec:
     - /etc/nova/nova.conf.d
     - --service-queue-name
     - compute
+    {{- if and ( empty .Values.conf.nova.DEFAULT.host ) ( .Values.pod.use_fqdn.compute ) }}
+    - --config-file
+    - /tmp/pod-shared/nova-compute-fqdn.conf
+    {{- end }}
     {{- if .Values.pod.use_fqdn.compute }}
     - --use-fqdn
     {{- end }}
@@ -111,6 +115,7 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.compute | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "nova" "container" "nova_compute_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
             - name: NOVA_USER_UID
               value: "{{ .Values.pod.security_context.nova.pod.runAsUser }}"
           command:

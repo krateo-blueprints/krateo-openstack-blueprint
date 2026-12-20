@@ -26,6 +26,10 @@ exec:
     - /etc/neutron/neutron_vpnaas.conf
     - --config-file
     - /etc/neutron/neutron_ovn_vpn_agent.ini
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -45,6 +49,10 @@ exec:
     - --config-file
     - /etc/neutron/neutron_ovn_vpn_agent.ini
     - --liveness-probe
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -110,6 +118,7 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.agent.ovn_vpn | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "ovn_vpn_agent" "container" "ovn_vpn_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
             - name: NEUTRON_USER_UID
               value: "{{ .Values.pod.security_context.ovn_vpn_agent.pod.runAsUser }}"
           command:

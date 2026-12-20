@@ -26,6 +26,10 @@ exec:
     - /etc/neutron/dhcp_agent.ini
     - --agent-queue-name
     - dhcp_agent
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -44,6 +48,10 @@ exec:
     - /etc/neutron/dhcp_agent.ini
     - --agent-queue-name
     - dhcp_agent
+{{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
+    - --config-file
+    - /tmp/pod-shared/neutron-agent.ini
+{{- end }}
 {{- if .Values.pod.use_fqdn.neutron_agent }}
     - --use-fqdn
 {{- end }}
@@ -124,6 +132,8 @@ spec:
 {{ tuple $envAll "neutron_dhcp" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.agent.dhcp | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "neutron_dhcp_agent" "container" "neutron_dhcp_agent_init" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          env:
+{{ include "helm-toolkit.snippets.agent_host_env" $envAll | indent 12 }}
           command:
             - /tmp/neutron-dhcp-agent-init.sh
           volumeMounts:
