@@ -23,6 +23,8 @@ spec:
   resources:
     requests:
       storage: {{ .Values.volume.backup.size }}
+  {{- if ne .Values.volume.backup.class_name "default" }}
   storageClassName: {{ .Values.volume.backup.class_name }}
+  {{- end }}
 {{- end }}
 

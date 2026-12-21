@@ -19,6 +19,9 @@ there is nothing it delivers to render with; the chart renders as the documented
 hack/share-backend-operator-example.yaml (krateo.shareBackend unmanaged, one CephFS-native backend). For every other
 chart: no arguments, so its render is the command it always was, byte for byte.
 
+swift and ironic each require one value that is a fact of the cluster and has no default. The umbrella delivers none, so
+they render with the placeholders in hack/required-values-example.yaml.
+
 The component is the staged chart's Chart.yaml `name`, which equals its blueprint directory for every chart here, so a
 gate need not thread the name through its staging. Raises GateValuesError when the umbrella cannot be rendered: a gate
 must fail, never render cinder's refusal and call that a measurement.
@@ -73,6 +76,19 @@ def shared_filesystem_components(root=ROOT):
 
 
 SHARE_BACKEND_EXAMPLE = os.path.join("hack", "share-backend-operator-example.yaml")
+REQUIRED_VALUES = os.path.join("hack", "required-values-example.yaml")
+
+
+def required_values(root=ROOT):
+    """{component: values} for the charts that refuse to render without a value no default can carry."""
+    try:
+        with open(os.path.join(root, REQUIRED_VALUES)) as f:
+            v = yaml.safe_load(f)
+    except OSError as e:
+        raise GateValuesError("cannot read %s: %s" % (REQUIRED_VALUES, e))
+    if not isinstance(v, dict) or not v:
+        raise GateValuesError("%s names no component" % REQUIRED_VALUES)
+    return v
 
 
 def values_for(component, root=ROOT):
@@ -95,8 +111,8 @@ def values_for(component, root=ROOT):
         _cache[key] = v
         return v
     if component not in block_storage_components(root):
-        _cache[key] = {}
-        return {}
+        _cache[key] = required_values(root).get(component) or {}
+        return _cache[key]
     import importlib.util
     spec = importlib.util.spec_from_file_location("umbrella_spec", os.path.join(root, "hack", "umbrella_spec.py"))
     us = importlib.util.module_from_spec(spec)

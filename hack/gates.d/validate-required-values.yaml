@@ -1,0 +1,8 @@
+# A default that belongs to one cluster (a StorageClass name, a cluster DNS address) leaves claims Pending or fails when a
+# bare-metal node boots. Every component chart is scanned, so the next vendored chart cannot bring one in.
+name: "No chart ships a default that belongs to one cluster"
+job: capability-roles
+order: 494
+run: |
+  python3 hack/validate-required-values.py --self-test
+  python3 hack/validate-required-values.py .

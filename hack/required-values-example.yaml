@@ -1,0 +1,14 @@
+# The values a gate renders a chart with when that chart requires a value no default can carry (hack/gate_values.py).
+#
+# swift and ironic refuse to render without them: a ReadWriteMany StorageClass and a DNS server are facts of one cluster.
+# A gate that renders every chart at its defaults would render the refusal and measure nothing else, so it passes these.
+# They are placeholders for a render, never for an install: no cluster has this class, and 192.0.2.0/24 is reserved for
+# documentation. hack/validate-required-values.py checks that each entry is still required and is enough.
+swift:
+  ring:
+    shared_storage:
+      storageClassName: example-rwx
+ironic:
+  network:
+    pxe:
+      neutron_subnet_dns_nameserver: 192.0.2.53

@@ -1131,7 +1131,8 @@ conf:
 
 conversion:
   volume:
-    class_name: general
+    # `default` leaves storageClassName unset, so the claim takes the cluster's default class.
+    class_name: default
     size: 50Gi
     access_mode: ReadWriteOnce
 
@@ -1145,7 +1146,8 @@ backup:
       osd: null
   posix:
     volume:
-      class_name: general
+      # `default` leaves storageClassName unset, so the claim takes the cluster's default class.
+      class_name: default
       size: 10Gi
 
 dependencies:

@@ -24,6 +24,8 @@ spec:
   resources:
     requests:
       storage: {{ .Values.conversion.volume.size }}
+  {{- if ne .Values.conversion.volume.class_name "default" }}
   storageClassName: {{ .Values.conversion.volume.class_name }}
+  {{- end }}
 {{- end }}
 {{- end }}

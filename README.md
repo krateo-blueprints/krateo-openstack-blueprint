@@ -438,7 +438,7 @@ It needs all four node labels, like `profile: full`: neutron's L3, DHCP and meta
 | `ironic` | an interface named `ironic-pxe` on each conductor node — the bare-metal provisioning NIC | `ironic-conductor-init` exits 1 with `Could not find IP for pxe to bind to`; the pod sits in `Init:CrashLoopBackOff` |
 | `manila` | `shared-filesystem`: a share backend that runs on the airshipit image. None is provided yet (CephFS comes with #308); `componentValues.manila.krateo.shareBackend: unmanaged` with your own backend under `conf.manila` | its Composition reports the render error *manila needs a share backend, and none is configured (#426)*. Before the fix: `manila-share` stayed `Running` with its service thread dead on `FileNotFoundError: 'ip'`, and from 0.3.74 its probe reported *no ESTABLISHED connection to RabbitMQ* |
 | `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>` | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
-| `swift` | a StorageClass offering `ReadWriteMany` (upstream uses an `nfs-provisioner` default this repo does not ship) | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
+| `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
 
 **Why the choice is yours and not ours.** Measured on a 4-node GKE install of `profile: full`:
 six pods at 14 restarts in `Init` plus four `Pending`, none of which could ever become `Ready` on
@@ -635,28 +635,11 @@ itself is kept (`keep_pvc`) until you delete it.
 
 ## swift needs a ReadWriteMany StorageClass
 
-swift's ring is a shared volume across its pods, so its PVC asks for `ReadWriteMany`:
-
-```yaml
-# blueprints/swift/chart/values.yaml -- upstream's default, unchanged here
-ring:
-  shared_storage:
-    storageClassName: nfs-provisioner
-```
-
-**That default is upstream openstack-helm's, byte-for-byte**, and it is reasonable where an
-openstack-helm deployment runs its own NFS provisioner. It is not reasonable everywhere, and
-nothing in this blueprint provides one. On a stock GKE cluster the PVC never binds:
-
-```
-PVC swift-shared-storage  accessModes=[ReadWriteMany]  storageClassName=nfs-provisioner
-  ProvisioningFailed x42: storageclass.storage.k8s.io "nfs-provisioner" not found
--> 4 x swift-storage Pending, swift never Ready
-```
-
-A cluster's default class is usually block storage, which **cannot do RWX at all**. For example, GKE's default
-`standard-rwo` can't, and its RWX-capable classes are Filestore-backed and not the default. Other platforms differ in
-names, not in this.
+swift's ring is a shared volume across its pods, so its PVC asks for `ReadWriteMany`. A cluster's default class is
+usually block storage, which **cannot do RWX at all**, and no class name exists on every cluster. So
+`ring.shared_storage.storageClassName` has no default, and swift refuses to render without it, naming the key. Upstream's
+default, `nfs-provisioner`, left the claim `Pending` on every cluster without a class of that name (42 failed attempts in
+one measured install, four `swift-storage` pods never started).
 
 So **before selecting swift, make sure the cluster has an RWX StorageClass, and name it**:
 
@@ -669,10 +652,12 @@ spec:
           storageClassName: <your-rwx-class>    # whatever your platform calls it
 ```
 
-It is a values key, so this needs no change to the chart and no divergence from upstream — only
-the knowledge that the default assumes infrastructure your cluster may not have. Nothing checks
-it: an unbound PVC leaves pods `Pending` with an event on the PVC, which is quieter than it
-sounds if you are watching Composition readiness rather than individual pods.
+The chart checks that a name is given, not that the class exists or provides `ReadWriteMany`: a wrong name still leaves
+the claim `Pending`, with an event on the PVC.
+
+**Upgrading an install that already runs swift:** set `componentValues.swift.ring.shared_storage.storageClassName` to the
+class its volume uses now (`nfs-provisioner` if you never set one) **before** you upgrade. Until it is set, swift stays at
+its current release and reports the refusal.
 
 **gnocchi no longer depends on this.** Its metric store briefly used swift for exactly the reason
 swift looked attractive — it is a component this blueprint provides — and moved to redis once the
@@ -703,6 +688,11 @@ spec:
       volume:
         class_name: my-class
 ```
+
+The optional claims follow the same rule: MariaDB's backup (`volume.backup.class_name`) and cinder's backup and conversion
+volumes (`backup.posix.volume.class_name`, `conversion.volume.class_name`) take the cluster's default class unless you name
+one. All three are off by default. They used to name upstream's `general`. A claim's class cannot be changed, so an install
+that has one of them with a class called `general` must set that name before it upgrades.
 
 **Up to and including 0.3.35, both stored their data on the node**: MariaDB at `/tmp/mysql-data`
 and RabbitMQ at `/var/lib/rabbitmq`. On those releases a pod that lands on another node does not
@@ -765,6 +755,25 @@ once a minute, because two writers use two API versions (measured upgrading 0.3.
 
 CI runs the whole sequence against each released 0.3.35 chart with real data in it
 (`hack/smoke-migrate-to-pvc.sh`). It also checks that an emptied node path is refused.
+
+## ironic's cleaning network needs a DNS server
+
+The Job that creates ironic's cleaning network gives the subnet a DNS server, which the bare-metal nodes use while they are
+cleaned and deployed. It must be reachable from that network, so `network.pxe.neutron_subnet_dns_nameserver` has no default
+and ironic refuses to render without it. The earlier default was one cluster's internal DNS address.
+
+```yaml
+spec:
+  componentValues:
+    ironic:
+      network:
+        pxe:
+          neutron_subnet_dns_nameserver: <your DNS server>
+```
+
+To create the network yourself, switch the Job off with `manifests.job_manage_cleaning_network: false`; then the value is
+not needed. **Upgrading an install that already runs ironic:** set it before you upgrade. The Job creates the subnet only
+when it does not exist, so on an existing install the value changes nothing in neutron.
 
 ## Cluster size
 

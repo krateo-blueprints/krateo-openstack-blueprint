@@ -82,11 +82,13 @@ preconditions:
   - component: swift
     capability: rwx-storage-class
     requires: >-
-      A StorageClass that provides ReadWriteMany, for the swift-shared-storage PVC. Upstream
-      satisfies this with an nfs-provisioner default that this repo does not ship, and GKE's
+      A StorageClass that provides ReadWriteMany, for the swift-shared-storage PVC, named in
+      ring.shared_storage.storageClassName. The chart has no default for it and refuses to render
+      without it. Upstream's default, nfs-provisioner, is a class this repo does not ship, and GKE's
       standard class is ReadWriteOnce only.
     symptom: >-
-      swift-ring-builder and the swift-storage pods stay Pending and swift-proxy stays in Init.
+      With no class named, the Composition reports the refusal. With a class that does not exist or
+      cannot do ReadWriteMany, swift-ring-builder and the swift-storage pods stay Pending and swift-proxy stays in Init.
       Unchanged by node count -- measured identically on six nodes and on two -- because what is
       missing is the StorageClass and not capacity.
     check: kubectl get storageclass -o custom-columns=NAME:.metadata.name,PROVISIONER:.provisioner
