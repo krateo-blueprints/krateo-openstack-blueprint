@@ -98,13 +98,25 @@ def block_storage_components(root: Path):
     return {c["name"] for c in umbrella(root).get("components") or [] if "block-storage" in (c.get("requires") or [])}
 
 
-def share_values(root: Path, component: str):
-    """The operator share-backend values hack/gate_values.py renders a shared-filesystem chart with."""
+def load_gate_values(root: Path):
     import importlib.util
     spec = importlib.util.spec_from_file_location("gate_values", str(root / "hack" / "gate_values.py"))
     gv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gv)
-    v = gv.values_for(component, str(root))
+    return gv
+
+
+def merged(base, extra):
+    """`extra` laid over `base`, recursively over mappings."""
+    out = dict(base or {})
+    for k, v in (extra or {}).items():
+        out[k] = merged(out.get(k), v) if isinstance(v, dict) and isinstance(out.get(k), (dict, type(None))) else v
+    return out
+
+
+def share_values(root: Path, component: str):
+    """The operator share-backend values hack/gate_values.py renders a shared-filesystem chart with."""
+    v = load_gate_values(root).values_for(component, str(root))
     if not v:
         sys.exit(f"FAIL: hack/gate_values.py gives {component} no values, so its refusal would be all this gate sees")
     return v
@@ -357,6 +369,7 @@ def main() -> int:
     # helm template accepts and helm install refuses. Besides the modes this gate checks references in, each chart is
     # rendered once more as the umbrella delivers it (its spec from compositions.yaml), checked for identity only.
     ri = load_render_identity(root)
+    required = load_gate_values(root).required_values(str(root))
     ledger = ri.Ledger("validate-pod-references")
     generated_roots = {i["secret"] for i in (umbrella(root).get("credentials") or {}).get("items") or []
                        if i.get("source") != "provided"}
@@ -374,12 +387,13 @@ def main() -> int:
                 # backend, the same values every other gate renders it with (hack/gate_values.py).
                 modes = [("operator share backend", None, share_values(root, component))]
             else:
-                modes = [("", None, None)]
+                modes = [("", None, required.get(component))]
             if component not in vary and component != PLANT_DROP:
                 for (c, js), profs in sorted(as_delivered.items()):
                     if c == component:
+                        # swift and ironic (#548) also need the one value only the operator knows.
                         modes.append(("as the umbrella delivers it, profile %s" % "/".join(profs), "umbrella",
-                                      json.loads(js)))
+                                      merged(json.loads(js), required.get(component))))
             for label, backend, values in modes:
                 tag = f"{component} ({label})" if label else component
                 try:
