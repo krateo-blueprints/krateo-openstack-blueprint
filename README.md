@@ -2073,13 +2073,13 @@ spec:
 
 **The order of an install.** One `Openstack` spec holding `kogCredentials.enabled` and `external.networks` works. Install it first:
 it creates the `openstack-kog-clouds` Secret that neutron-kog needs. Then install neutron-kog 0.2.0 or later in the release's
-namespace with `authBridge.cloudsSecret: openstack-kog-clouds`. Until its CRDs are served the networks are deferred, not
+namespace with `authBridge.cloudsSecret: openstack-kog-clouds` and `authBridge.osInterface: internal`. Until its CRDs are served the networks are deferred, not
 refused: nothing of neutron-kog's is rendered, everything else installs, and the umbrella reports `Ready=False` (Creating) with
 the reason "waiting for neutron-kog's CRDs", listing the networks in the ConfigMap `openstack-external-networks-pending`. The
 networks appear on the first reconcile after the CRDs exist, and their subnets one reconcile after that.
 
 **What the neutron-kog operator needs.** neutron-kog 0.2.0 or later, installed in the release's namespace, with
-`authBridge.cloudsSecret: openstack-kog-clouds` (README "Driving this OpenStack with Krateo KOG operators"). Provider
+`authBridge.cloudsSecret: openstack-kog-clouds` and `authBridge.osInterface: internal` (README "Driving this OpenStack with Krateo KOG operators"). Provider
 attributes are admin-only, so the networks are created with the admin clouds.yaml `kogCredentials.enabled` renders. The CRs'
 `NeutronNetworkConfiguration` and `NeutronSubnetConfiguration` (`openstack-external-networks`) point at a Secret holding a
 placeholder token, which the operator's auth proxy replaces. On a cluster, the render is refused while the neutron-kog CRDs
@@ -2203,6 +2203,7 @@ Set each KOG to these names (read from each KOG chart's default branch, 2026-11-
 | neutron-kog | `authBridge.cloudsSecret` | `neutron-clouds` | `openstack-kog-clouds` |
 | glance-kog | `authBridge.cloudsSecret` | `glance-clouds` | `openstack-kog-clouds` |
 | cinder-kog | `authBridge.cloudsSecret` | `cinder-clouds` | `openstack-kog-clouds` |
+| all four proxies | `authBridge.osInterface` | `internal` | `internal`, set explicitly: the KOGs run in the same cluster as this OpenStack, so they use its internal endpoints. neutron-kog and keystone-kog are dropping this default, and an install that leaves it unset will then be refused ([openstack-neutron-operator-kog#52](https://github.com/krateo-blueprints/openstack-neutron-operator-kog/issues/52)). |
 | all four proxies | `authBridge.osCloud` | `openstack` | leave the default. The key `clouds.yaml` is fixed: the proxy mounts the Secret at `/etc/openstack` and reads that file. |
 | nova-kog | `nova.url` (chart value, required) | empty | the `nova_url` of `openstack-kog-endpoints`: `kubectl -n openstack get configmap openstack-kog-endpoints -o jsonpath='{.data.nova_url}'` |
 | nova-kog | `spec.authentication.apiKey.tokenRef` on each `<Kind>Configuration` | sample: `nova-token` / `krateo-system` / `token` | name `openstack-kog-token`, namespace the Openstack release's, key `token` |
@@ -2265,7 +2266,8 @@ namespace, as the others:
 ```bash
 helm upgrade --install openstack-cinder-provider-kog \
   oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.1.0 \
-  -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds
+  -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds \
+  --set authBridge.osInterface=internal
 ```
 
 Its catalog service type is `block-storage`, which keystoneauth matches to the `volumev3` entry the blueprint registers.
