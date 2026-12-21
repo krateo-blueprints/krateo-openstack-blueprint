@@ -51,7 +51,7 @@ ordered, readiness-gated rollout that avoids the all-at-once race.
   the `blueprintContract` surface.
 - `examples/` — one-Composition-per-component identity/compute manifests plus the single
   `Openstack` orchestrator manifest.
-- `kagent/` — the `openstack-blueprint-expert` kagent SME (Agent CR + ModelConfig) that
+- `kagent/` — the `openstack-blueprint-expert` kagent SME (Agent CR) that
   can read and drive an install.
 - `hack/gen-componentvalues-schema.py` — regenerates the orchestrator's
   `componentValues` schema from every component chart schema (CI enforces it is in sync).

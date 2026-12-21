@@ -14,17 +14,17 @@ orchestrator rolls the components out in dependency order), then optionally add
 the [`openstack-blueprint-expert`](../kagent) kagent agent so an LLM can read
 and drive it.
 
-For cluster-specific notes (image pre-loading, compute on QEMU, Horizon over a
-LoadBalancer, teardown) see [`quickstart-kind.md`](../quickstart-kind.md) and
-[`quickstart-gke.md`](../quickstart-gke.md). This page is the happy path:
-**umbrella up → kagent.**
+**Start on a local kind cluster:** [`quickstart-kind.md`](../quickstart-kind.md) needs no cloud
+account and covers the identity plane, including image pre-loading. For a larger cluster with the
+compute plane, [`quickstart-gke.md`](../quickstart-gke.md) is one worked example (compute on QEMU,
+Horizon over a LoadBalancer, teardown). This page is the happy path: **umbrella up → kagent.**
 
 ## Prerequisites
 
 A Kubernetes cluster with `kubectl` access plus Helm 3 and Krateo's
 `core-provider`. The identity plane runs on kind (Apple Silicon supported);
-the compute and bare-metal planes need an amd64 cluster — see the GKE
-quickstart.
+the compute and bare-metal planes need an amd64 cluster, from any provider,
+whose nodes have the Open vSwitch kernel module.
 
 ```sh
 helm repo add jetstack https://charts.jetstack.io
@@ -140,7 +140,7 @@ kubectl -n openstack run osclient --rm -it --restart=Never \
   --overrides='{"spec":{"containers":[{"name":"osclient","image":"quay.io/airshipit/openstack-client:2025.1-ubuntu_jammy","stdin":true,"tty":true,"command":["openstack","token","issue"],"envFrom":[{"secretRef":{"name":"keystone-keystone-admin"}}]}]}}'
 ```
 
-For the compute plane (`profile: full` on GKE) also try `compute service
+For the compute plane (`profile: full`) also try `compute service
 list`, `hypervisor list`, `network agent list`, and log in to Horizon as
 `admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`. See [`quickstart-gke.md`](../quickstart-gke.md).
 
@@ -152,38 +152,12 @@ reads the live `Openstack` / `Composition` / `CompositionDefinition` objects,
 explains the two-pass engine, and can patch `spec.componentValues` to
 (re)configure a component (with confirmation).
 
-```sh
-kubectl create ns kagent --dry-run=client -o yaml | kubectl apply -f -
-
-helm upgrade --install kagent-crds \
-  oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds \
-  --version 0.9.6 --namespace kagent --wait --timeout 5m
-
-helm upgrade --install kagent \
-  oci://ghcr.io/kagent-dev/kagent/helm/kagent \
-  --version 0.9.6 --namespace kagent \
-  --set providers.default=anthropic \
-  --set providers.anthropic.model=claude-sonnet-4-6 \
-  --timeout 10m
-```
-
-The agent ships referencing a `GeminiVertexAI` ModelConfig named
-`vertex-gemini`. Either create that (one-time GCP prep + `kagent-vertex`
-secret, see [`kagent/README.md`](../kagent/README.md)) and apply both files, or
-point the agent at the chart's auto-created `default-model-config` for whatever
-provider you set above:
+Install kagent with the model provider of your choice, as in
+[`kagent/README.md`](../kagent/README.md#1-install-kagent). The agent uses the `default-model-config`
+that kagent's chart creates for that provider, so only the agent is left to apply:
 
 ```sh
-# Option A — Vertex Gemini (what the repo ships)
-kubectl -n kagent create secret generic kagent-vertex \
-  --from-file=key.json=$HOME/Downloads/<your-sa-key>.json
-$EDITOR kagent/modelconfig-vertex-gemini.yaml         # set projectID + location
-kubectl apply -f kagent/modelconfig-vertex-gemini.yaml
 kubectl apply -f kagent/agent-openstack-expert.yaml
-
-# Option B — reuse the provider you installed kagent with
-sed 's/modelConfig: vertex-gemini/modelConfig: default-model-config/' \
-  kagent/agent-openstack-expert.yaml | kubectl apply -f -
 ```
 
 ```sh

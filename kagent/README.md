@@ -29,11 +29,27 @@ recipe.
 
 ### 1. Install kagent
 
-Pulled directly from the GHCR OCI registry — no `helm repo add` needed.
-Verified working on kagent v0.9.6.
+Pulled directly from the GHCR OCI registry — no `helm repo add` needed. The commands use
+kagent v0.9.6.
+
+First choose the model provider, and create the Secret its credential is read from:
+
+| `PROVIDER`    | Secret name           | Secret key            | Runs against                          |
+|---------------|-----------------------|-----------------------|---------------------------------------|
+| `anthropic`   | `kagent-anthropic`    | `ANTHROPIC_API_KEY`   | Anthropic API                         |
+| `openAI`      | `kagent-openai`       | `OPENAI_API_KEY`      | OpenAI API                            |
+| `azureOpenAI` | `kagent-azure-openai` | `AZUREOPENAI_API_KEY` | Azure OpenAI (needs an endpoint too)  |
+| `gemini`      | `kagent-gemini`       | `GOOGLE_API_KEY`      | Gemini API                            |
+| `ollama`      | none                  | none                  | a model you host                      |
 
 ```bash
+PROVIDER=        # one of the names above
+MODEL=           # a model that provider offers
+
 kubectl create ns kagent --dry-run=client -o yaml | kubectl apply -f -
+
+# Not for ollama. The key is read from a file, so it does not reach your shell history.
+kubectl -n kagent create secret generic <secret-name> --from-file=<secret-key>=<file-with-the-key>
 
 helm upgrade --install kagent-crds \
   oci://ghcr.io/kagent-dev/kagent/helm/kagent-crds \
@@ -42,66 +58,23 @@ helm upgrade --install kagent-crds \
 helm upgrade --install kagent \
   oci://ghcr.io/kagent-dev/kagent/helm/kagent \
   --version 0.9.6 --namespace kagent \
-  --set providers.default=anthropic \
-  --set providers.anthropic.model=claude-sonnet-4-6 \
+  --set providers.default="${PROVIDER:?choose a provider}" \
+  --set providers."$PROVIDER".model="${MODEL:?choose a model}" \
   --timeout 10m
 ```
 
-Swap `providers.default` for `openAI`, `gemini`, `azureOpenAI`, or `ollama` if
-you want a non-Anthropic auto-`ModelConfig`. The chart auto-creates a
-`ModelConfig` named `default-model-config` matching whichever provider you
-pick.
+`azureOpenAI` and `ollama` also need the address they run at: see `providers.<name>.config` in the
+kagent chart's values.
 
-### 2. ModelConfig: Gemini on Vertex AI (what this repo ships)
+### 2. ModelConfig
 
-The Agent here references a `ModelConfig` named **`vertex-gemini`** of kind
-`GeminiVertexAI` (see
-[`modelconfig-vertex-gemini.yaml`](./modelconfig-vertex-gemini.yaml)). We use
-Vertex rather than the chart's auto-created provider so the agent runs on
-GCP-managed Gemini with service-account auth.
+The Agent uses **`default-model-config`**, the `ModelConfig` the kagent chart creates for the
+provider you chose, so there is nothing more to apply.
 
-**One-time GCP prep:**
-
-1. Enable the Vertex AI API on your GCP project.
-2. Create a service account (e.g. `kagent-vertex`) with role
-   **`roles/aiplatform.user`** (displayed as "Agent Platform User" in the
-   current GCP UI — same role ID, recent rebrand).
-3. Download a JSON key for the service account.
-
-**Create the secret** kagent will mount as `/creds/key.json`:
-
-```bash
-kubectl -n kagent create secret generic kagent-vertex \
-  --from-file=key.json=$HOME/Downloads/<your-sa-key>.json
-```
-
-**Edit and apply the `ModelConfig`**, setting `projectID` and `location` to
-your GCP project + region:
-
-```bash
-$EDITOR kagent/modelconfig-vertex-gemini.yaml   # set projectID and location
-kubectl apply -f kagent/modelconfig-vertex-gemini.yaml
-```
-
-The kagent controller's translator auto-injects `GOOGLE_CLOUD_PROJECT`,
-`GOOGLE_CLOUD_LOCATION`, `GOOGLE_GENAI_USE_VERTEXAI=true`, and
-`GOOGLE_APPLICATION_CREDENTIALS=/creds/key.json` into the agent pod, and mounts
-the `kagent-vertex` secret as a volume at `/creds/`. No further auth wiring
-required.
-
-#### Alternative providers
-
-| `spec.provider`     | secret name        | secret key            | notes                          |
-|---------------------|--------------------|-----------------------|--------------------------------|
-| `Anthropic`         | `kagent-anthropic` | `ANTHROPIC_API_KEY`   | direct Anthropic API           |
-| `OpenAI`            | `kagent-openai`    | `OPENAI_API_KEY`      |                                |
-| `Gemini`            | `kagent-gemini`    | `GOOGLE_API_KEY`      | AI Studio (not Vertex)         |
-| `GeminiVertexAI`    | `kagent-vertex`    | `key.json` (file)     | this repo                      |
-| `AnthropicVertexAI` | same shape         | `key.json` (file)     | Claude via Vertex Model Garden |
-
-Edit `spec.declarative.modelConfig` in
-[`agent-openstack-expert.yaml`](./agent-openstack-expert.yaml) if you swap
-providers.
+To use another one (a second provider, a gateway in front of several models, a provider the chart's
+`providers` does not cover), create your own
+[`ModelConfig`](https://kagent.dev/docs/kagent) in the `kagent` namespace and set its name as
+`spec.declarative.modelConfig` in [`agent-openstack-expert.yaml`](./agent-openstack-expert.yaml).
 
 ### 3. Built-in `kagent-tool-server`
 

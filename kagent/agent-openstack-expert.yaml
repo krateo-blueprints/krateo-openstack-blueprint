@@ -5,8 +5,9 @@
 #
 # Apply order:
 #   1. Install kagent (https://kagent.dev) into the cluster.
-#   2. Apply a kagent ModelConfig (Anthropic / OpenAI / Vertex / ...).
-#      This repo ships modelconfig-vertex-gemini.yaml (name: vertex-gemini).
+#      Its chart creates the ModelConfig this Agent uses, default-model-config,
+#      for the provider you choose at install time.
+#   2. To use another ModelConfig, set spec.declarative.modelConfig below.
 #   3. kubectl apply -f kagent/agent-openstack-expert.yaml
 #
 # The Agent uses the built-in kagent-tool-server (k8s_* + helm_* tools). The
@@ -34,7 +35,7 @@ spec:
   type: Declarative
   declarative:
     runtime: python
-    modelConfig: vertex-gemini
+    modelConfig: default-model-config
     promptTemplate:
       dataSources:
         - kind: ConfigMap
