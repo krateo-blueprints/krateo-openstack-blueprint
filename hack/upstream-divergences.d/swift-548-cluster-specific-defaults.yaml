@@ -1,0 +1,14 @@
+component: swift
+issue: 548
+reason: >-
+  Upstream names the StorageClass nfs-provisioner, which its own tooling creates and this repo does not ship, so the shared
+  ring volume stayed Pending on every other cluster. No class name exists everywhere, so the value is required.
+assertions:
+  - file: templates/pvc.yaml
+    present: 'ring.shared_storage.storageClassName is not set, and it has no default'
+    why: >-
+      The refusal. Without it an install with no class named asks for the cluster default, which usually cannot do ReadWriteMany.
+  - file: values.yaml
+    present: 'storageClassName: ""'
+    why: >-
+      A re-vendor brings nfs-provisioner back, and the refusal then never fires.

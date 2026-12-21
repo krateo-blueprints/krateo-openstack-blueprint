@@ -1,0 +1,14 @@
+component: cinder
+issue: 548
+reason: >-
+  Upstream's optional backup and conversion claims name the StorageClass general, which exists on no cluster by default.
+  `default` leaves the class unset, so the cluster's default class serves them.
+assertions:
+  - file: templates/pvc-backup.yaml
+    present: 'if ne .Values.backup.posix.volume.class_name "default"'
+    why: >-
+      Without it the claim asks for a class literally called default.
+  - file: templates/pvc-conversion.yaml
+    present: 'if ne .Values.conversion.volume.class_name "default"'
+    why: >-
+      Without it the claim asks for a class literally called default.
