@@ -13,6 +13,19 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **The defaults removed:** swift's `ring.shared_storage.storageClassName` (`nfs-provisioner`), MariaDB's
+  `volume.backup.class_name` and cinder's `backup.posix.volume.class_name` and `conversion.volume.class_name` (`general`),
+  and ironic's `network.pxe.neutron_subnet_dns_nameserver` (one cluster's DNS address). On a cluster without those classes
+  the claims stay `Pending`; a wrong DNS server fails only when a bare-metal node needs it.
+- **Now required, with a refusal that names the key:** swift's class, because the volume is shared by several pods and a default
+  class usually cannot do that, and ironic's DNS server, unless the Job that uses it is off.
+- **Now the cluster's default class:** the three optional claims, as MariaDB's and RabbitMQ's data volumes already do.
+- **Upgrading:** an install that runs swift or ironic must set its value before the upgrade: for swift the class its volume
+  uses now. An install with one of the three optional claims on a class called `general` must name it, because a claim's
+  class cannot be changed. All three are off by default.
+- **The guard:** `hack/validate-required-values.py` scans every component chart for a StorageClass name, and renders the two
+  refusals and the three claims. It fails on the previous main for all five values.
+
 - **The failure:** inside a tenant's virtual cluster (vcluster) neutron-openvswitch-agent crash-looped at startup with
   `Value for option host ... is not a valid host address` (an empty value), on two GKE runs. vcluster syncs the
   hostNetwork pod with `dnsPolicy: None` and only the `*.cluster.local` search domains, so the node's own search domains
