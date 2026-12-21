@@ -31,5 +31,8 @@ spec:
 {{- end }}
 
 {{- if .Values.manifests.pvc }}
+{{- if not .Values.ring.shared_storage.storageClassName }}
+{{- fail "\n\nring.shared_storage.storageClassName is not set, and it has no default.\n\nswift's rings are a volume shared by several pods, so it must name a StorageClass of this cluster that provides ReadWriteMany; a cluster's default class usually cannot. List them with `kubectl get storageclass`. On the Openstack Composition set componentValues.swift.ring.shared_storage.storageClassName. An install made with the earlier default sets nfs-provisioner here, the class its volume already uses.\n" }}
+{{- end }}
 {{ tuple .Values.ring.shared_storage.name .Values.ring.shared_storage.size .Values.ring.shared_storage.storageClassName | include "swift.pvc" }}
 {{- end }}

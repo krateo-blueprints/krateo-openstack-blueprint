@@ -25,6 +25,8 @@ spec:
   resources:
     requests:
       storage: {{ .Values.backup.posix.volume.size }}
+  {{- if ne .Values.backup.posix.volume.class_name "default" }}
   storageClassName: {{ .Values.backup.posix.volume.class_name }}
+  {{- end }}
 {{- end }}
 {{- end }}

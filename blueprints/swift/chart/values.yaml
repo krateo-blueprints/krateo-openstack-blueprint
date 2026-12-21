@@ -278,7 +278,9 @@ ring:
   #     weight: 100
   shared_storage:
     name: swift-shared-storage
-    storageClassName: nfs-provisioner
+    # Required, with no default: the rings are shared by several pods, so this must name a StorageClass that provides
+    # ReadWriteMany, and no name for one exists on every cluster. The chart refuses to render without it.
+    storageClassName: ""
     size: 1Gi
     mount_path: "/etc/swift-rings"
 

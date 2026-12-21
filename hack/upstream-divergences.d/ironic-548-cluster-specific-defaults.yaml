@@ -1,0 +1,14 @@
+component: ironic
+issue: 548
+reason: >-
+  Upstream gives the cleaning network's subnet the DNS address of one Kubernetes cluster (10.96.0.10), which bare-metal
+  nodes elsewhere cannot reach. The value is a fact of the site, so it is required while the Job that uses it is on.
+assertions:
+  - file: templates/job-manage-cleaning-network.yaml
+    present: 'network.pxe.neutron_subnet_dns_nameserver is not set, and it has no default'
+    why: >-
+      The refusal. Without it the Job passes an empty DNS server and fails inside the pod.
+  - file: values.yaml
+    present: 'neutron_subnet_dns_nameserver: ""'
+    why: >-
+      A re-vendor brings one cluster's address back, and the refusal then never fires.

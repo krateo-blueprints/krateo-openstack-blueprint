@@ -1,0 +1,10 @@
+component: mariadb
+issue: 548
+reason: >-
+  Upstream's optional backup claim names the StorageClass general, which exists on no cluster by default. `default` leaves
+  the class unset, as the chart's data volume already does.
+assertions:
+  - file: templates/mariadb-backup-pvc.yaml
+    present: 'if ne .Values.volume.backup.class_name "default"'
+    why: >-
+      Without it the claim asks for a class literally called default.

@@ -764,7 +764,8 @@ secrets:
         public: mariadb-tls-server
 volume:
   backup:
-    class_name: general
+    # `default` leaves storageClassName unset, so the claim takes the cluster's default class.
+    class_name: default
     enabled: true
     size: 5Gi
   chown_on_start: true

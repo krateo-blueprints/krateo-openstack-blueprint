@@ -13,6 +13,9 @@ limitations under the License.
 */}}
 
 {{- if .Values.manifests.job_manage_cleaning_network }}
+{{- if not .Values.network.pxe.neutron_subnet_dns_nameserver }}
+{{- fail "\n\nnetwork.pxe.neutron_subnet_dns_nameserver is not set, and it has no default.\n\nThe Job that creates the cleaning network gives its subnet this DNS server, so it must be one the bare-metal nodes reach from that network. On the Openstack Composition set componentValues.ironic.network.pxe.neutron_subnet_dns_nameserver, or switch the Job off with componentValues.ironic.manifests.job_manage_cleaning_network: false and create the network yourself. The Job creates the subnet only when it does not exist, so on an existing install the value changes nothing.\n" }}
+{{- end }}
 {{- $envAll := . }}
 
 {{- $serviceAccountName := "ironic-manage-cleaning-network" }}
