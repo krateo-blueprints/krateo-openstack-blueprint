@@ -43,7 +43,11 @@ capabilities:
           - patch
   - name: decommission
     title: Delete an OpenStack installation
-    description: Destructive operation; requires a step-up authenticated session.
+    # `acr` is a request to the platform, not a rule of this chart: Kubernetes does not tell an admission rule how a user
+    # signed in. Where the platform does not enforce it, whoever holds this capability deletes with an ordinary session.
+    description: >-
+      Destructive operation. It asks the platform for a step-up authenticated session; the platform enforces that where
+      its gated actions are on. This blueprint alone does not enforce it.
     enforcement: acr
     requiresAcr: "urn:krateo:loa:2"
     aggregateTo:
@@ -59,7 +63,9 @@ capabilities:
           - delete
   - name: compute-tier-guard
     title: Provision the compute tier only with approval
-    description: The full profile (compute tier) must carry an explicit approval annotation.
+    description: >-
+      The full profile (compute tier) must carry the approval annotation, and only a holder of approve-compute-tier
+      may set or change it.
     enforcement: abac
     aggregateTo:
       - operator
@@ -77,12 +83,36 @@ capabilities:
       match:
         kinds:
           - "Openstack"
-      # has() before `in`: an object with no annotations at all has no
-      # metadata.annotations key, and `in` on a missing key is an evaluation error. With
-      # failurePolicy Fail that still denies, but with "no such key: annotations" instead
-      # of the message below, which is what a portal shows the user (measured on kind).
+      # Two conditions. (1) The full profile carries the annotation. (2) Whoever adds it or changes its value holds the
+      # verb `approve` on this object. Up to 0.3.78 only (1) was checked, so whoever provisioned could approve it too.
+      # Removing it is open to all: that takes an approval away, and (1) then refuses the full profile. An update that
+      # leaves the annotation alone passes, so an approved installation is still edited by its users and controllers.
+      # has() before `in`: an object with no annotations at all has no metadata.annotations key, and `in` on a missing
+      # key is an evaluation error. With failurePolicy Fail that still denies, but with "no such key: annotations"
+      # instead of the message below, which is what a portal shows the user (measured on kind).
       celExpression: >-
-        !has(object.spec.profile) || object.spec.profile != 'full' ||
+        (!has(object.spec.profile) || object.spec.profile != 'full' ||
         (has(object.metadata.annotations) &&
-        'openstack.krateo.io/compute-approved' in object.metadata.annotations)
-      message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation."
+        'openstack.krateo.io/compute-approved' in object.metadata.annotations)) &&
+        (!has(object.metadata.annotations) ||
+        !('openstack.krateo.io/compute-approved' in object.metadata.annotations) ||
+        (oldObject != null && has(oldObject.metadata.annotations) &&
+        'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations &&
+        oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] ==
+        object.metadata.annotations['openstack.krateo.io/compute-approved']) ||
+        authorizer.requestResource.check('approve').allowed())
+      message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
+  - name: approve-compute-tier
+    title: Approve the compute tier
+    description: Set or change the annotation openstack.krateo.io/compute-approved, which the full profile needs.
+    enforcement: rbac
+    # Not operator or tenant-admin: they provision, and an approval by the same person approves nothing.
+    aggregateTo:
+      - org-admin
+    rules:
+      - apiGroups:
+          - composition.krateo.io
+        resources:
+          - openstacks
+        verbs:
+          - approve
