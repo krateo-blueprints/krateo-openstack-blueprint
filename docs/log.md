@@ -13,6 +13,14 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** on nodes whose containerd has no limit on open files (`LimitNOFILE=infinity`), every gnocchi-api pod was
+  OOM-killed at 1 GiB before it served a request, so gnocchi and ceilometer never became Ready.
+- **Why:** gnocchi-api is the only service here that uses uWSGI's own HTTP process (`--http`). That process reserves memory
+  for every connection it may open, and takes the number from the runtime: 1,073,741,816.
+- **Now:** `conf.api_max_open_files` in the gnocchi chart (65536) sets it with `--max-fd`. With the same image and a
+  1 GiB memory limit: OOM-killed without it, 10 MiB with it.
+- **Upgrading:** nothing to set. The gnocchi-api pods restart once.
+
 - **The defaults removed:** swift's `ring.shared_storage.storageClassName` (`nfs-provisioner`), MariaDB's
   `volume.backup.class_name` and cinder's `backup.posix.volume.class_name` and `conversion.volume.class_name` (`general`),
   and ironic's `network.pxe.neutron_subnet_dns_nameserver` (one cluster's DNS address). On a cluster without those classes
