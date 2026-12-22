@@ -1,6 +1,7 @@
 # designate-sink.sh shipped without its `function start () {` line and swift's bootstrap.sh assigned an unquoted
 # URL containing parentheses: both off by default, both rendered, neither noticed. Every rendered script parses.
 # gnocchi's resources-cleaner script had no #! line, so its CronJob never succeeded (#490): every script starts with one.
+# gnocchi-api was OOM-killed at its start where containerd sets no limit on open files: `uwsgi --http` needs --max-fd.
 name: "Every shell script a chart renders parses (bash -n) and starts with #!"
 job: job-hooks
 order: 130
