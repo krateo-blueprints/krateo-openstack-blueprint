@@ -36,6 +36,7 @@ function start () {
     --processes {{ .Values.conf.gnocchi.api.workers | default 2 }} \
     --need-app \
     --reload-on-rss {{ .Values.conf.api_worker_reload_on_rss_mb | int }} \
+    --max-fd {{ .Values.conf.api_max_open_files | int }} \
     --die-on-term \
     --honour-stdin
 }

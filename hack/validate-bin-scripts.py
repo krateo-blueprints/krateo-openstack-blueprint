@@ -13,12 +13,16 @@ container's command, so the kernel executes it, and without that line the kernel
 the CronJob had never succeeded, and no run of ours had yet crossed its 00:00 schedule. A line after a blank one is
 the same to the kernel. bash -c and `bash x.sh` fall back to reading such a file as a script, which is why swift's and
 heat's ran; the rule is the script's, not its caller's.
+And a script that starts uWSGI with its own HTTP process (`uwsgi --http`) says how many files it may open (`--max-fd`).
+That process reserves memory for each one up front and otherwise takes the number from the container runtime; where that has
+no limit, gnocchi-api was OOM-killed at 1 GiB before it served a request (2026-12-22). `http-socket` has no such process.
 A chart that fails to render, or a run that checked no script, fails: an empty input is not a pass.
 usage: validate-bin-scripts.py <repo> | --self-test
 """
 import base64
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -49,10 +53,25 @@ def shebang_problem(text):
     return "its first line is %r: the kernel executes a script only when its first two bytes are #!" % first
 
 
+def uwsgi_http_problem(text):
+    """None unless a command starts uWSGI's HTTP process without --max-fd. Comments and other commands do not count."""
+    code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#")).replace("\\\n", " ")
+    for line in code.splitlines():
+        if re.search(r"(^|[\s/])uwsgi\s", line) and re.search(r"\s--https?[\s=]", line) and not re.search(r"\s--max-fd[\s=]+\d*[1-9]", line):
+            return "`uwsgi --http` without --max-fd: it runs out of memory where the container runtime sets no limit on open files"
+    return None
+
+
 if "--self-test" in sys.argv:
     cases = [("#!/bin/bash\nset -ex\n", False), ("#!/usr/bin/env bash\n", False), ("\n#!/bin/bash\nset -ex\n", True),
              ("set -ex\nexit 0\n", True), ("# Licensed under the Apache License\n", True), ("", True), (" #!/bin/bash\n", True)]
     wrong = [(t, want) for t, want in cases if (shebang_problem(t) is not None) != want]
+    http = [("exec uwsgi \\\n  --http \"0.0.0.0:80\" \\\n  --master\n", True), ("exec uwsgi \\\n  --http \"0.0.0.0:80\" \\\n  --max-fd 65536\n", False),
+            ("/venv/bin/uwsgi --http=:80\n", True), ("uwsgi --http :80 --max-fd 0\n", True), ("exec uwsgi --ini /etc/x.ini\n", False),
+            ("uwsgi --http-socket :80\n", False), ("# uwsgi --http :80\n", False), ("python3 probe.py --http http://x\n", False),
+            ("uwsgi --http :80\necho --max-fd 5\n", True)]
+    wrong += [(t, want) for t, want in http if (uwsgi_http_problem(t) is not None) != want]
+    cases += http
     for t, want in wrong:
         print("WRONG: %r should %s" % (t, "be refused" if want else "pass"))
     print("self-test: %d case(s), %d wrong" % (len(cases), len(wrong)))
@@ -107,6 +126,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     bad = shebang_problem(val)
                     if bad:
                         failures.append("%s: %s/%s key %s: %s" % (name, d["kind"], d["metadata"]["name"], key, bad))
+                    bad = uwsgi_http_problem(val)
+                    if bad:
+                        failures.append("%s: %s/%s key %s: %s" % (name, d["kind"], d["metadata"]["name"], key, bad))
                     rc, err = bash_n(val)
                     if rc:
                         failures.append("%s: %s/%s key %s does not parse: %s" % (name, d["kind"], d["metadata"]["name"], key, err))
@@ -115,6 +137,9 @@ with tempfile.TemporaryDirectory() as tmp:
                     cmd = c.get("command") or []
                     if len(cmd) >= 3 and os.path.basename(cmd[0]) in ("bash", "sh") and cmd[1] == "-c":
                         checked += 1
+                        bad = uwsgi_http_problem(cmd[2])
+                        if bad:
+                            failures.append("%s: %s/%s container %s: %s" % (name, d["kind"], d["metadata"]["name"], c["name"], bad))
                         rc, err = bash_n(cmd[2])
                         if rc:
                             failures.append("%s: %s/%s container %s's inline script does not parse: %s"

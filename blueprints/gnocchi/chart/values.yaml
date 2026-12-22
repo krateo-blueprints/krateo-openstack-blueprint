@@ -496,6 +496,11 @@ conf:
   # minute of its catch-up. With 200, two workers stayed under 570 MiB in total over 2,400 such queries, and none was lost.
   # Upstream's "Clean excessive warnings logs" (5d3b5494, in no release) does not cure it: measured, the same growth.
   api_worker_reload_on_rss_mb: 200
+  # The most files and connections gnocchi-api may have open. uWSGI's HTTP process reserves memory for each one it is allowed, up
+  # front, and it takes that number from the container runtime. Where the runtime sets no limit (containerd with
+  # LimitNOFILE=infinity: 1,073,741,816), it is OOM-killed at 1 GiB before it serves a request. Measured with this image under a
+  # 1 GiB limit: killed without this setting, 10 MiB with it.
+  api_max_open_files: 65536
   apache: |
     Listen 0.0.0.0:{{ tuple "metric" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
 
