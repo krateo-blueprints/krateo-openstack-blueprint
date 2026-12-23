@@ -740,10 +740,16 @@ conf:
           - radosgw.containers.objects.size
         resource_type: ceph_account
       - attributes:
+          created_at: resource_metadata.created_at
+          deleted_at: resource_metadata.deleted_at
           display_name: resource_metadata.display_name
-          flavor_id: resource_metadata.(instance_flavor_id|(flavor.id))
+          # flavor_id and flavor_name as upstream 2026.1: gnocchi's resource type "instance" requires both, and a
+          # notification sample carries them under exactly these names. Without them gnocchi refuses every VM.
+          flavor_id: resource_metadata.(instance_flavor_id|(flavor.id)|flavor_id)
+          flavor_name: resource_metadata.(instance_type|(flavor.name)|flavor_name)
           host: resource_metadata.(instance_host|host)
           image_ref: resource_metadata.image_ref
+          launched_at: resource_metadata.launched_at
           server_group: resource_metadata.user_metadata.server_group
         event_associated_resources:
           instance_disk: '{"=": {"instance_id": "%s"}}'
@@ -1030,6 +1036,10 @@ conf:
           flavor_name: $.payload.instance_type
           display_name: $.payload.display_name
           image_ref: $.payload.image_meta.base_image_ref
+          image_meta: $.payload.image_meta
+          launched_at: $.payload.launched_at
+          created_at: $.payload.created_at
+          deleted_at: $.payload.deleted_at
       - name: 'vcpus'
         event_type: 'compute.instance.*'
         type: 'gauge'
