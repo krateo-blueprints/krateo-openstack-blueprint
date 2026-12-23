@@ -1411,6 +1411,20 @@ Three checks keep this true:
 - check 18 fails unless every reader's pod template changes when that one user's reference is
   applied.
 
+### barbican's key-encryption key (#319)
+
+In OpenStack 2026.1 barbican's `[simple_crypto_plugin] kek` has no default: without one the plugin cannot start and
+every `POST /v1/secrets` answers 500. The umbrella generates one per install when barbican is selected:
+`openstack-credential-barbican-simple-crypto-kek`, a 32 character alphanumeric root. barbican-api and the db-sync Job
+read its base64 (a valid Fernet key) from a drop-in, `83-simple-crypto-kek.conf`, in `/etc/barbican/barbican.conf.d/`.
+- **Never delete or replace this root.** Every secret barbican stores is wrapped with it; without it they are unreadable.
+  It is not part of `rotate` (only `oslo-messaging-<service>` ids are), and a hand edit is reported on
+  `status.credentialDrift` and reaches no running pod.
+- Upgrading: installs that never had a kek could not store secrets, so nothing is lost. An install that sets
+  `componentValues.barbican.conf.barbican.simple_crypto_plugin.kek` keeps that value and gets no second key.
+- Another secret store plugin (`conf.barbican.secretstore` / `conf.barbican.crypto` without `store_crypto` and
+  `simple_crypto`) is left alone: no kek is delivered.
+
 ### Upgrading to 0.3.67 or later: zaqar's signed-URL key and manila's service-instance key
 
 From 0.3.67 two more secrets are generated per install:

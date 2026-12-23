@@ -1,0 +1,8 @@
+# barbican's simple_crypto key-encryption key (#319). 2026.1 has no default for it, so a barbican without one answers 500 on
+# every secret store. The umbrella generates it (a Fernet key once base64-encoded), barbican-api and the db-sync Job read it
+# from a drop-in, a kek set in values or another secret store plugin is left alone.
+name: "barbican has its key-encryption key"
+job: capability-roles
+order: 495
+run: |
+  python3 hack/validate-barbican-kek.py .

@@ -445,7 +445,11 @@ conf:
       lock_path: /var/lock
     # When using the simple_crypto_plugin, a kek must be provided as:
     #   .conf.barbican.simple_crypto_plugin.kek
-    # If no kek is provided, barbican will use a well-known default.
+    # The kek has NO default in 2026.1 ([simple_crypto_plugin] kek is a secret option that defaults to empty): without
+    # one the plugin cannot start and every POST /v1/secrets answers 500 ("SimpleCrypto KEK is undefined"). Under the
+    # umbrella it is generated per install (endpoints.key_manager.auth.simple_crypto_kekFrom, delivered as the drop-in
+    # barbican-simple-crypto-kek, #319) unless conf.barbican.simple_crypto_plugin.kek is set, or another secret store
+    # plugin is enabled below. Never rotate or delete that root: stored secrets would become unreadable.
     # If upgrading the chart with a new kek, the old kek must be provided in:
     #   .conf.simple_crypto_plugin_rewrap.old_kek
     # Please refer to the .conf.simple_crypto_key_rewrap section below.

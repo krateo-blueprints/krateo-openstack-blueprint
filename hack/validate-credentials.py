@@ -388,6 +388,16 @@ RULES["zaqar-signed-url-secret-key"] = {
     "dropin": lambda chart: ("zaqar-signed-url-secret-key", "82-signed-url.conf",
                              "[signed_url]\nsecret_key = {{ .password }}\n"),
 }
+# barbican's simple_crypto KEK (#319): 2026.1 has no default, so a barbican without one answers 500 on every secret store.
+# Server-side only, delivered as a drop-in holding the BASE64 of the generated 32 character root (a Fernet key).
+RULES["barbican-simple-crypto-kek"] = {
+    "what": "is barbican (its simple_crypto key-encryption key)",
+    "consumes": lambda d, has: d == "barbican",
+    "password_path": lambda chart: "conf.barbican.simple_crypto_plugin.kek",
+    "projections": lambda chart, cv: ["barbican-simple-crypto-kek"],
+    "dropin": lambda chart: ("barbican-simple-crypto-kek", "83-simple-crypto-kek.conf",
+                             "[simple_crypto_plugin]\nkek = {{ .password | b64enc }}\n"),
+}
 # manila's service-instance login (0.3.67): an SSH key pair replaces the published password (check 21). The sentinel
 # sits where the password did, so check 3 fails if the password survives the reference.
 RULES["manila-service-instance-ssh-key"] = {
