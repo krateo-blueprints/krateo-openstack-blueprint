@@ -13,6 +13,18 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Approval of the compute tier:** 0.3.79 asked for the verb `approve` on `openstacks`. The contract does not know that verb,
+  and a role that grants every verb in `composition.krateo.io` held it unasked. Now it is `update` on `computetiers` in
+  `approvals.openstack.krateo.io`, still granted by the capability `approve-compute-tier` to `org-admin` only.
+- **Contract:** `blueprintContract` in the chart's values now carries `capabilities` (a generated copy; the per-cluster chart
+  stays the one source) and `ticketing.routing.queue`. 0.3.76 to 0.3.79 lacked both.
+- **Addresses in the descriptor:** they pointed at `skyline.openstack.example.com`. They are now the installation's own Horizon
+  and Keystone addresses wherever it has public ones.
+- **Horizon:** `conf.horizon.local_settings.config.raw` writes valid Python for true, false and null. After a WebSSO sign-in
+  Horizon uses its own Keystone address, not the one in the browser's Referer header (`WEBSSO_USE_HTTP_REFERER`).
+- **Upgrading:** a role of your own that grants `approve` on `openstacks` no longer approves; grant the new right instead.
+  Set `ticketing.routing.queue` if your help desk uses another name than `openstack-support`. The Horizon pods restart once.
+
 - **Before:** the full profile (compute tier) needs the annotation `openstack.krateo.io/compute-approved`, but whoever could
   create or change an `Openstack` object could also set it, and so approve their own request.
 - **Now:** only a holder of the new capability `approve-compute-tier` (the verb `approve` on `openstacks`) may set or change
