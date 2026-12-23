@@ -1,0 +1,7 @@
+# ceilometer's notification samples named a VM's flavor flavor_id, gnocchi_resources looked for instance_flavor_id or
+# flavor.id, and flavor_name was not mapped at all: gnocchi answered 400 to every sample, so no VM had a usage record.
+name: "Ceilometer's VM samples carry what gnocchi requires"
+job: capability-roles
+order: 156
+run: |
+  python3 hack/validate-ceilometer-gnocchi-attributes.py .
