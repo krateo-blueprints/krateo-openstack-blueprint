@@ -730,6 +730,15 @@ credentials:
       secret: openstack-credential-zaqar-signed-url-secret-key
       key: password
       path: endpoints.messaging.auth.signed_url_secret_keyFrom
+    # barbican's simple_crypto key-encryption key (#319): wraps every secret barbican stores. 2026.1 has no default for
+    # it, so without one POST /v1/secrets answers 500. A 32 character alphanumeric password; the barbican chart delivers
+    # its base64, which is a valid Fernet key (the urlsafe base64 of exactly 32 bytes), as a drop-in read only by
+    # barbican-api and barbican-db-sync. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing or
+    # deleting this root makes every stored secret unreadable. Selected with barbican.
+    - id: barbican-simple-crypto-kek
+      secret: openstack-credential-barbican-simple-crypto-kek
+      key: password
+      path: endpoints.key_manager.auth.simple_crypto_kekFrom
     # manila's service-instance SSH key (0.3.67, #228), replacing [generic] service_instance_password (published:
     # manila). A key pair, not a password: the stock manila-service-image has user manila with password manila
     # built in, so a generated password would lock manila out of its own share servers, while a key reaches a
@@ -1231,6 +1240,7 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-barbican
+      - barbican-simple-crypto-kek
       - identity-user-barbican
       - oslo-db-barbican
       - oslo-messaging-barbican
