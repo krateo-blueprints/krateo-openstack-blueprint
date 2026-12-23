@@ -32,7 +32,8 @@ four things hold, and each is checked here:
      credentials share and that appears as a non-secret value (OS_AUTH_TYPE: password), so it
      matches everywhere and proves nothing about THIS credential. Each projection (the admin openrc,
      the DB_CONNECTION, the RabbitMQ connection, rabbitmq's admin-user Secret) must also be an
-     ExternalSecret reading the item's root through the store, with no Secret of that name; and
+     ExternalSecret reading the item's root through the store, with no Secret of that name (barbican's
+     KEK alone keeps a value the install set, see value_wins, so it is rendered here without one); and
      EVERY remoteRef of every ExternalSecret a consumer renders must read a known root.
   4. ROOTS ARE PERMANENT. Every root Secret name shipped in the latest release tag is still an item
      here (every item, `source: provided` included; no visible tag is a failure; hack/credential_roots.py). Renaming or removing one makes ESO generate a new password that no backend accepts
@@ -390,7 +391,10 @@ RULES["zaqar-signed-url-secret-key"] = {
 }
 # barbican's simple_crypto KEK (#319): 2026.1 has no default, so a barbican without one answers 500 on every secret store.
 # Server-side only, delivered as a drop-in holding the BASE64 of the generated 32 character root (a Fernet key).
+# value_wins: the one credential whose value in values beats the reference. It encrypts what barbican has stored, so replacing
+# a KEK an install already set would make every stored secret unreadable. hack/validate-barbican-kek.py renders that case.
 RULES["barbican-simple-crypto-kek"] = {
+    "value_wins": True,
     "what": "is barbican (its simple_crypto key-encryption key)",
     "consumes": lambda d, has: d == "barbican",
     "password_path": lambda chart: "conf.barbican.simple_crypto_plugin.kek",
@@ -2870,6 +2874,8 @@ def main():
             sentinels = {}
             for cid in cids:
                 sentinels[cid] = "gate-%s-sentinel-%s-7f3c9e" % (cid, c["name"])
+                if RULES[cid].get("value_wins"):
+                    continue  # a value set by the install is kept on purpose; the reference is checked with none set
                 for pp in paths(RULES[cid]["password_path"](c["name"])):
                     deep_merge(values, nested(pp, sentinels[cid]))
             w = stage(chart_dir, tmp, c["name"])
