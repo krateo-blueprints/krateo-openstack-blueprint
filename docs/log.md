@@ -13,6 +13,12 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** where no node carries `openstack-control-plane=enabled`, the umbrella refuses to render and says how to
+  label the nodes. On nodes that cannot be labelled that was no help, although `scheduling.controlPlaneNodeLabel` exists for them.
+- **Now:** the message also names that setting, with the lines to add. It appears only when the control-plane label is missing:
+  the compute, network-node and openvswitch labels have no such setting.
+- **Upgrading:** nothing to set. The label required by default stays the same.
+
 - **Approval of the compute tier:** 0.3.79 asked for the verb `approve` on `openstacks`. The contract does not know that verb,
   and a role that grants every verb in `composition.krateo.io` held it unasked. Now it is `update` on `computetiers` in
   `approvals.openstack.krateo.io`, still granted by the capability `approve-compute-tier` to `org-admin` only.
