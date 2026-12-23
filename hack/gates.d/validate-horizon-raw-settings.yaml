@@ -1,0 +1,7 @@
+# The raw block wrote JSON into a Python file, so `true` was a NameError and Horizon did not start. Renders the chart and
+# executes the lines the block produces.
+name: "Horizon's raw settings are valid Python"
+job: capability-roles
+order: 175
+run: |
+  python3 hack/validate-horizon-raw-settings.py .

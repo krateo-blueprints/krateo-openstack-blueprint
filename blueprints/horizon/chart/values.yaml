@@ -147,7 +147,12 @@ conf:
           in length and must include characters from at least two (2) of these groupings:
           alpha, numeric, and special characters.")'
         pwd_validator_regex: (?=.*[a-zA-Z])(?=.*\d).{8,}|(?=.*\d)(?=.*\W).{8,}|(?=.*\W)(?=.*[a-zA-Z]).{8,}
-        raw: {}
+        # raw: any other Horizon setting, NAME: value, written at the end of local_settings. Values are YAML; true, false and
+        # null arrive in Horizon as True, False and None.
+        raw:
+          # false: after a sign-in through Keystone's WebSSO, Horizon talks to Keystone at its own configured address. Horizon's
+          # default (True) takes the address from the browser's Referer header, so a sign-in depends on what the browser sends.
+          WEBSSO_USE_HTTP_REFERER: false
         secure_proxy_ssl_header: false
         session_cookie_httponly: 'False'
         session_cookie_secure: 'False'
@@ -520,8 +525,8 @@ conf:
         \ setting is True.\n# For more information see:\n# http://tinyurl.com/anticlickjack\n\
         DISALLOW_IFRAME_EMBED = {{ .Values.conf.horizon.local_settings.config.disallow_iframe_embed\
         \ }}\n\nSTATIC_ROOT = '/var/www/html/horizon'\n\n{{- range $option, $value\
-        \ := .Values.conf.horizon.local_settings.config.raw }}\n{{ $option }} = {{\
-        \ toJson $value }}\n{{- end }}\n"
+        \ := .Values.conf.horizon.local_settings.config.raw }}\n{{ $option }} = __import__('json').loads({{\
+        \ $value | toJson | toJson }})\n{{- end }}\n"
     local_settings_d: {}
     policy:
       ceilometer:

@@ -83,8 +83,12 @@ capabilities:
       match:
         kinds:
           - "Openstack"
-      # Two conditions. (1) The full profile carries the annotation. (2) Whoever adds it or changes its value holds the
-      # verb `approve` on this object. Up to 0.3.78 only (1) was checked, so whoever provisioned could approve it too.
+      # Two conditions. (1) The full profile carries the annotation. (2) Whoever adds it or changes its value may
+      # `update` `computetiers` in the API group approvals.openstack.krateo.io, for this object's namespace and name.
+      # Up to 0.3.78 only (1) was checked, so whoever provisioned could approve it too.
+      # The right names a group and resource that no API serves: RBAC grants it all the same, and it exists only to be
+      # asked for here. A group of its own, because platform roles grant every verb on every resource of
+      # composition.krateo.io ('*'/'*'); 0.3.79 asked for a verb in that group, which such a role holds unasked.
       # Removing it is open to all: that takes an approval away, and (1) then refuses the full profile. An update that
       # leaves the annotation alone passes, so an approved installation is still edited by its users and controllers.
       # has() before `in`: an object with no annotations at all has no metadata.annotations key, and `in` on a missing
@@ -100,7 +104,8 @@ capabilities:
         'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations &&
         oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] ==
         object.metadata.annotations['openstack.krateo.io/compute-approved']) ||
-        authorizer.requestResource.check('approve').allowed())
+        authorizer.group('approvals.openstack.krateo.io').resource('computetiers')
+        .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())
       message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
   - name: approve-compute-tier
     title: Approve the compute tier
@@ -111,8 +116,8 @@ capabilities:
       - org-admin
     rules:
       - apiGroups:
-          - composition.krateo.io
+          - approvals.openstack.krateo.io
         resources:
-          - openstacks
+          - computetiers
         verbs:
-          - approve
+          - update

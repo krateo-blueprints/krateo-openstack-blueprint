@@ -1,0 +1,7 @@
+# 0.3.76 to 0.3.79 lacked two keys that contract v2 requires, and their descriptor pointed every installation at
+# skyline.openstack.example.com. Checks the stanza, and the addresses in the rendered descriptor.
+name: "The blueprint contract is complete and names real addresses"
+job: capability-roles
+order: 12
+run: |
+  python3 hack/validate-blueprint-contract.py .

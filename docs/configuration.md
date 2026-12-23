@@ -509,7 +509,13 @@ Not measured on a cluster yet (2026-11-18): see the README's "Monitoring" sectio
 The blueprint integration descriptor (published as the ConfigMap `<name>-blueprint-descriptor`, label `krateo.io/blueprint-descriptor`, data key `blueprintContract.yaml`). The v1 key `serviceContract` was retired in 0.3.76; a Composition created earlier still stores it and the render ignores it. Chart defaults are authoritative; deployments override
 only environment-specific fields (URLs, realm). All top-level keys are required:
 `version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
-`tagging`, `ticketing`; `capabilities` is published in the descriptor but not set here.
+`tagging`, `ticketing`. `capabilities` is in the chart's values too, as a generated copy that a deployment cannot change.
+
+**Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own:
+`console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>` and
+`https://keystone.<baseDomain>`. An address you set to anything else is published as it is. Without a public address the
+placeholder remains. Set `blueprint.owner`, `identity.keycloak.client.realmRef` and `ticketing.routing.queue` to names that
+exist where you install.
 
 | Key | Shape | Purpose |
 | --- | --- | --- |
@@ -517,7 +523,7 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 | `blueprint` | `{name, displayName, description?, owner?}` | DNS-1123 identifier + display metadata. |
 | `identity.keycloak` | `{client, groupsMapper, idpBroker?}` | Keycloak client (`clientId`, `realmRef?`, `protocol`), groups mapper (`claim`, `fullPath`), optional IdP broker (`alias`, `providerRef?`). |
 | `roleMapping[]` | `{cmpRole, nativeRole, scope?, description?}` | **Mandatory**, min 1 — maps CMP roles/capabilities to native OpenStack roles. |
-| `capabilities[]` | see [api](./api.md) | **Not a value of this chart (#232).** Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. The per-cluster chart `openstack-capabilities` owns the set (its `values.yaml`) and renders them; the descriptor publishes a generated copy, and a Composition that sets this key is refused. See the README's "Capability roles and guards". |
+| `capabilities[]` | see [api](./api.md) | **Not a value of this chart (#232).** Atomic permissions; each renders an aggregation-labeled ClusterRole, ABAC ones additionally a ValidatingAdmissionPolicy and binding. The per-cluster chart `openstack-capabilities` owns the set (its `values.yaml`) and renders them; `values.yaml` and the descriptor carry a generated copy, and a Composition that sets this key to anything else is refused. See the README's "Capability roles and guards". |
 | `sso` | `{deepLink, logout}` | Context deep-link (`urlTemplate` with `{org}/{tenant}/{namespace}/{project}`, optional `preRedirect`) + logout (`oidc-backchannel` default, or `saml-slo`). |
 | `usage` | `{interval, metrics[]}` | UsageRecord emission declaration; each metric `{name, unit, kind: gauge\|counter\|capacity, dimensions?}`. |
 | `health` | `{interval, source}` | Normalized health emission mapped to `OK\|Warning\|Critical\|Unknown`; `source.type` is `endpoint`\|`metric`\|`adapter`. |

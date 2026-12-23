@@ -153,7 +153,7 @@
                         "Openstack"
                       ]
                     },
-                    "celExpression": "(!has(object.spec.profile) || object.spec.profile != 'full' || (has(object.metadata.annotations) && 'openstack.krateo.io/compute-approved' in object.metadata.annotations)) && (!has(object.metadata.annotations) || !('openstack.krateo.io/compute-approved' in object.metadata.annotations) || (oldObject != null && has(oldObject.metadata.annotations) && 'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations && oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] == object.metadata.annotations['openstack.krateo.io/compute-approved']) || authorizer.requestResource.check('approve').allowed())",
+                    "celExpression": "(!has(object.spec.profile) || object.spec.profile != 'full' || (has(object.metadata.annotations) && 'openstack.krateo.io/compute-approved' in object.metadata.annotations)) && (!has(object.metadata.annotations) || !('openstack.krateo.io/compute-approved' in object.metadata.annotations) || (oldObject != null && has(oldObject.metadata.annotations) && 'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations && oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] == object.metadata.annotations['openstack.krateo.io/compute-approved']) || authorizer.group('approvals.openstack.krateo.io').resource('computetiers') .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())",
                     "message": "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
                   }
                 },
@@ -168,13 +168,13 @@
                   "rules": [
                     {
                       "apiGroups": [
-                        "composition.krateo.io"
+                        "approvals.openstack.krateo.io"
                       ],
                       "resources": [
-                        "openstacks"
+                        "computetiers"
                       ],
                       "verbs": [
-                        "approve"
+                        "update"
                       ]
                     }
                   ]
@@ -408,7 +408,6 @@
               "patch",
               "delete",
               "deletecollection",
-              "approve",
               "*"
             ]
           }

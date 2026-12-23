@@ -7,10 +7,36 @@ data key blueprintContract.yaml.
 
 `capabilities` is not taken from the values (#232): it is the generated copy of the per-cluster
 chart's set (capabilities.set in _capabilities.tpl), so the descriptor advertises exactly the
-capabilities the cluster enforces, and a render that sets blueprintContract.capabilities fails.
+capabilities the cluster enforces, and a render whose values hold another set fails.
+
+`sso`: a placeholder address (host under example.com, reserved by RFC 2606, so never a real one) is
+replaced by this installation's own; see the comment above blueprintContract in values.yaml.
 */ -}}
 {{- $contract := deepCopy .Values.blueprintContract -}}
 {{- $_ := set $contract "capabilities" (include "capabilities.set" . | fromJsonArray) -}}
+{{- $placeholder := "^https://([^/]*[.])?example[.]com(/|$)" -}}
+{{- $pe := .Values.publicEndpoints | default dict -}}
+{{- $console := (.Values.console | default dict).url | default "" -}}
+{{- $base := "" -}}
+{{- if and $pe.enabled (has "horizon" (splitList " " (include "osh.selected" (list $)))) -}}
+{{- $base = $pe.baseDomain | default "" -}}
+{{- end -}}
+{{- $link := $contract.sso.deepLink -}}
+{{- if regexMatch $placeholder $link.urlTemplate -}}
+{{- if $console -}}
+{{- $_ := set $link "urlTemplate" $console -}}
+{{- else if $base -}}
+{{- $_ := set $link "urlTemplate" (printf "https://horizon.%s/auth/switch/{project}/" $base) -}}
+{{- end -}}
+{{- end -}}
+{{- $pre := $link.preRedirect | default dict -}}
+{{- if and $base (regexMatch $placeholder ($pre.endpoint | default "")) -}}
+{{- $_ := set $pre "endpoint" (printf "https://keystone.%s/v3/auth/tokens" $base) -}}
+{{- end -}}
+{{- $out := $contract.sso.logout -}}
+{{- if and $base (regexMatch $placeholder ($out.backchannelLogoutUrl | default "")) -}}
+{{- $_ := set $out "backchannelLogoutUrl" (printf "https://horizon.%s/auth/backchannel-logout/" $base) -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
