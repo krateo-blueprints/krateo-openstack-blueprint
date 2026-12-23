@@ -14,6 +14,14 @@ permissions:
   actions: read
   pull-requests: read
 
+# A new push to a pull request cancels this workflow's run for the previous commit, whose result nobody reads any more: the
+# organisation's repositories appear to share one limit on running jobs, and on 2026-12-23 a merge group timed out waiting for a
+# free runner. Only pull requests: every other event is its own group (the run id), so a run on main, on a merge group or
+# by hand is never cancelled; hack/require-lint-passed.sh accepts those as a release's evidence.
+concurrency:
+  group: ${{ github.workflow }}-superseded-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   security:
     uses: krateo-platformops/.github/.github/workflows/security.yml@b963a32a7dc993fb2b342f4b5caed765e6ec2fea # 3.8.1
