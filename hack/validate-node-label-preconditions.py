@@ -682,6 +682,14 @@ for label, extra in SELECTIONS:
             if needle not in msg:
                 problems.append(f"{label}: the failure for a missing {withheld} does not "
                                 f"contain {needle!r} -- {why}. Got: {msg.strip()[:300]}")
+        # The way out for nodes that cannot be labelled exists for the control-plane label only, so
+        # the message names it there and nowhere else (it would send the reader the wrong way).
+        hint = "controlPlaneNodeLabel" in msg
+        if hint != (withheld == "openstack-control-plane=enabled"):
+            problems.append(
+                f"{label}: the failure for a missing {withheld} "
+                f"{'names' if hint else 'does not name'} scheduling.controlPlaneNodeLabel, which sets "
+                "the control-plane label and no other")
         want_components = sorted(declared_map.get(tuple(withheld.split("=", 1)), set()))
         if want_components and not any(c in msg for c in want_components):
             problems.append(

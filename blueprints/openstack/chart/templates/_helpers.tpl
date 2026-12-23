@@ -1318,6 +1318,17 @@ true
 {{- $lines = append $lines "" -}}
 {{- $lines = append $lines "Label individual nodes instead if only some of them should run OpenStack, or deselect the components listed above through spec.enabled / spec.profile." -}}
 {{- $lines = append $lines "" -}}
+{{- /* Only when the CONTROL-PLANE label is among the missing ones: the other labels (compute, openvswitch, network node) have no such setting. */ -}}
+{{- $cpl := dig "scheduling" "controlPlaneNodeLabel" dict ($top.Values | default dict | toJson | fromJson) -}}
+{{- $cpt := printf "%s=%s" (get $cpl "key" | toString) (get $cpl "value" | toString) -}}
+{{- if has $cpt $tokens -}}
+{{- $lines = append $lines (printf "If these nodes cannot be labelled, choose a label they already carry instead of %s, by setting both fields on this object:" $cpt) -}}
+{{- $lines = append $lines "" -}}
+{{- $lines = append $lines "    spec:\n      scheduling:\n        controlPlaneNodeLabel:\n          key: kubernetes.io/os\n          value: linux" -}}
+{{- $lines = append $lines "" -}}
+{{- $lines = append $lines "The OpenStack control plane then runs on every node that carries that label (kubernetes.io/os=linux: every Linux node)." -}}
+{{- $lines = append $lines "" -}}
+{{- end -}}
 {{- $lines = append $lines "Nothing in the charts creates these labels. This render is refused rather than allowed to proceed because the resulting symptom is not reliably visible: a Deployment, StatefulSet or Job leaves a Pending pod saying \"node(s) didn't match Pod's node affinity/selector\", which names neither the label nor the chart, while a DaemonSet creates NO POD AT ALL -- desiredNumberScheduled=0, no Pending pod, no event. A 4-node profile=full install whose nodes carried only openstack-control-plane ran 227 pods and had no nova-compute, no libvirt and no openvswitch, with nothing anywhere reporting a problem." -}}
 {{- $lines | join "\n" -}}
 {{- end -}}
