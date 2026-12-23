@@ -916,8 +916,8 @@ installs, so they came into existence only with the first instance:
 else defines it, and nothing can override it:
 - The Openstack descriptor (`<name>-blueprint-descriptor`) publishes a generated copy of that set
   (`blueprints/openstack/chart/files/capabilities.yaml`), so it advertises exactly the capabilities
-  the cluster enforces.
-- An Openstack Composition that sets `blueprintContract.capabilities` is refused at render time,
+  the cluster enforces. The umbrella's `values.yaml` holds the same generated copy, for the contract's validator.
+- An Openstack Composition that sets `blueprintContract.capabilities` to anything else is refused at render time,
   with a message pointing at this chart. There is no `-f` to pass: a `-f` file that sets the set
   on this chart is refused by its schema too.
 - To change the set, edit `blueprints/openstack/capabilities/values.yaml`, then run

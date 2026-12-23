@@ -141,7 +141,7 @@ An atomic, human-readable permission. Required: `name` (DNS-1123, ≤63), `title
 ### `policyRule` (referenced by `capability.rules[]`)
 
 Required: `apiGroups[]`, `resources[]`, `verbs[]`. Optional: `resourceNames[]`. `verbs`
-enum: `get`, `list`, `watch`, `create`, `update`, `patch`, `delete`, `deletecollection`, `approve`, `*`.
+enum: `get`, `list`, `watch`, `create`, `update`, `patch`, `delete`, `deletecollection`, `*`.
 
 ### Conditional constraints
 

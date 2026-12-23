@@ -60,17 +60,20 @@ the handoff branch untestable offline.
      because `eq nil "abac"` is false: a security guard failing open. */ -}}
 {{- /* THE CAPABILITY SET, as a JSON array (#232). It lives in exactly one place: the per-cluster
      chart's values.yaml (blueprintContract.capabilities). That chart reads it from its values. The
-     umbrella reads the generated copy files/capabilities.yaml (hack/gen-capabilities-chart.py) and
-     REFUSES a render whose values also carry the key, so the descriptor can never advertise a set
+     umbrella reads the generated copy files/capabilities.yaml (hack/gen-capabilities-chart.py). Its
+     values.yaml carries the same generated copy, because the contract's validator reads the values;
+     a render whose values hold any OTHER set is REFUSED, so the descriptor can never advertise a set
      the cluster does not have. The two cases are told apart by the copy's presence, because this
      file is byte-identical in both charts. */ -}}
 {{- define "capabilities.set" -}}
 {{- $copy := .Files.Get "files/capabilities.yaml" -}}
 {{- if $copy -}}
-{{- if hasKey (.Values.blueprintContract | default dict) "capabilities" -}}
+{{- $set := (fromYaml $copy).capabilities | default list | toJson -}}
+{{- $contract := .Values.blueprintContract | default dict -}}
+{{- if and (hasKey $contract "capabilities") (ne (toJson $contract.capabilities) $set) -}}
 {{- fail "blueprintContract.capabilities cannot be set on the Openstack Composition: the capability set lives in exactly one place, the per-cluster chart openstack-capabilities (blueprints/openstack/capabilities/values.yaml), and this chart publishes a generated copy of it in the descriptor. Remove the override; to change the set, edit that chart's values.yaml and regenerate (hack/gen-capabilities-chart.py)." -}}
 {{- end -}}
-{{- (fromYaml $copy).capabilities | default list | toJson -}}
+{{- $set -}}
 {{- else -}}
 {{- ((.Values.blueprintContract | default dict).capabilities) | default list | toJson -}}
 {{- end -}}

@@ -2359,14 +2359,20 @@ nodeLabelPreconditions:
 # Uniform, machine-readable declaration of how a management platform wires
 # this blueprint: identity federation, role mapping, capabilities, SSO
 # deep-linking, usage/health emission, tagging and ticketing. Typed in
-# values.schema.json; rendered by templates/blueprint-descriptor.yaml. URLs
-# below are per-deployment defaults — override them in the Composition/platform
-# config for a real installation.
+# values.schema.json; rendered by templates/blueprint-descriptor.yaml. This stanza is what the
+# contract's validator reads; the ConfigMap is rendered from it and never kept separately.
 #
-# `capabilities` is NOT a value of this chart (#232). The capability set lives in exactly one
-# place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml), and the
-# descriptor publishes a generated copy of it (files/capabilities.yaml). A Composition that sets
-# blueprintContract.capabilities is refused at render time.
+# `sso` addresses under *.example.com are placeholders. The descriptor replaces them with this
+# installation's own: console.url when it is set, otherwise, with publicEndpoints on and Horizon
+# selected, https://horizon.<baseDomain> and https://keystone.<baseDomain>. An address set here
+# to anything else is published as it is. Without a public address the placeholder remains.
+# Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
+# install.
+#
+# `capabilities` is a GENERATED copy, not a setting (#232). The set lives in exactly one place,
+# the per-cluster chart blueprints/openstack/capabilities (its values.yaml);
+# hack/gen-capabilities-chart.py writes it here and into files/capabilities.yaml. A Composition
+# that sets blueprintContract.capabilities to anything else is refused at render time.
 #
 # `serviceContract` (contract v1, up to 0.3.75) is a retired key. The 0.3.76 served version prunes
 # it on read, so core-provider does not pass it today (core-provider
@@ -2433,13 +2439,13 @@ blueprintContract:
 
   sso:
     deepLink:
-      urlTemplate: "https://skyline.openstack.example.com/{project}"
+      urlTemplate: "https://horizon.openstack.example.com/auth/switch/{project}/"
       preRedirect:
         type: token-rescope
         endpoint: "https://keystone.openstack.example.com/v3/auth/tokens"
     logout:
       mode: oidc-backchannel
-      backchannelLogoutUrl: "https://skyline.openstack.example.com/oidc/backchannel-logout"
+      backchannelLogoutUrl: "https://horizon.openstack.example.com/auth/backchannel-logout/"
       sessionMaxTtl: 8h
 
   usage:
@@ -2487,8 +2493,116 @@ blueprintContract:
   ticketing:
     category: openstack
     subcategory: provisioning
+    # queue: must also exist as a routing option on the help desk; the contract checks only its form.
     routing:
+      queue: openstack-support
       defaultPriority: normal
+
+  # BEGIN GENERATED capabilities (hack/gen-capabilities-chart.py; do not edit)
+  capabilities:
+    - name: view
+      title: View OpenStack installations
+      description: List and inspect OpenStack compositions and their components.
+      enforcement: rbac
+      aggregateTo:
+        - read-only
+        - tenant-reader
+        - auditor
+        - operator
+        - tenant-admin
+        - org-admin
+      rules:
+        - apiGroups:
+            - composition.krateo.io
+          resources:
+            - openstacks
+          verbs:
+            - get
+            - list
+            - watch
+    - name: provision
+      title: Provision and reconfigure OpenStack
+      enforcement: rbac
+      aggregateTo:
+        - operator
+        - tenant-admin
+        - org-admin
+      rules:
+        - apiGroups:
+            - composition.krateo.io
+          resources:
+            - openstacks
+          verbs:
+            - create
+            - update
+            - patch
+    - name: decommission
+      title: Delete an OpenStack installation
+      description: >-
+        Destructive operation. It asks the platform for a step-up authenticated session; the platform enforces that where
+        its gated actions are on. This blueprint alone does not enforce it.
+      enforcement: acr
+      requiresAcr: "urn:krateo:loa:2"
+      aggregateTo:
+        - operator
+        - tenant-admin
+        - org-admin
+      rules:
+        - apiGroups:
+            - composition.krateo.io
+          resources:
+            - openstacks
+          verbs:
+            - delete
+    - name: compute-tier-guard
+      title: Provision the compute tier only with approval
+      description: >-
+        The full profile (compute tier) must carry the approval annotation, and only a holder of approve-compute-tier
+        may set or change it.
+      enforcement: abac
+      aggregateTo:
+        - operator
+        - tenant-admin
+        - org-admin
+      rules:
+        - apiGroups:
+            - composition.krateo.io
+          resources:
+            - openstacks
+          verbs:
+            - create
+            - update
+      abac:
+        match:
+          kinds:
+            - "Openstack"
+        celExpression: >-
+          (!has(object.spec.profile) || object.spec.profile != 'full' ||
+          (has(object.metadata.annotations) &&
+          'openstack.krateo.io/compute-approved' in object.metadata.annotations)) &&
+          (!has(object.metadata.annotations) ||
+          !('openstack.krateo.io/compute-approved' in object.metadata.annotations) ||
+          (oldObject != null && has(oldObject.metadata.annotations) &&
+          'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations &&
+          oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] ==
+          object.metadata.annotations['openstack.krateo.io/compute-approved']) ||
+          authorizer.group('approvals.openstack.krateo.io').resource('computetiers')
+          .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())
+        message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
+    - name: approve-compute-tier
+      title: Approve the compute tier
+      description: Set or change the annotation openstack.krateo.io/compute-approved, which the full profile needs.
+      enforcement: rbac
+      aggregateTo:
+        - org-admin
+      rules:
+        - apiGroups:
+            - approvals.openstack.krateo.io
+          resources:
+            - computetiers
+          verbs:
+            - update
+  # END GENERATED capabilities
 
 # ---------------------------------------------------------------------------
 # contractEmitter was removed in 0.3.68. The CMP's single emitter of the

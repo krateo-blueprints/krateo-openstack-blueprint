@@ -506,7 +506,7 @@
         "capabilities": {
           "type": "array",
           "minItems": 1,
-          "description": "NOT SETTABLE HERE (#232). The capability set lives in one place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml); the descriptor publishes a generated copy. A Composition that sets this key is refused at render time, with a message pointing at that chart. The type below is the shape of a capability, used to check that source and by the generator.",
+          "description": "NOT SETTABLE HERE (#232). The capability set lives in one place, the per-cluster chart blueprints/openstack/capabilities (its values.yaml); values.yaml and the descriptor carry a generated copy. A Composition that sets this key to anything else is refused at render time, with a message pointing at that chart. The type below is the shape of a capability, used to check that source and by the generator.",
           "items": {
             "$ref": "#/definitions/capability"
           }
@@ -1893,7 +1893,6 @@
               "patch",
               "delete",
               "deletecollection",
-              "approve",
               "*"
             ]
           }

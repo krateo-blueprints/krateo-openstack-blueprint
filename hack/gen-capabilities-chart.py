@@ -39,6 +39,8 @@ import yaml
 
 TPL = "templates/_capabilities.tpl"
 COPY = "files/capabilities.yaml"
+BEGIN = "  # BEGIN GENERATED capabilities (hack/gen-capabilities-chart.py; do not edit)\n"
+END = "  # END GENERATED capabilities\n"
 
 
 def capabilities_block(values_text: str) -> str:
@@ -62,6 +64,17 @@ def capabilities_block(values_text: str) -> str:
     while block and not block[-1].strip():
         block.pop()
     return "\n".join(l[2:] if l.startswith("  ") else l for l in block) + "\n"
+
+
+def umbrella_values(text: str, block: str) -> str:
+    """The umbrella's values.yaml with the set between its two markers. Without comments: they stay at the source."""
+    if text.count(BEGIN) != 1 or text.count(END) != 1 or text.index(BEGIN) > text.index(END):
+        sys.exit("the umbrella's values.yaml must hold the BEGIN/END GENERATED capabilities markers once each, in order")
+    body = "".join(f"  {l}\n" for l in block.splitlines() if l.strip() and not l.lstrip().startswith("#"))
+    out = text[:text.index(BEGIN)] + BEGIN + body + text[text.index(END):]
+    if yaml.safe_load(out)["blueprintContract"]["capabilities"] != yaml.safe_load(block)["capabilities"]:
+        sys.exit("the set written into the umbrella's values.yaml does not parse to the source's")
+    return out
 
 
 def referenced_definitions(node, definitions, out):
@@ -150,6 +163,7 @@ def generate(root: Path) -> dict:
         "blueprints/openstack/capabilities/" + TPL: (umbrella / TPL).read_text(),
         "blueprints/openstack/capabilities/values.schema.json": json.dumps(schema, indent=2) + "\n",
         "blueprints/openstack/chart/" + COPY: copy,
+        "blueprints/openstack/chart/values.yaml": umbrella_values((umbrella / "values.yaml").read_text(), block),
     }
 
 
