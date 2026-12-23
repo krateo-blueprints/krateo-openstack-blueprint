@@ -1,8 +1,8 @@
 # Images built here, from upstream's own Dockerfiles, because the published ones cannot run what the charts ask of them
 # (#463). .github/workflows/image-build.yaml applies this list on main; hack/image-build.py checks and builds it.
 #
-# Not a fork: the Dockerfile is upstream's, at a pinned commit, and the only difference is its own EXTRA_PYTHON_PACKAGES
-# build argument. An entry goes away when upstream's image carries the package (the build then fails and says so).
+# Not a fork: the Dockerfile is upstream's, at a pinned commit, and the only difference is its own EXTRA_PYTHON_PACKAGES and
+# EXTRA_PACKAGES build arguments. An entry goes away when upstream's image carries the package (the build then fails and says so).
 #
 #   name           the image's name
 #   dockerfiles    the repository with the Dockerfile, and the commit it is read at
@@ -11,6 +11,7 @@
 #   source         the project's build arguments: its repository, the branch the Dockerfile clones, and the commit that
 #                  branch must be at. The build refuses to publish anything else.
 #   packages       the EXTRA_PYTHON_PACKAGES
+#   system_packages  optional: the EXTRA_PACKAGES, Debian packages in the build and the runtime stage
 #   provides       modules the finished image must import, which upstream's image cannot
 #   replaces       the upstream image the charts run today
 #   target         where it is published: an immutable, dated tag, never moved
@@ -66,6 +67,29 @@ builds:
     replaces: quay.io/airshipit/cloudkitty:2026.1-ubuntu_noble-20261117
     target: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124
     issue: 463
+  - name: ceilometer
+    dockerfiles:
+      repository: https://opendev.org/openstack/openstack-helm-images
+      commit: 1eb5ce15d6f3aac9760b043d6031191ba67904c5
+    dockerfile: ceilometer/Dockerfile
+    base:
+      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8a11f6e16c5bd7fb447bb68f608a2ae99bb92e2dab6434d2cf5d63a8c10b71f6
+      BASE_RUNTIME: quay.io/airshipit/base@sha256:05bef36c1dfe35be8a51ffc0420775fb48dfed7efdc95422d7c10c90b1d3d7b6
+    source:
+      repository_arg: CEILOMETER_REPO
+      repository: https://opendev.org/openstack/ceilometer
+      branch_arg: CEILOMETER_REF
+      branch: stable/2026.1
+      commit: ce4aeb7de4f0063bcc6ed40b1140d48c632d0ff0
+    packages:
+      - libvirt-python
+    system_packages:
+      - libvirt0
+    provides:
+      - libvirt
+    replaces: quay.io/airshipit/ceilometer:2026.1-ubuntu_noble-20261117
+    target: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261223
+    issue: 564
   - name: barbican
     from: quay.io/airshipit/barbican@sha256:acdc92fbe1779d4bcc7a70af4d0523c9e9ea010b1764d1fcb6289791da1ded6b
     removes:

@@ -103,6 +103,7 @@ def check(builds, run, mirrors=None):
             if not PINNED.match(str(v)):
                 bad.append("%s: %s is not pinned by digest: %s" % (where, a, v))
         bad += ["%s: not a package requirement: %s" % (where, p) for p in b["packages"] if not PACKAGE.match(str(p))]
+        bad += ["%s: not a Debian package name: %s" % (where, p) for p in b.get("system_packages") or [] if not DEB.match(str(p))]
     return bad
 
 
@@ -244,6 +245,7 @@ def build(b, tmp):
     cmd = ["docker", "buildx", "build", "--platform", "linux/amd64", "--load", "--provenance=false", "-f", os.path.join(d, b["dockerfile"]), "-t", local,
            "--build-arg", "%s=%s" % (s["repository_arg"], s["repository"]), "--build-arg", "%s=%s" % (s["branch_arg"], s["branch"]),
            "--build-arg", "EXTRA_PYTHON_PACKAGES=%s" % " ".join(b["packages"]),
+           "--build-arg", "EXTRA_PACKAGES=%s" % " ".join(b.get("system_packages") or []),
            "--label", "org.opencontainers.image.source=https://github.com/krateo-blueprints/krateo-openstack-blueprint",
            "--label", "io.krateo.build.dockerfiles=%s@%s" % (b["dockerfiles"]["repository"], b["dockerfiles"]["commit"]),
            "--label", "io.krateo.build.source=%s@%s" % (s["repository"], s["commit"])]
@@ -340,6 +342,8 @@ def self_test():
         ("a target outside the org", check([w(["target"], "ghcr.io/other/a:1-20261124")], run), 1),
         ("a shared target", check([ok, dict(ok, name="b")], run), 1),
         ("a package line with a shell", check([w(["packages"], ["x; curl y"])], run), 1),
+        ("a system package", check([dict(ok, system_packages=["libvirt0"])], run), 0),
+        ("a system package line with a shell", check([dict(ok, system_packages=["x; curl y"])], run), 1),
         ("no packages", check([w(["packages"], [])], run), 1),
         ("an empty list", check([], run), 0),
         ("minus: as it must be", check([mi], run), 0),
