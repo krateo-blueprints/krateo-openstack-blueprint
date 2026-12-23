@@ -235,9 +235,20 @@ def wait_until(fn, seconds, name=None):
     return False
 
 
+def report_problems():
+    print(f"FAIL: {len(problems)} problem(s) running the rendered powerdns pods")
+    for p in problems:
+        print("  - " + p)
+    sys.exit(1)
+
+
 def wait_for_db():
+    # Over TCP, as db-init and db-sync connect. The image first runs a temporary server to set the
+    # root password, with networking off, then stops it and starts the real one: the socket answers
+    # during that phase too, so a check over it can pass just before the server goes away.
     for _ in range(90):
-        if sh("docker", "exec", DB, "mariadb", "-uroot", f"-p{ROOT_PASSWORD}",
+        if sh("docker", "exec", DB, "mariadb", "-h127.0.0.1", "--protocol=tcp",
+              "-uroot", f"-p{ROOT_PASSWORD}",
               "-e", "select 1").returncode == 0:
             return True
         if not running(DB):
@@ -434,6 +445,11 @@ try:
         problems.append("db-sync failed on its SECOND run. It runs on every release, so this "
                         f"breaks every upgrade: {(second.stdout + second.stderr)[-300:]}")
 
+    # Without a schema nothing below can run, and the lines collected so far say why. Going on would
+    # end in a traceback that hides them.
+    if not tables:
+        report_problems()
+
     # An apply cut off part way leaves the first table and not the last. That must stop the job:
     # going green would start the server against a schema with holes in it.
     def db_sql(sql):
@@ -534,10 +550,7 @@ finally:
     shutil.rmtree(workdir, ignore_errors=True)
 
 if problems:
-    print(f"FAIL: {len(problems)} problem(s) running the rendered powerdns pods")
-    for p in problems:
-        print("  - " + p)
-    sys.exit(1)
+    report_problems()
 
 print(f"OK: rendered as release {RELEASE}, the rendered db-init created the database and its user "
       "against a bare MariaDB and re-ran cleanly; the "
