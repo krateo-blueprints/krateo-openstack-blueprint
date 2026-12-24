@@ -2262,12 +2262,32 @@ Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515
 The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
 is still `openstack-nova-operator-kog`.
 
-**Install oasgen-provider 1.0.0 from OCI**, with its chart and CRDs in step, once per cluster, before the KOGs. Never
-install 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
+**oasgen-provider: use the one your cluster has.** It exists once per cluster, and Krateo's installer brings its own. A
+second installation fights with the first over the same CRD, and an older one removes fields from it without a message.
+So look first. This installs 1.0.0 from OCI, chart and CRDs in step, only where there is none. Run it before the KOGs:
+
+```bash
+if ! have=$(kubectl get deployment -A -l app.kubernetes.io/name=oasgen-provider \
+    -o jsonpath='{.items[*].metadata.labels.app\.kubernetes\.io/version}'); then
+  echo "could not read the cluster: nothing installed"
+elif [ -n "$have" ]; then
+  echo "oasgen-provider $have is already here: nothing installed"
+else
+  for c in oasgen-provider-crds oasgen-provider; do
+    helm upgrade --install "$c" "oci://ghcr.io/krateo-platformops/charts/$c" --version 1.0.0 \
+      -n krateo-system --create-namespace --wait || break
+  done
+fi
+```
+
+If one is already here, its version must be 1.0.0 or later and not retracted (list below). If it isn't, update it where it
+came from: on a cluster made by Krateo's installer, that is the installer. This blueprint's own tests use 1.0.0.
+
+Never use 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
 says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
 Before you choose any other version, check oasgen-provider's own
 [retracted-versions.yaml](https://github.com/krateo-platformops/oasgen-provider/blob/main/retracted-versions.yaml). On
-2026-12-06 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0, 0.85.1, 0.91.0, 1.0.1 and 1.8.0.
+2026-12-24 it lists 0.53.0, 0.54.0, 0.66.0, 0.69.0, 0.70.0, 0.77.0, 0.83.0, 0.85.0, 0.85.1, 0.91.0, 1.0.1 and 1.8.0.
 
 **The Cinder KOG** (repo
 [krateo-blueprints/openstack-cinder-provider-kog](https://github.com/krateo-blueprints/openstack-cinder-provider-kog),

@@ -19,11 +19,6 @@
       "type": "string",
       "description": "Version of the helm chart deployed"
     },
-    "lastReconcileTime": {
-      "type": "string",
-      "format": "date-time",
-      "description": "Wall-clock time of the most recent reconcile of this composition, written on EVERY reconcile whether or not anything changed. It is a liveness signal, not a change signal: a value that stops advancing means the controller stopped reconciling, which no condition can tell you. It exists because #298 removed the accidental one -- the Ready condition's LastTransitionTime used to move every reconcile, for the defective reason that three phases wrote three different messages for one Available state, so the idempotency guard could never fire. Fixing that made the timestamp honest and silent, hence this field. DECLARED HERE DELIBERATELY: structural CRD schemas PRUNE undeclared status fields, and this repo shipped managedDigest and previousManagedCount without declaring them, which cost 502 false drift reports across 30 compositions before anyone noticed the apiserver was silently dropping them. A field written by a controller and absent from this file does not exist."
-    },
     "managed": {
       "type": "array",
       "description": "List of the managed resources installed by the helm chart",
@@ -58,9 +53,41 @@
       "description": "Digest of the helm release that status.managed was decoded FROM, stamped by the phases that record the inventory (#273). Observe compares it against the current release's digest to answer whether the recorded set is still the inventory of what is rendered \u2014 status.digest tracks the CURRENT release because Observe rewrites it every reconcile, while status.managed tracks whatever Create/Update last decoded, and nothing else ties the two together. MUST BE DECLARED HERE: a structural CRD schema prunes fields it does not declare, and while this was missing the cdc wrote it on every reconcile, the apiserver stripped it, and the absent-stamp branch reported drift forever \u2014 502 drift reports across 30 of 30 inventoried compositions in 20 minutes on a fresh cluster (#293). Same failure as observedGeneration below.",
       "default": ""
     },
+    "firstReadyTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this composition was first Ready. The cdc writes it once, in the status write that stores Ready=True for the first time, and never clears or overwrites it. It is the record of 'was Ready before' that a projected status.health reason Degraded needs. A composition that was Ready before this field existed gets it on its first pass, from the Ready condition's lastTransitionTime; one that was not Ready at the upgrade gets it only when it next becomes Ready, so absent means 'not Ready since this release', not 'never Ready'."
+    },
+    "firstInstallStartedTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the controller first started a helm INSTALL for this composition (#925). Written once, in the same status write that records status.helmOperation with phase install for a first install (no release yet), and never rewritten, cleared or set again: an upgrade, a rollback, an uninstall and a retry of a failed first install (which the earlier install start already covers) do not touch it. It survives later failures, uninstall in progress and pause. Absent means the first install predates tracking (there is no faithful backfill source), not that no install was started."
+    },
+    "firstInstalledTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the first helm install of this composition returned successfully (#925). Written once, in the same status write that first records status.managed after the install (including a later successful install after earlier failures, at that time), and never rewritten, cleared or set by an upgrade. Absent means the first install predates tracking, or has not succeeded yet; read it with firstInstallStartedTime."
+    },
+    "lastReconcileRequest": {
+      "type": "string",
+      "description": "The value of the krateo.io/reconcile-requested-at annotation that the last reconcile pass READ, echoed by that pass in its own status write (#964). It means 'a pass ran with this request', not 'the pass succeeded': the outcome is in Ready and Synced. An opaque token, compared by equality with the annotation: a UI that patched a new token knows its request was handled when this equals the token it sent. Written only when the token differs from the stored echo, so a steady state causes no write. Removed, with lastReconcileRequestTime, by the first pass that finds the annotation absent. A paused or deleting composition runs no such pass and echoes nothing. NO DEFAULT: absent means no request has been handled since the annotation was last absent."
+    },
+    "lastReconcileRequestTime": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the pass that echoed lastReconcileRequest wrote its status (#964). Set and removed together with lastReconcileRequest, never alone."
+    },
+    "rbacDeployedDigest": {
+      "type": "string",
+      "description": "The grant digest (lowercase hex SHA-256 of the composition's generation, definition and chart, docs/design/rbac-grant-contract.md) of the helm release this controller last left DEPLOYED (#814). core-provider's RBAC granter removes a stale rule from the composition's derived roles only when this equals the digest of its own grant marker, i.e. only once the release that needs the current rules is the one running. Written by the cdc in the status write that follows a successful install or upgrade, or an up-to-date observation of a deployed release; never cleared, and not written while the management policy withholds updates. Absent means no deployment has been recorded since this field existed."
+    },
     "observedGeneration": {
       "type": "integer",
       "description": "The .metadata.generation this status was produced from. The cdc writes it on every successful reconcile (unstructured-runtime SetObservedGeneration), but a structural CRD schema PRUNES fields it does not declare \u2014 so while this was missing, the write was silently stripped by the apiserver on every reconcile and the field read as permanently absent. Anything using it as a health signal therefore saw a false stall forever."
+    },
+    "observedAnnotationsDigest": {
+      "type": "string",
+      "description": "The digest (plumbing conditions.JudgedAnnotationsDigest) of the verdict-relevant krateo.io annotations the Ready condition beside it was determined with (core-provider#843). An annotation edit bumps no metadata.generation, so observedGeneration cannot tell a Ready that predates the edit; a reader that finds this different from the digest of the live annotations knows Ready has not been re-judged. Written in the same status write as a Ready the controller reached a verdict for; removed when a write sets Ready without one (an error, a wait, a resume); left alone by a write that does not set Ready. Absent says nothing. MUST BE DECLARED HERE: a structural CRD schema prunes fields it does not declare. No default: absent is not the empty digest."
     },
     "previousDigest": {
       "type": "string",
@@ -79,9 +106,193 @@
       "type": "integer",
       "description": "How many of the managed children this controller could actually health-evaluate. Less than managedChildrenCount means the Ready condition asserts something about a subset."
     },
+    "healthyChildrenCount": {
+      "type": "integer",
+      "description": "Of the managed children, how many the rollup classified healthy: evaluated and found neither failed nor converging (an absent child counts as converging). Children that could not be health-evaluated or read are not counted, so this is never more than healthEvaluatedChildren. Read it against managedChildrenCount (N of M). Written on every rollup, 0 included, so a composition with no healthy children reads as 0 rather than as an absent field."
+    },
     "unreadableChildrenCount": {
       "type": "integer",
       "description": "How many managed children this controller's ServiceAccount was REFUSED a read of (HTTP 403). Non-zero is a gap in the generated RBAC, not a problem with the children; the child names are in the Ready condition message."
+    },
+    "unrefreshedFields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The status paths (each statusDataTemplate forPath, exactly as declared) whose field holds a value that this reconcile's projection did NOT write: the mapping produced no output (e.g. `// empty`) or failed, so the value is whatever an earlier pass left. Written on every projection, an empty list included; absent means no projection ran (paused, or no statusDataTemplate). A field written as null is not listed. Read it with ApiResolved: under ApiPartiallyResolved it names the fields a failed RESTAction stage left stale."
+    },
+    "failedFields": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The statusDataTemplate forPaths (as declared) whose mapping failed in the last projection pass (an evaluation or write error, e.g. an `error(\"...\")` expression or a missing source), sorted and de-duplicated. `[]` means a projection ran and nothing failed. ABSENT means no projection ran (no statusDataTemplate, or the composition is paused): it is NOT 'no failures'. Unlike unrefreshedFields it also names a path that has never held a value; a path can also be in unrefreshedFields when it still holds an older value. A mapping that yields no output (`// empty`) is not a failure and is not listed."
+    },
+    "unevaluatedChildren": {
+      "type": "object",
+      "description": "Why the managed children that could not be health-evaluated were not, counted by cause. Every cause is written on every rollup, zero included. The counts sum to managedChildrenCount minus healthEvaluatedChildren minus unreadableChildrenCount. None of them changes Ready; they say what to do about a composition at Ready=Unknown/ZeroEvidence.",
+      "properties": {
+        "noReadyCondition": {
+          "type": "integer",
+          "description": "Children that publish no Ready condition (no conditions, or conditions without Ready) and have no kind-specific mapping. Actionable with a readiness projection on the CompositionDefinition (apiRef plus statusDataTemplate)."
+        },
+        "assertedReady": {
+          "type": "integer",
+          "description": "Children whose Ready=True was asserted, not observed (reason AssumedUpToDate: a rest-dynamic-controller kind declaring neither get nor findby). A question for the kind's RestDefinition."
+        },
+        "notObserved": {
+          "type": "integer",
+          "description": "Children whose own controller could not observe the external resource (Ready reason NotObserved or ObserveFailed). Usually an outage or a credential problem on that child."
+        },
+        "noEvidenceBelow": {
+          "type": "integer",
+          "description": "Children that are themselves at Ready=Unknown/ZeroEvidence: the missing evidence is in their own children."
+        }
+      }
+    },
+    "helmOperation": {
+      "type": "object",
+      "description": "The helm operation this composition's controller is running, written BEFORE every helm write that can leave the release locked pending-* (install, upgrade, a reconcile's real upgrade, rollback, uninstall) and removed when the operation returns (#461). It exists so the next controller can tell an operation still IN FLIGHT from one whose starter DIED (killed at a version handover, OOM, node loss): helm labels both pending-* and never re-labels a crash, so without this the next controller waits the full pending grace (16m) before rolling back. It is acted on only when it provably belongs to the pending revision (startedAt just before the release's LastDeployed) and its startedBy pod is NotFound; anything else keeps the grace. NO DEFAULT: absent means no operation recorded.",
+      "properties": {
+        "phase": {
+          "type": "string",
+          "description": "install, upgrade, reconcile, rollback or uninstall."
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the controller recorded the operation, immediately before calling helm."
+        },
+        "startedBy": {
+          "type": "string",
+          "description": "The name of the controller pod that started it (POD_NAME, from the downward API)."
+        },
+        "returnedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the controller's call for this operation RETURNED with an error, leaving helm's lock behind (#497). Written only on that path. A record carrying it describes an operation that is provably no longer in flight, so the next controller clears the lock at once instead of waiting the pending grace. Absent while the operation runs, and on a record from a controller that predates it (then the grace applies, as before)."
+        },
+        "startedByProcess": {
+          "type": "string",
+          "description": "The process that started the operation, distinct across container restarts in the same pod: a record naming this pod but another process belongs to a process that is gone (the container restarted), so its pending release is orphaned."
+        }
+      }
+    },
+    "childProgress": {
+      "type": "array",
+      "description": "The no-progress clock of each StatefulSet, DaemonSet and ReplicaSet child that is not ready yet, written by the composition controller (core-provider#498). One entry per converging child, at most 64 (a child past the cap has no clock and stays converging, never failed). child names it as status.managed does; fp is a hash of the rollout's structure (revisions, generation, updated and current counts); best is the highest ready or available count seen under that fp; progressedAt is when fp last changed or best last rose. A workload whose progressedAt is older than its deadline (krateo.io/progress-deadline-seconds on the workload, else 600s) reads failed, so Ready is False/Unavailable. An entry that is missing reads as first sight: the clock starts then, and the child stays converging.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "child": {"type": "string"},
+          "fp": {"type": "string"},
+          "best": {"type": "integer", "format": "int64"},
+          "progressedAt": {"type": "string", "format": "date-time"}
+        }
+      }
+    },
+    "installFailures": {
+      "type": "object",
+      "description": "The consecutive attempts of this composition's FIRST install that failed (#636), with the last error. Written when an attempt fails, read by Ready (InstallFailing from the 3rd), and removed once a revision is deployed. An interrupted attempt is not a failed one and does not count: status.installRecovery.count, which is cumulative, counts the automatic retries of both. The last error is readable here while a retry is running. NO DEFAULT: absent means none failed.",
+      "properties": {
+        "count": {
+          "type": "integer",
+          "description": "Consecutive failed attempts."
+        },
+        "lastAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the last one failed."
+        },
+        "lastError": {
+          "type": "string",
+          "description": "Its error, at most 1 KiB."
+        }
+      }
+    },
+    "installRecovery": {
+      "type": "object",
+      "description": "The last time this composition's controller retried its interrupted or failed FIRST install by itself (#629, #636), and how many times it has in all. Written before the retry's first deletion, kept after it succeeds, and never reset: a non-zero count says the chart's install hooks may have run more than once. The attempt counter that caps the retries of an interrupted install is the annotation krateo.io/interrupted-install-reinstalls, not this. NO DEFAULT: absent means it never happened (or happened under a CRD that predates this field, which prunes it).",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "description": "Retried: the interrupted or failed install was installed again over what it had created, with every install hook. The only value today; a consumer must accept others."
+        },
+        "lastAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the last retry started."
+        },
+        "count": {
+          "type": "integer",
+          "description": "How many failed or interrupted attempts were retried over the composition's life. A retry a pass recorded and could not start counts once, however many passes repeat it."
+        },
+        "reason": {
+          "type": "string",
+          "description": "What the last retry was of: Interrupted or Failed, one token."
+        },
+        "message": {
+          "type": "string",
+          "description": "The same for a person, naming the revision."
+        },
+        "revision": {
+          "type": "integer",
+          "description": "The helm revision the last retry was of. Removed once a revision is deployed."
+        }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "description": "Where this composition runs and whether that is current, written ONLY by core-provider's compositionmirror as a merge patch of this key (docs/design/placement-status.md). Present on the hub Composition of a remote CompositionDefinition. Absent means no information (a CRD that predates this field prunes it, or no pass has run), never 'fine'. The mirror copies the spoke's status onto the hub but preserves this key, and a spoke status that carries one cannot overwrite it.",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["Local", "Remote"],
+          "description": "Where the CompositionDefinition deploys. Remote for every value written today."
+        },
+        "target": {
+          "type": "string",
+          "description": "The KubernetesTarget this composition resolved to: its krateo.io/target annotation, else the definition's default."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["Placed", "Pending", "TargetNotSeeded", "TargetNotFound", "TargetUnreachable", "MirrorFailing", "AnnotationIgnored"],
+          "description": "Why the composition is or is not placed. Closed set: Placed (mirrored down and the spoke status read back), Pending (not yet mirrored), TargetNotSeeded (the spoke does not serve this Kind), TargetNotFound (the named KubernetesTarget does not exist), TargetUnreachable (no client for the target, or the spoke does not answer), MirrorFailing (the spoke answers but refuses or fails a read or write), AnnotationIgnored (a local definition's composition carries krateo.io/target, which nothing reads). Treat an unrecognised value as unknown, not healthy."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Human text for a state other than Placed: the error, truncated. Absent for Placed."
+        },
+        "lastMirroredAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "The last pass in which the composition was mirrored down and the spoke status read back successfully. Refreshed on a change and on a 5 minute heartbeat, so it lags by up to 5 minutes by construction; a Placed composition is stale after 15. Kept across a failing state, so it names when it last worked. Absent until the first success."
+        },
+        "observedGeneration": {
+          "type": "integer",
+          "format": "int64",
+          "description": "The metadata.generation of the composition this placement was computed for."
+        }
+      }
+    },
+    "writtenBy": {
+      "type": "object",
+      "description": "The binary that made this composition's last status write (core-provider#669). name is composition-dynamic-controller, whose conditions are listed in docs/ready-reasons.json; version is the core-provider repository tag to read that table at (dev on a build that was not stamped). It names the LAST status write only: a condition that write did not rewrite can still carry an earlier binary's text. On a remote composition's hub copy it is the spoke controller's, copied with the rest of the status. NO DEFAULT: absent means the last status write came from a controller older than this field (or a CRD that predates it, which prunes it).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The binary: composition-dynamic-controller."
+        },
+        "version": {
+          "type": "string",
+          "description": "Its build version: the bare core-provider repository tag on a release build (e.g. 2.13.135), dev on a build that was not stamped."
+        },
+        "commit": {
+          "type": "string",
+          "description": "The commit it was built from, unknown on a build that was not stamped."
+        }
+      }
     }
   }
 }
