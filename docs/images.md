@@ -18,7 +18,7 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 ## Summary
 
 - **61 distinct images** across 39 published charts.
-- **By registry:** docker.io 8, ghcr.io 10, quay.io 43.
+- **By registry:** docker.io 8, ghcr.io 11, quay.io 42.
 - **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 7.
 - **Not pullable anonymously:** 0.
 - **Pinned by tag form:** dated 42, commit 3, version 15, digest 1. **Not pinned, waived:** 0.
@@ -55,6 +55,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `docker.io/rabbitmq:3.13.7-management` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), glance (m), heat (d), ironic (d), keystone (m), magnum (d), manila (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), tacker (d), trove (d), watcher (d) |
 | `docker.io/xrally/xrally-openstack:2.0.0` | version | OpenStack Rally project | yes | linux/amd64 | blazar (m), cinder (m), freezer (x), glance (m), heat (m), keystone (m), mistral (m), neutron (m), nova (m), octavia (x), trove (m), watcher (m), zaqar (x) |
 | `ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | barbican (d) |
+| `ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261223` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | ceilometer (d) |
 | `ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | cloudkitty (d) |
 | `ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
 | `ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | gnocchi (d) |
@@ -66,7 +67,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `ghcr.io/vexxhost/netoffload:v1.0.1` | version | VEXXHOST | yes | linux/amd64 | neutron (x) |
 | `quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d) |
 | `quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | blazar (d) |
-| `quay.io/airshipit/ceilometer:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | ceilometer (d) |
 | `quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.1-1-20260407` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | gnocchi (x), libvirt (x) |
 | `quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d), glance (d), nova (d) |
 | `quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d) |
