@@ -423,6 +423,29 @@ conf:
         template: |
           {"env": {"env_param": "env_param_value"}}
   policy: {}
+  # The API runs in uWSGI, as Mistral itself suggests at its start. mistral-server builds the application, whose cron
+  # trigger thread queries the database at once, and forks afterwards: a query still open at that moment left the serving
+  # process with a lock nobody releases, and every request that reads the database waited for ever (#573). lazy-apps
+  # builds the application in each worker, after the fork.
+  mistral_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      log-x-forwarded-for: true
+      master: true
+      need-app: true
+      procname-prefix-spaced: "mistral-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      thunder-lock: true
+      worker-reload-mercy: 80
+      wsgi-file: /etc/mistral/mistral-api-wsgi.py
+      stats: 0.0.0.0:1717
+      stats-http: true
   mistral:
     DEFAULT:
       # The worker readiness probe's RPC call gets NoSuchMethod, logged at DEBUG, rather than
@@ -434,7 +457,9 @@ conf:
       # NOTE(portdirect): the bind port should not be defined, and is manipulated
       # via the endpoints section.
       port: null
-      api_workers: 8
+      # configmap-etc.yaml copies this into mistral-api-uwsgi.ini's `processes`. mistral-server ignored it: since 2026.1
+      # it starts one process whatever the value is.
+      api_workers: 4
     coordination:
       backend_url: ""
     database:
@@ -632,7 +657,7 @@ pod:
   # no per-container usage has been measured yet (README, "Cluster size"). Override any of them, or set enabled: false,
   # with componentValues.mistral.pod.resources.
   # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
-  # api: api_workers is 8.
+  # api: api_workers is 4.
   resources:
     enabled: true
     api:

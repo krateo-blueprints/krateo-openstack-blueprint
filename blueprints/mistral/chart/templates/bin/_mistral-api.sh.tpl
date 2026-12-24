@@ -18,9 +18,7 @@ set -ex
 COMMAND="${@:-start}"
 
 function start () {
-  exec mistral-server \
-        --server api \
-        --config-file /etc/mistral/mistral.conf $([ -d /etc/mistral/mistral.conf.d ] && echo --config-dir /etc/mistral/mistral.conf.d)
+  exec uwsgi --ini /etc/mistral/mistral-api-uwsgi.ini
 }
 
 function stop () {
