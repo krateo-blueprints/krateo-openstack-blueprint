@@ -26,6 +26,14 @@ Curated history; release notes live in GitHub Releases.
 
 - **helm-toolkit:** the message for a Secret template that can't be read as YAML names the file and says what to check.
 
+- **README:** changing `storage.backend` or adding `external` on a running install isn't tested and isn't supported, and the
+  README now says so ([#517](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/517)).
+- **Quickstarts:** the install steps are only in the README now, with the versions the release was run on. The quickstarts for kind
+  and GKE hold what is special about each and point there; their own old copies are gone
+  ([#226](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/226)).
+- **Version:** the README installs 0.3.82 and says what it was run through, including the one service that failed (Designate).
+- **New:** what stays after a removal and why, and the network rule a VM needs on kind before its floating IP answers.
+
 - **What happened:** the image scan failed on every release and pull request since 0.3.78, on `quay.io/airshipit/docker:27.5.0`.
 - **Why:** 8 charts named that image and 23 named `docker.io/docker:17.07.0`, both past their end of support. Only the
   `image_repo_sync` Job uses them, which no default installation runs.

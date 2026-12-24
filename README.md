@@ -135,6 +135,12 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled \
 # the control-plane label moves: the compute, openvswitch and network-node labels are still the
 # ones above. docs/configuration.md "scheduling.controlPlaneNodeLabel" has the details.
 
+# Krateo's core-provider installs the blueprints. A cluster made by Krateo's installer has it already; on any other
+# cluster, install the version this release was run on.
+kubectl -n krateo-system get deployment core-provider || for c in core-provider-crds core-provider; do
+  helm upgrade --install $c oci://ghcr.io/krateo-platformops/charts/$c --version 2.13.187 \
+    --namespace krateo-system --create-namespace --wait || break; done
+
 # External Secrets Operator generates every install's credentials, so they are the install's own
 # instead of OpenStack-Helm's published defaults (#228; the Keystone admin password first, the
 # others follow). From 0.3.52 the orchestrator REFUSES to render without ESO's CRDs, and says so on
@@ -180,6 +186,22 @@ kubectl create namespace openstack-system
 # becomes Ready. designate-worker's init container runs designate-manage without designate.conf.d, so it never
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
+#
+# What 0.3.82 has actually been run through (2026-12-24), stated so you know what is NOT covered. The released charts, on
+# core-provider 2.13.187, on Kubernetes 1.36 nodes that are containers of one machine with nested virtualization:
+#   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
+#     apply. A server booted through nova-kog 0.1.13 with a Ceph volume attached, answered ping and ssh on a floating IP,
+#     and read back a marker written to the volume. Every KOG resource was deleted from Kubernetes and from OpenStack;
+#   - 13 further services did one real task each: Barbican, Heat, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
+#     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
+#     this machine does not have;
+#   - Designate FAILED its task: a new record was still PENDING after 300 seconds although DNS served it. It becomes
+#     ACTIVE by itself after about 10 minutes. The fix ships in the release after 0.3.82;
+#   - 0.3.77 upgraded to a pre-release of 0.3.82, back to 0.3.77 and up again, 11 to 13 minutes each, with a server running:
+#     it answered throughout, and MariaDB, RabbitMQ, Keystone, Glance and libvirt did not restart. The Keystone, Nova, Neutron
+#     and Glance APIs missed answers for at most 13 seconds at a time. Barbican stores no secret on 0.3.77 (500) and does on
+#     0.3.82;
+#   - NOT run at 0.3.82: several physical nodes, OIDC federation.
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -323,7 +345,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.76
+BP_VERSION=0.3.82
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -505,30 +527,10 @@ components.
 
 ### Or drive the per-component blueprints directly
 
-```sh
-# Same node labels as above. The five components below are the identity plane, so
-# openstack-control-plane is the only label they schedule on; the compute-plane example at the
-# end of this block needs openstack-compute-node and openvswitch as well.
-#
-# NOTE: on this path nothing checks. The precondition check lives in the orchestrator umbrella
-# (see above), so driving the per-component blueprints directly puts the labels back on you --
-# a component installed with no node able to run it goes Pending, or in the case of a DaemonSet
-# produces no pod at all and no error.
-kubectl label --overwrite nodes --all openstack-control-plane=enabled
-
-kubectl create namespace openstack-system
-BP_VERSION=0.3.32   # this per-component path was last verified at 0.3.32, not since
-for c in mariadb memcached keystone glance horizon; do
-  kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-$c.yaml; done
-# Wait until every kind the example uses is served at this version (see the wait above). The
-# kinds come from the example itself, so this list cannot drift from what is applied.
-kubectl create namespace openstack
-EX=https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-01-identity.yaml
-i=0; until kubectl apply --dry-run=server -f "$EX" >/dev/null 2>&1; do
-  i=$((i+1)); [ $i -lt 60 ] || { echo "the API server has not accepted $EX after 5 min:"; kubectl apply --dry-run=server -f "$EX"; break; }; sleep 5; done
-kubectl apply -f "$EX"
-# kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-02-compute.yaml   # compute plane (GKE)
-```
+Each release also has a `compositiondefinition-<component>.yaml` per component, plus `example-01-identity.yaml` and
+`example-02-compute.yaml` with one Composition per component. They install the same charts without the orchestrator, so nothing
+checks the node labels for you: a component that no node can run goes Pending, or, for a DaemonSet, has no pod and no error.
+This path was last run at 0.3.32. Use the orchestrator with `spec.enabled` to install only some components.
 
 Full install paths and how to access OpenStack/Horizon: [docs/usage.md](docs/usage.md).
 
@@ -548,6 +550,10 @@ spec:
       sourceNamespace: rook-ceph
       glanceStore: rbd          # optional: images in Ceph too (default pvc)
 ```
+
+**Choose the backend before you install.** Changing `storage.backend` on a running install, for example from `none` to
+`ceph-rook`, isn't tested and isn't supported (#517). It would add cinder and change the configuration of nova and libvirt
+(and glance's image store, with `glanceStore: rbd`) under running VMs. Upgrading an install that already has a backend is fine.
 
 **What must exist on Ceph's side** (with Rook: a `CephBlockPool` per pool and a `CephClient` per user; otherwise the
 Ceph admin), with the names in `storage.ceph` (defaults shown):
@@ -1073,6 +1079,21 @@ spec:
 ```
 
 gives `https://horizon.<baseDomain>/auth/switch/0123456789abcdef0123456789abcdef/`. See `docs/configuration.md`, "`console`".
+
+## Removing an installation
+
+Delete what you created through the KOG providers first (servers, volumes, networks), while OpenStack still answers. Then delete
+the Openstack resource, which removes every component.
+
+Two things are kept on purpose, so that a mistaken delete can be undone by installing again:
+
+- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-rabbitmq-rabbitmq-0`, and Glance's
+  `glance-images` where the images are on a volume;
+- **the generated credentials**, the Secrets named `openstack-credential-*`, with `keystone-fernet-keys`,
+  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords.
+
+Keep both or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
+encrypted with these keys, for example Barbican's secrets, cannot be read again.
 
 ## Editing or deleting a root Secret
 
@@ -2021,6 +2042,9 @@ Without this, br-ex has no wire: neutron allocates floating IPs and they reach n
 to br-ex on the nodes that run the L3 agents, and has neutron-kog create the external (provider) networks. Unset, it
 changes nothing. This is the first phase (P0, inputs and guards); L3 high availability and BGP are later phases.
 
+**Set `external` when you install.** Adding it to a running install isn't tested and isn't supported (#517): the OVS agents
+restart, and br-ex gets a wire while VMs are running.
+
 **Network prerequisites.** An external network is a real layer-2 segment, so it needs one on the nodes:
 
 - **A dedicated NIC, or a VLAN interface on a trunk,** on every node that runs an L3 agent (`openstack-network-node=enabled`),
@@ -2081,8 +2105,8 @@ spec:
   A `vlan` network also adds `vlan` to the ML2 type drivers and its physnet to `network_vlan_ranges` (with no range: provider
   VLANs only, no tenant allocation). A subnet appears one reconcile after its network, once neutron-kog has reported the
   network's id; the umbrella is not Ready until it does (`openstack-external-networks-pending`).
-- **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: neutron-kog sends it on every update
-  and neutron refuses it (oasgen-provider#960, fixed on its main and not yet in a release). Delete the network and declare it again to change it. Flat networks are not
+- **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: before oasgen-provider 1.1.0,
+  neutron-kog sends it on every update and neutron refuses it (oasgen-provider#960). Delete the network and declare it again to change it. Flat networks are not
   affected. Provider type, physnet and segment are create-only in neutron, so editing them on an existing CR changes nothing.
 
 **The order of an install.** One `Openstack` spec holding `kogCredentials.enabled` and `external.networks` works. Install it first:
