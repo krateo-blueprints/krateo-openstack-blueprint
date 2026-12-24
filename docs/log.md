@@ -13,6 +13,12 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** `console.projectId` builds an address that opens Horizon in one project. With single sign-on a person without a
+  Horizon session was stopped at Horizon's password form, and the project was lost.
+- **Now:** docs/configuration.md names the four Horizon settings that make the link work, and what they change: Horizon's password
+  form can no longer be reached. Measured with Keycloak and Chromium.
+- **Upgrading:** nothing changes unless you set them.
+
 - **Now:** `status.urlRequiresAcr` shows the sign-in level set for this console in the new `console.requiresAcr`. It is
   information for a portal and enforces nothing.
 - **A gate.** `hack/validate-url-requires-acr.py` executes the expression.
