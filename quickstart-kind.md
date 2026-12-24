@@ -2,7 +2,7 @@
 
 Deploy the **identity plane** (MariaDB, Memcached, Keystone, Glance, Horizon) on a local [kind](https://kind.sigs.k8s.io/)
 cluster. For compute (Nova and VMs) the nodes need the host's `openvswitch` kernel module, which a Mac doesn't have; see
-[`quickstart-gke.md`](quickstart-gke.md) for one cluster that has it.
+[`quickstart-compute.md`](quickstart-compute.md).
 
 This page holds only what is special about kind. The installation itself is the one in [README.md, Install](README.md#install).
 
@@ -68,7 +68,7 @@ in as `admin`, domain `Default`, with the install's generated password, `kubectl
 | ![Horizon login](docs/horizon-login.png) | ![Horizon dashboard](docs/horizon-dashboard.png) |
 
 The Identity panels are populated by Keystone. (The default *Compute* panel shows "not authorized"
-on the identity profile — Nova is part of the compute plane; see [`quickstart-gke.md`](quickstart-gke.md).)
+on the identity profile — Nova is part of the compute plane; see [`quickstart-compute.md`](quickstart-compute.md).)
 
 ## Teardown
 

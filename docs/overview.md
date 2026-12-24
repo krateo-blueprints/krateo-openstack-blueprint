@@ -65,14 +65,14 @@ you deploy exactly what you ask for plus what it needs and nothing else.
 ## The three planes / what is verified
 
 - **Identity plane — fully working, composition-driven** on both kind (amd64 emulation) and
-  GKE: MariaDB + Memcached + Keystone (+ Glance + Horizon). `openstack token issue`,
+  a managed cluster: MariaDB + Memcached + Keystone (+ Glance + Horizon). `openstack token issue`,
   `endpoint/service/user/catalog list` all succeed; the Horizon UI logs in.
 - **Compute plane — fully working, composition-driven** on an amd64 cluster with the Open
-  vSwitch kernel module (e.g. Ubuntu GKE nodes): OVS datapath (`br-int`/`br-tun`), Neutron
+  vSwitch kernel module (e.g. Ubuntu nodes): OVS datapath (`br-int`/`br-tun`), Neutron
   (ML2/OVS, VXLAN), Nova control services, and libvirt with **QEMU** software virtualization
   (no `/dev/kvm` needed). A CirrOS VM boots to `ACTIVE`. Compute is **not** possible on
-  kind/Apple-Silicon (no `/dev/kvm`, arm64-only): use an amd64 cluster whose nodes load the OVS kernel module (Ubuntu
-  GKE nodes are one example). Two determinism fixes were
+  kind/Apple-Silicon (no `/dev/kvm`, arm64-only): use an amd64 cluster whose nodes load the OVS kernel module, from
+  any provider. Two determinism fixes were
   required for the Krateo CDC path (see [medium-openstack-as-a-service](./medium-openstack-as-a-service.md)).
 - **Bare-metal plane (`ironic`) — production-grade blueprint, composition-driven**: real
   driver stack (`ipmi`/`redfish`, iPXE/PXE/TFTP/HTTP boot), conductor on `hostNetwork`,

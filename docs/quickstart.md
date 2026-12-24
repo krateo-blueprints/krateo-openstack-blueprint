@@ -16,8 +16,8 @@ and drive it.
 
 **Start on a local kind cluster:** [`quickstart-kind.md`](../quickstart-kind.md) needs no cloud
 account and covers the identity plane, including image pre-loading. For a larger cluster with the
-compute plane, [`quickstart-gke.md`](../quickstart-gke.md) is one worked example (compute on QEMU,
-Horizon over a LoadBalancer, teardown). This page is the happy path: **umbrella up → kagent.**
+compute plane, [`quickstart-compute.md`](../quickstart-compute.md) says what the cluster needs, from any provider
+(compute on QEMU, Horizon, teardown). This page is the happy path: **umbrella up → kagent.**
 
 ## Prerequisites
 
@@ -126,7 +126,7 @@ kubectl -n openstack run osclient --rm -it --restart=Never \
 
 For the compute plane (`profile: full`) also try `compute service
 list`, `hypervisor list`, `network agent list`, and log in to Horizon as
-`admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`. See [`quickstart-gke.md`](../quickstart-gke.md).
+`admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`. See [`quickstart-compute.md`](../quickstart-compute.md).
 
 ## 4. (Optional) Install the kagent SME
 
@@ -164,5 +164,5 @@ through GC ordering before any `CompositionDefinition` delete. See
 ## Next steps
 
 - [`README.md`](../README.md) — the per-component + umbrella architecture.
-- [`quickstart-kind.md`](../quickstart-kind.md) / [`quickstart-gke.md`](../quickstart-gke.md) — cluster-specific recipes.
+- [`quickstart-kind.md`](../quickstart-kind.md) / [`quickstart-compute.md`](../quickstart-compute.md) — cluster-specific recipes.
 - [`docs/kolla-ansible-audit-and-helm-plan.md`](kolla-ansible-audit-and-helm-plan.md) — the kolla-ansible comparison the kagent SME quotes.

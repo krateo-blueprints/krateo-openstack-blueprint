@@ -1,7 +1,7 @@
 ---
 type: Runbook
 title: krateo-openstack-blueprint — release
-description: How a release ships. Green PRs merge to main, a pre-release of that commit goes to GHCR only and is verified on GKE, and then one plain X.Y.Z tag on the same commit publishes every chart to GHCR and the Marketplace index. Also covers the per-PR lint gate.
+description: How a release ships. Green PRs merge to main, a pre-release of that commit goes to GHCR only and is verified on a test cluster, and then one plain X.Y.Z tag on the same commit publishes every chart to GHCR and the Marketplace index. Also covers the per-PR lint gate.
 resource: oci://ghcr.io/krateo-blueprints/charts/openstack
 tags:
   - openstack
@@ -16,12 +16,12 @@ timestamp: 2026-11-18T00:00:00Z
 # Release
 
 Every `X.Y.Z` tag publishes to the Marketplace index, so anyone can install it. A change that
-affects behaviour is therefore verified on GKE **before** its tag exists, from a pre-release of
-the commit that will be tagged (Diego, 2026-11-17: "batch on main, GKE-verify, then tag").
+affects behaviour is therefore verified on a test cluster **before** its tag exists, from a
+pre-release of the commit that will be tagged. Any cluster that meets [quickstart-compute](../quickstart-compute.md) will do.
 
 ## The flow
 
-1. **Merge green PRs to `main`.** Batch them: each release costs a GKE pair.
+1. **Merge green PRs to `main`.** Batch them: each release costs a pair of test installs.
 2. **Publish a pre-release of that `main` commit.** Run Actions, then **prerelease**, then
    *Run workflow*, with `ref` set to the commit (the default, `main`, means the tip of `main`):
 
@@ -32,7 +32,7 @@ the commit that will be tagged (Diego, 2026-11-17: "batch on main, GKE-verify, t
    It publishes every chart to GHCR as `X.Y.Z-main.g<sha7>`, where `X.Y.Z` is the patch after the
    newest release tag (set `base` to target a minor release instead). The run's summary prints the
    version.
-3. **Run the GKE pair against the pre-release:**
+3. **Run the pair of test installs against the pre-release:**
    - a **fresh** `full-strict` install of the pre-release;
    - an **upgrade**: a fresh install of the **last tag**, then the upgrade to the pre-release.
 4. **If either one fails, fix it on `main`** and go back to step 2 with the new commit. Each fix
@@ -49,7 +49,7 @@ the commit that will be tagged (Diego, 2026-11-17: "batch on main, GKE-verify, t
 
    The release refuses a tag whose commit has no `X.Y.Z-main.g<sha7>` pre-release in GHCR (see
    **The release preflight** below). That stops a tag on a commit that skipped steps 2–4 or is not
-   on `main`. Whether the GKE pair passed is still your call: no machine record of it exists.
+   on `main`. Whether the pair passed is still your call: no machine record of it exists.
 6. **Pin the README:** set `BP_VERSION=X.Y.Z` in its install block, and record what the pair
    installed.
 
@@ -203,7 +203,7 @@ commit>` exists, and refuses when it is missing or when GHCR cannot be asked:
 - `prerelease.yaml` publishes a `-main.` version only for a commit on `origin/main` that passed
   lint. A hit therefore proves the tag is on `main`, on a commit that went through the pre-release
   channel at this version.
-- It does **not** prove that the GKE pair passed.
+- It does **not** prove that the pair of test installs passed.
 
 The other release-time preconditions are already enforced elsewhere, so the hook does not repeat
 them:
