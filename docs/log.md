@@ -13,6 +13,15 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** one of two `mistral-api` pods was Ready and answered `GET /`, but no request that reads the database
+  ([#573](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/573)).
+- **Why:** `mistral-server` builds the application and forks afterwards. The application's cron trigger thread queries the
+  database at once. When that query was still open at the fork, the serving process inherited the lock around database
+  transactions, which nobody releases. Shown on a machine with a slow database: every request thread waited there.
+- **Now:** uWSGI serves the API, as Mistral suggests at its start, and builds the application in each worker, after the fork.
+  `conf.mistral.api.api_workers` sets the number of workers again, 4 by default; `mistral-server` ignored it.
+- **Upgrading:** the `mistral-api` pods are replaced one after the other.
+
 - **What happened:** ceilometer recorded that a VM exists, but nothing about its use. The upstream image lacks the Python libvirt
   module, so `ceilometer-compute` skipped every libvirt pollster ([#564](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/564)).
 - **Now:** all ceilometer pods run the image built here, which has it.
