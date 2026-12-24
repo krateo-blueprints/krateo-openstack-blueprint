@@ -67,10 +67,10 @@ images:
     - linux/amd64
     - linux/arm64
     digest: sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830
-- image: docker.io/docker:17.07.0
+- image: docker.io/docker:29.10.2-cli
   registry: docker.io
   repository: library/docker
-  tag: 17.07.0
+  tag: 29.10.2-cli
   tag_form: version
   used_by:
   - chart: aodh
@@ -105,6 +105,10 @@ images:
     rendered: declared-only
     keys:
     - image_repo_sync
+  - chart: gnocchi
+    rendered: declared-only
+    keys:
+    - image_repo_sync
   - chart: heat
     rendered: declared-only
     keys:
@@ -121,11 +125,23 @@ images:
     rendered: declared-only
     keys:
     - image_repo_sync
+  - chart: libvirt
+    rendered: declared-only
+    keys:
+    - image_repo_sync
   - chart: magnum
     rendered: declared-only
     keys:
     - image_repo_sync
   - chart: manila
+    rendered: declared-only
+    keys:
+    - image_repo_sync
+  - chart: mariadb
+    rendered: declared-only
+    keys:
+    - image_repo_sync
+  - chart: memcached
     rendered: declared-only
     keys:
     - image_repo_sync
@@ -145,7 +161,23 @@ images:
     rendered: declared-only
     keys:
     - image_repo_sync
+  - chart: openvswitch
+    rendered: declared-only
+    keys:
+    - image_repo_sync
   - chart: placement
+    rendered: declared-only
+    keys:
+    - image_repo_sync
+  - chart: powerdns
+    rendered: declared-only
+    keys:
+    - image_repo_sync
+  - chart: rabbitmq
+    rendered: declared-only
+    keys:
+    - image_repo_sync
+  - chart: redis
     rendered: declared-only
     keys:
     - image_repo_sync
@@ -166,12 +198,18 @@ images:
     keys:
     - image_repo_sync
   registry_facts:
-    observed: '2026-12-01'
+    observed: '2026-12-24'
     anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.list.v2+json
+    media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:7d8ad759a57a8b8f6a87446c0561c2a453fee272f3a8b781641e42b65553e0a9
+    - linux/arm/v6
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    - linux/riscv64
+    - linux/s390x
+    digest: sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
 - image: docker.io/nginx:1.13.3
   registry: docker.io
   repository: library/nginx
@@ -780,51 +818,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:65674dbea53eaf95664ad783533d7a7468c76d5e51c582e2b0a8853ea9bdd218
-- image: quay.io/airshipit/docker:27.5.0
-  registry: quay.io
-  repository: airshipit/docker
-  tag: 27.5.0
-  tag_form: version
-  used_by:
-  - chart: gnocchi
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: libvirt
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: memcached
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: openvswitch
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: powerdns
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: rabbitmq
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: redis
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  registry_facts:
-    observed: '2026-12-01'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:f3b98017d28ac50cdac5cbfe6a29613509131f87a92f577d1c0c9c073fcdc424
 - image: quay.io/airshipit/freezer-api:2026.1-ubuntu_noble-20261117
   registry: quay.io
   repository: airshipit/freezer-api

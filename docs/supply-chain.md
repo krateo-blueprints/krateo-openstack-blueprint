@@ -62,6 +62,8 @@ Trivy 0.76.1, linux/amd64, run 44188443677.
   `airshipit/rabbitmq:3.10.18` and `-management` and `kubernetes-entrypoint:…-ubuntu_focal` (Ubuntu 20.04),
   `docker:17.07.0` (Alpine 3.6) and `airshipit/docker:27.5.0` (Alpine 3.21).
 
+Since 2026-12-24 every `image_repo_sync` names `docker:29.10.2-cli` instead of the two Docker images above (#331).
+
 Every finding is in `hack/image-cve-allowlist.yaml` with its measured facts and a shared expiry, 2027-02-15. That
 date is when the remediation is due. The entries don't claim the findings are harmless; they only make the gate fail
 on anything new.

@@ -17,11 +17,11 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 
 ## Summary
 
-- **61 distinct images** across 39 published charts.
-- **By registry:** docker.io 8, ghcr.io 10, quay.io 43.
-- **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 7.
+- **60 distinct images** across 39 published charts.
+- **By registry:** docker.io 8, ghcr.io 10, quay.io 42.
+- **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 6.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 42, commit 3, version 15, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 42, commit 3, version 14, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -47,7 +47,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | Image | Pinned by | Publisher | Anonymous pull | Platforms | Charts |
 | --- | --- | --- | --- | --- | --- |
 | `docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830` | digest | Bitnami (Broadcom) | yes | linux/amd64, linux/arm64 | libvirt (x) |
-| `docker.io/docker:17.07.0` | version | Docker Official Images | yes | linux/amd64 | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), heat (x), horizon (x), ironic (x), keystone (x), magnum (x), manila (x), mistral (x), neutron (x), nova (x), octavia (x), placement (x), swift (x), trove (x), watcher (x), zaqar (x) |
+| `docker.io/docker:29.10.2-cli` | version | Docker Official Images | yes | linux/amd64, linux/arm/v6, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), gnocchi (x), heat (x), horizon (x), ironic (x), keystone (x), libvirt (x), magnum (x), manila (x), mariadb (x), memcached (x), mistral (x), neutron (x), nova (x), octavia (x), openvswitch (x), placement (x), powerdns (x), rabbitmq (x), redis (x), swift (x), trove (x), watcher (x), zaqar (x) |
 | `docker.io/nginx:1.13.3` | version | Docker Official Images | yes | linux/amd64 | ironic (d) |
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.18` | version | PowerDNS | yes | linux/amd64, linux/arm64/v8 | powerdns (d) |
@@ -72,7 +72,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d) |
 | `quay.io/airshipit/cyborg:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cyborg (d) |
 | `quay.io/airshipit/designate:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | designate (d) |
-| `quay.io/airshipit/docker:27.5.0` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | gnocchi (x), libvirt (x), mariadb (x), memcached (x), openvswitch (x), powerdns (x), rabbitmq (x), redis (x) |
 | `quay.io/airshipit/freezer-api:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | freezer (d) |
 | `quay.io/airshipit/glance:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | glance (d) |
 | `quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | heat (d), ironic (d), swift (d), trove (d) |

@@ -917,7 +917,7 @@ images:
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
     horizon: quay.io/airshipit/horizon:2026.1-ubuntu_noble-20261117
     horizon_db_sync: quay.io/airshipit/horizon:2026.1-ubuntu_noble-20261117
-    image_repo_sync: docker.io/docker:17.07.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
     test: quay.io/airshipit/osh-selenium:ubuntu_noble-20261030
 labels:
   dashboard:
