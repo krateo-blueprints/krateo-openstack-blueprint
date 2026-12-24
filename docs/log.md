@@ -13,6 +13,10 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Quickstart:** `quickstart-gke.md` is now `quickstart-compute.md`. It says what a cluster needs to run VMs, whoever provides it,
+  instead of how to create one at one provider.
+- **Docs:** the overview, usage, examples, quickstart and release pages no longer name one provider as the way to go.
+
 - **What happened:** in the complete test of 0.3.82 a new record was still PENDING in Designate after 300 seconds, although
   both PowerDNS replicas already served it.
 - **Why:** each replica answers from its own caches for up to 20 seconds. After a change Designate's producer hands the worker
