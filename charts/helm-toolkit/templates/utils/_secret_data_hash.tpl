@@ -32,7 +32,7 @@ usage: |
 {{- $parts := list -}}
 {{- range $doc := regexSplit "(?m)^---[ \t]*$" (include $file $context) -1 -}}
 {{- $d := fromYaml $doc -}}
-{{- if hasKey $d "Error" -}}{{- fail (printf "secret_data_hash: %s: %s" $name $d.Error) -}}{{- end -}}
+{{- if hasKey $d "Error" -}}{{- fail (printf "%s can't be read as YAML after rendering. Check the values this file uses." $name) -}}{{- end -}}
 {{- if $d -}}
 {{- if eq ($d.kind | default "") "Secret" -}}
 {{- $parts = append $parts (dict "kind" "Secret" "name" $d.metadata.name "type" $d.type "data" $d.data "stringData" $d.stringData) -}}
