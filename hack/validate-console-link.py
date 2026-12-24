@@ -23,6 +23,10 @@ expressions): a placeholder that reaches status would be shown as a working cons
 plural of the Horizon component's kind in values.yaml. The defaults must satisfy the schema, and the schema must refuse a
 url with spaces, braces or user:password@.
 
+The release asset (#537): other charts copy the two entries from the release file compositiondefinition-openstack.yaml. The
+assets are staged with hack/stage-release-assets.sh, as release-tag.yaml does; that file must be there, directly in the
+staged directory, with both entries, their expressions byte-equal to the source's.
+
 Fails when jq, helm or PyYAML is missing. Mutations: each defect is injected into the expressions and must be caught.
 """
 import json
@@ -55,6 +59,70 @@ def jq(expr, doc):
         return "<jq error: %s>" % r.stderr.strip()[:200]
     out = r.stdout.strip()
     return json.loads(out) if out else NO
+
+
+ASSET = "compositiondefinition-openstack.yaml"  # a public name: others download it from the release. Renaming it breaks them
+
+
+def stage(out):
+    r = subprocess.run(["bash", os.path.join(ROOT, "hack/stage-release-assets.sh"), "release", "0.0.0", out], cwd=ROOT,
+                       capture_output=True, text=True)
+    if r.returncode:
+        print("FAILED MEASUREMENT: staging the release assets failed: %s" % (r.stderr or r.stdout).strip()[-300:])
+        sys.exit(2)
+
+
+def check_asset(out, problems):
+    path = os.path.join(out, ASSET)
+    if not os.path.isfile(path):
+        problems.append("the release has no asset %s; other charts download it by that name" % ASSET)
+        return 1
+
+    def raw(p):
+        return [(e.get("forPath"), e.get("expression")) for e in yaml.safe_load(open(p))["spec"].get("statusDataTemplate") or []
+                if e.get("forPath") in ("url", "urlLabel")]
+    want, got = raw(CD), raw(path)
+    for key in ("url", "urlLabel"):
+        w, g = [x for k, x in want if k == key], [x for k, x in got if k == key]
+        if g != w:
+            problems.append("%s: the %s entry differs from compositiondefinition.yaml's (%d entries, want %d)"
+                            % (ASSET, key, len(g), len(w)))
+    return 3
+
+
+def asset_mutations(out):
+    """Each defect, made in the staged file only, must be caught. Returns the names of those that were not."""
+    path = os.path.join(out, ASSET)
+    text = open(path).read()
+    cd = yaml.safe_load(text)
+
+    def without(key):
+        d = yaml.safe_load(text)
+        d["spec"]["statusDataTemplate"] = [e for e in cd["spec"]["statusDataTemplate"] if e.get("forPath") != key]
+        return yaml.safe_dump(d)
+
+    def edited(key):
+        d = yaml.safe_load(text)
+        for e in d["spec"]["statusDataTemplate"]:
+            if e.get("forPath") == key:
+                e["expression"] += " "
+        return yaml.safe_dump(d)
+    missed = []
+    for name, new in (("asset renamed", None), ("asset without url", without("url")), ("asset without urlLabel", without("urlLabel")),
+                      ("url edited in the asset", edited("url")), ("urlLabel edited in the asset", edited("urlLabel"))):
+        if new is None:
+            os.rename(path, path + ".renamed")
+        else:
+            open(path, "w").write(new)
+        found = []
+        check_asset(out, found)
+        print("    mutation %-34s %s" % (name, "caught: " + found[0][:90] if found else "NOT CAUGHT"))
+        if not found:
+            missed.append(name)
+        if new is None:
+            os.rename(path + ".renamed", path)
+        open(path, "w").write(text)
+    return missed
 
 
 def entries():
@@ -203,6 +271,9 @@ def main():
         print("FAILED MEASUREMENT: helm not on PATH, so the schema was not exercised")
         return 2
     n += helm_schema(problems)
+    staged = tempfile.TemporaryDirectory()
+    stage(staged.name)
+    n += check_asset(staged.name, problems)
     if problems:
         print("console link: FAIL")
         for p in problems:
@@ -238,6 +309,7 @@ def main():
         print("    mutation %-34s %s" % (name, "caught: " + found[0][:90] if found else "NOT CAUGHT"))
         if not found:
             bad.append(name)
+    bad += asset_mutations(staged.name)
     return 1 if bad else 0
 
 

@@ -1,0 +1,8 @@
+# The size gate adds core-provider's status schema to the umbrella's CRD. Its copy lagged by a hundred releases and was 17 KB too
+# small (#221). It must be the file of the release named in hack/umbrella-crd-size/core-provider-version, and no document may
+# name a newer core-provider.
+name: "The CRD size gate uses core-provider's current status schema"
+job: umbrella-crd-size
+order: 5
+run: |
+  python3 hack/validate-status-schema-copy.py .

@@ -76,6 +76,7 @@ API_KEY = "smoke-api-key-" + uuid.uuid4().hex
 ZONE = "smoke.example."
 SECONDARY_ZONE = "secondary.example."
 OUTAGE_SECONDS = 135    # past the 121s exit measured with the default xfr-cycle-interval of 60s
+RECOVERY_SECONDS = 45    # from the database answering again to the zone answering (#253)
 
 RUN = uuid.uuid4().hex[:8]
 NET = f"pdns-smoke-{RUN}"
@@ -317,26 +318,31 @@ def recover(after):
         measurement_failed("MariaDB did not come back:\n" + db_logs())
     # The kubelet restarts a container whenever it exits, also in the seconds after the database is back: the server can be
     # running at the first look and gone at the next, and nothing else here would start it again.
-    restarts = 0
-    deadline = time.time() + 45
+    # The server is back when it is ready AND answers for the zone; one question right after readiness was intermittent (#253).
+    restarts, ready, answer = 0, None, ""
+    started = time.time()
+    deadline = started + RECOVERY_SECONDS
     while True:
         if not running(SERVER):
             restarts += 1
+            ready = None
             sh("docker", "start", SERVER, check=True)
         elif probe(SERVER, server["readinessProbe"]):
-            break
+            ready = ready or time.time()
+            answer = dns_query(ZONE, DNS_PORT)
+            if answer.split()[:1] == ["0"] and answer.split()[1:2] not in ([], ["0"]):
+                break
         if time.time() >= deadline:
             out = sh("docker", "logs", "--tail", "6", SERVER)
-            problems.append(f"the server did not pass readiness within 45s after {after} ({restarts} restart(s); it is "
+            what = f"{ZONE} did not answer ({answer!r})" if ready else "the server did not pass readiness"
+            problems.append(f"{what} within {RECOVERY_SECONDS}s after {after} ({restarts} restart(s); it is "
                             f"{'running' if running(SERVER) else 'exited'}; its last lines:\n"
                             + "\n".join("      " + x[:200] for x in (out.stdout + out.stderr).strip().splitlines()) + ")")
             return
         time.sleep(1)
-    if restarts:
-        print(f"  after {after}, the server was restarted {restarts} time(s) as the kubelet would, and passed readiness")
-    answer = dns_query(ZONE, DNS_PORT)
-    if answer.split()[:1] != ["0"] or answer.split()[1:2] in ([], ["0"]):
-        problems.append(f"after {after}, {ZONE} did not answer: {answer!r}")
+    # Printed on every run, so a recovery that gets slower shows before it fails.
+    print(f"  after {after}: ready {ready - started:.1f}s and {ZONE} answered {time.time() - started:.1f}s after the database "
+          f"was back (limit {RECOVERY_SECONDS}s), with {restarts} restart(s) as the kubelet would")
 
 
 def send_notify(zone, port):
