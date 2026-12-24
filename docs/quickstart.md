@@ -21,27 +21,11 @@ Horizon over a LoadBalancer, teardown). This page is the happy path: **umbrella 
 
 ## Prerequisites
 
-A Kubernetes cluster with `kubectl` access plus Helm 3 and Krateo's
-`core-provider`. The identity plane runs on kind (Apple Silicon supported);
+A Kubernetes cluster with `kubectl` access, Helm 3 and Krateo's `core-provider`. The identity plane runs on kind (Apple Silicon supported);
 the compute and bare-metal planes need an amd64 cluster, from any provider,
 whose nodes have the Open vSwitch kernel module.
 
-```sh
-helm repo add jetstack https://charts.jetstack.io
-helm repo add krateo https://charts.krateo.io
-helm repo update
-
-helm upgrade --install cert-manager jetstack/cert-manager -n cert-manager \
-  --create-namespace --set crds.enabled=true --wait
-
-# Not charts.krateo.io: it still serves 1.0.0, which reports an unreadable chart as an
-# empty status rather than a failure. See quickstart-kind.md.
-OCI=oci://ghcr.io/krateo-platformops/charts
-helm upgrade --install core-provider-crds $OCI/core-provider-crds \
-  --version 2.13.41 -n krateo-system --create-namespace --wait
-helm upgrade --install core-provider $OCI/core-provider \
-  --version 2.13.41 -n krateo-system --wait
-```
+[README.md, Install](../README.md#install) lists what must be installed first, with the versions the release was run on.
 
 ## 1. Register the orchestrator blueprint
 
@@ -76,7 +60,7 @@ version is derived from that chart version, so chart `0.3.8` serves
 One `Openstack` Composition = one install. Pick the scope with `spec`:
 
 - `profile: identity` — MariaDB + Memcached + Keystone + Glance + Horizon.
-- `profile: full` — the whole 35-component catalog (needs a large amd64
+- `profile: full` — every component (needs a large amd64
   cluster).
 - `spec.enabled` — an explicit component list that overrides `profile` and is
   expanded to its **transitive dependency closure**, so you get exactly what
