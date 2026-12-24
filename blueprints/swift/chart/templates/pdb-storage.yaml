@@ -22,6 +22,7 @@ metadata:
   labels:
 {{ tuple $envAll "swift" "storage" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ .Values.pod.pdb.storage.minAvailable | default 1 }}
   selector:
     matchLabels:

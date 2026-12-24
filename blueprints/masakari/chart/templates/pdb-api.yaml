@@ -22,6 +22,7 @@ kind: PodDisruptionBudget
 metadata:
   name: masakari-api
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.masakari_api.min_available .Values.pod.replicas.masakari_api | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

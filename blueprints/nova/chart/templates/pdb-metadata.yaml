@@ -20,6 +20,7 @@ kind: PodDisruptionBudget
 metadata:
   name: nova-api-metadata
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.metadata.min_available .Values.pod.replicas.api_metadata | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

@@ -20,6 +20,7 @@ kind: PodDisruptionBudget
 metadata:
   name: designate-central
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.central.min_available .Values.pod.replicas.central | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

@@ -22,6 +22,7 @@ kind: PodDisruptionBudget
 metadata:
   name: memcached
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   maxUnavailable: {{ .Values.pod.lifecycle.disruption_budget.memcached.max_unavailable }}
   selector:
     matchLabels:

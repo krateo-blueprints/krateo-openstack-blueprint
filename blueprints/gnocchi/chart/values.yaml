@@ -56,7 +56,7 @@ images:
     gnocchi_statsd: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261124
     gnocchi_metricd: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261124
     gnocchi_resources_cleaner: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261124
-    image_repo_sync: quay.io/airshipit/docker:27.5.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
   local_registry:
     active: false

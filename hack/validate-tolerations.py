@@ -17,7 +17,7 @@ Deployments and helm-toolkit Jobs in others never included the snippet. Checked 
      defaults and with every workload manifest it ships turned on (each one alone where turning all on does not render,
      e.g. a backend another one excludes), and with every opt-in feature it declares turned on (kog_credentials, #303:
      its Jobs and CronJob are off by default, so no other render reaches them): every Deployment, StatefulSet,
-     DaemonSet, Job and CronJob pod template carries exactly that list. A chart whose values have no
+     DaemonSet, Job and CronJob pod template, and every bare Pod (`helm test`), carries exactly that list. A chart whose values have no
      pod.tolerations.<chart> fails: the component would ignore it.
   3. NO TEMPLATE IS LEFT OUT. Statically, every template that declares one of those kinds applies the snippet, and every
      helm-toolkit job manifest a chart includes is given tolerationsEnabled: a workload no render turns on is covered.
@@ -50,7 +50,7 @@ if shutil.which("helm") is None:
     sys.exit(2)
 
 PROBE = [{"key": "gate.krateo.io/tolerations-probe", "operator": "Equal", "value": "7f3c", "effect": "NoSchedule"}]
-WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob")
+WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod")   # Pod: the `helm test` pods (#542)
 KIND = re.compile(r"^kind:\s*(%s)\s*$" % "|".join(WORKLOADS), re.M)
 TK_JOB = re.compile(r'include "helm-toolkit\.manifests\.(job_[\w-]+)"')
 failures = []
@@ -100,7 +100,9 @@ def pod_templates(docs):
         if d.get("kind") not in WORKLOADS:
             continue
         spec = d.get("spec") or {}
-        if d["kind"] == "CronJob":
+        if d["kind"] == "Pod":
+            pod = spec
+        elif d["kind"] == "CronJob":
             pod = (((spec.get("jobTemplate") or {}).get("spec") or {}).get("template") or {}).get("spec")
         else:
             pod = (spec.get("template") or {}).get("spec")
