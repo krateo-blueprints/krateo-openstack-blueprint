@@ -24,6 +24,7 @@ kind: PodDisruptionBudget
 metadata:
   name: {{ printf "%s-powerdns" (ternary .Chart.Name .Release.Name (not (empty (.Values.global).subchart_release_name))) }}
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.powerdns.min_available .Values.pod.replicas.powerdns | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

@@ -20,6 +20,7 @@ kind: PodDisruptionBudget
 metadata:
   name: horizon
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.horizon.min_available .Values.pod.replicas.server | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

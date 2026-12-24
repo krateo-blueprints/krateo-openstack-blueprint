@@ -32,6 +32,9 @@ spec:
   serviceAccountName: {{ $serviceAccountName }}
   nodeSelector:
     {{ .Values.labels.test.node_selector_key | quote }}: {{ .Values.labels.test.node_selector_value | quote }}
+{{- if .Values.pod.tolerations.redis.enabled }}
+{{ tuple $envAll "redis" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 2 }}
+{{- end }}
   restartPolicy: Never
   containers:
     - name: {{.Release.Name}}-helm-tests

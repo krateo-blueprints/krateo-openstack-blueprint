@@ -29,7 +29,9 @@ rendered at its defaults and with every workload manifest it ships turned on (ea
      lowers min_available below the replica count. And every budget the chart renders selects at least one of its
      pods, with a non-empty selector: designate's six budgets selected `app: designate-<service>`, a label no pod
      carries, so they protected nothing, and dropping that label alone would have left five of them selecting
-     every pod in the namespace.
+     every pod in the namespace. And every budget sets unhealthyPodEvictionPolicy: AlwaysAllow (#415): by default, a
+     budget refuses to evict an unready pod while no other pod is ready, which is when a node has to be drained. An
+     unready pod serves nothing, so letting it go costs no availability; ready pods stay guarded.
   4. EVERY MULTI-REPLICA WORKLOAD SPREADS. Its pod template carries pod anti-affinity or a topology spread constraint
      over kubernetes.io/hostname and over topology.kubernetes.io/zone, selecting its own pods. A preferred term is
      enough: on a single node, or nodes with no zone label, it schedules anyway.
@@ -84,6 +86,7 @@ SERVING = {}
 PINNED = {}
 MULTI = {}
 WORKLOADS = []
+BUDGETS = []
 try:
     FEATURES = yaml.safe_load(open(os.path.join(ROOT, "hack", "feature-renders.yaml"))) or {}
 except OSError as e:
@@ -205,6 +208,11 @@ def check_render(chart, label, docs, single=False):
                  % (chart, label, key[0], key[1]), chart, "nopdb", "%s/%s" % key)
         seen.add(key)
     for p in pdbs:
+        BUDGETS.append((chart, p["metadata"]["name"]))
+        if (p.get("spec") or {}).get("unhealthyPodEvictionPolicy") != "AlwaysAllow":
+            fail("3: %s (%s): PodDisruptionBudget/%s does not set unhealthyPodEvictionPolicy: AlwaysAllow, so it refuses to "
+                 "evict a pod while none of its pods is ready, and a node drain waits (#415)"
+                 % (chart, label, p["metadata"]["name"]), chart, "nopdb", "PodDisruptionBudget/" + p["metadata"]["name"])
         sel = (p.get("spec") or {}).get("selector") or {}
         if not (sel.get("matchLabels") or sel.get("matchExpressions")):
             fail("3: %s (%s): PodDisruptionBudget/%s has an empty selector, which selects every pod in the namespace"
@@ -391,7 +399,7 @@ def main():
     for (chart, ident), rwo in sorted(PINNED.items()):
         print("PINNED: %s %s runs one pod: it mounts ReadWriteOnce claim(s) %s" % (chart, ident, rwo))
     summary = ("%d chart(s), %d render(s); %d serving Deployment(s), %d pinned by a ReadWriteOnce claim, %d multi-replica "
-               "workload(s)" % (len(run), rendered, len(SERVING), len(PINNED), len(MULTI)))
+               "workload(s), %d PodDisruptionBudget(s)" % (len(run), rendered, len(SERVING), len(PINNED), len(MULTI), len(set(BUDGETS))))
     if failures:
         for f in failures:
             print("FAIL: " + f)

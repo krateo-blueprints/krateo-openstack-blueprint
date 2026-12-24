@@ -24,6 +24,7 @@ kind: PodDisruptionBudget
 metadata:
   name: skyline
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.skyline.min_available .Values.pod.replicas.skyline | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:
