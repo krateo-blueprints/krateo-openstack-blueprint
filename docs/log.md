@@ -13,6 +13,14 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** a node drain waited for ever on a pod that was never ready: its PodDisruptionBudget refused the eviction
+  ([#415](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/415)).
+- **Now:** every budget sets `unhealthyPodEvictionPolicy: AlwaysAllow`. An unready pod can always be evicted, ready ones stay
+  guarded. `hack/validate-api-availability.py` requires it.
+- **Also:** the `helm test` pods of keystone, manila, mistral, redis, swift and watcher take the umbrella's tolerations like every
+  other pod ([#542](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/542)). `hack/validate-tolerations.py` now checks these pods too.
+- **Upgrading:** no pod restarts because of this.
+
 - **What happened:** one of two `mistral-api` pods was Ready and answered `GET /`, but no request that reads the database
   ([#573](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/573)).
 - **Why:** `mistral-server` builds the application and forks afterwards. The application's cron trigger thread queries the
