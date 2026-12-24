@@ -13,7 +13,26 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** in the complete test of 0.3.82 a new record was still PENDING in Designate after 300 seconds, although
+  both PowerDNS replicas already served it.
+- **Why:** each replica answers from its own caches for up to 20 seconds. After a change Designate's producer hands the worker
+  the zone with its old serial, so one cached answer counts as "done"; the central service then waits for the new serial.
+  Designate's recovery sent the change again after about 10 minutes. Designate's own fix (bug 2171837) is on its master branch
+  since 2026-12-14 and not in 2026.1.
+- **Now:** PowerDNS answers from the database (`cache-ttl`, `query-cache-ttl`, `negquery-cache-ttl` and
+  `zone-cache-refresh-interval` are 0 in `conf.pdns`). Measured on one installation: 8 of 31 records stuck with the caches on,
+  0 of 42 with them off, and a new record is ACTIVE after 10 seconds (median) instead of 23.
+- **The guard:** `hack/smoke-powerdns.py` writes to the database as another replica would and requires the new answer at once.
+
 - **helm-toolkit:** the message for a Secret template that can't be read as YAML names the file and says what to check.
+
+- **README:** changing `storage.backend` or adding `external` on a running install isn't tested and isn't supported, and the
+  README now says so ([#517](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/517)).
+- **Quickstarts:** the install steps are only in the README now, with the versions the release was run on. The quickstarts for kind
+  and GKE hold what is special about each and point there; their own old copies are gone
+  ([#226](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/226)).
+- **Version:** the README installs 0.3.82 and says what it was run through, including the one service that failed (Designate).
+- **New:** what stays after a removal and why, and the network rule a VM needs on kind before its floating IP answers.
 
 - **What happened:** the image scan failed on every release and pull request since 0.3.78, on `quay.io/airshipit/docker:27.5.0`.
 - **Why:** 8 charts named that image and 23 named `docker.io/docker:17.07.0`, both past their end of support. Only the
