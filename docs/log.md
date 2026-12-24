@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **helm-toolkit:** the message for a Secret template that can't be read as YAML names the file and says what to check.
+
 - **What happened:** the image scan failed on every release and pull request since 0.3.78, on `quay.io/airshipit/docker:27.5.0`.
 - **Why:** 8 charts named that image and 23 named `docker.io/docker:17.07.0`, both past their end of support. Only the
   `image_repo_sync` Job uses them, which no default installation runs.
