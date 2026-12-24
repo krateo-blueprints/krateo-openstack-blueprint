@@ -126,6 +126,12 @@
           "pattern": "^$|^[A-Za-z0-9_-]{1,64}$",
           "description": "Empty, or a project id (letters, digits, _ and -, up to 64; no /, ?, #, spaces or braces). With the address derived from publicEndpoints, the console opens in that project: https://horizon.<baseDomain>/auth/switch/<projectId>/. Ignored when url is set."
         },
+        "requiresAcr": {
+          "type": "string",
+          "default": "",
+          "pattern": "^$|^[A-Za-z0-9._-]{1,64}$",
+          "description": "Empty, or a level (letters, digits, ., _ and -, up to 64): the sign-in level set for this console, shown as status.urlRequiresAcr. Information for a portal; it enforces nothing."
+        },
         "label": {
           "type": "string",
           "default": "Open the console",
