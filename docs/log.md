@@ -13,6 +13,11 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Now:** `status.urlRequiresAcr` shows the sign-in level set for this console in the new `console.requiresAcr`. It is
+  information for a portal and enforces nothing.
+- **A gate.** `hack/validate-url-requires-acr.py` executes the expression.
+- **Upgrading:** nothing to set. Empty, the default, there is no such field.
+
 - **Quickstart:** `quickstart-gke.md` is now `quickstart-compute.md`. It says what a cluster needs to run VMs, whoever provides it,
   instead of how to create one at one provider.
 - **Docs:** the overview, usage, examples, quickstart and release pages no longer name one provider as the way to go.
