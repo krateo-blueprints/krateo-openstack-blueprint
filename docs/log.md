@@ -13,6 +13,11 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** the image scan failed on every release and pull request since 0.3.78, on `quay.io/airshipit/docker:27.5.0`.
+- **Why:** 8 charts named that image and 23 named `docker.io/docker:17.07.0`, both past their end of support. Only the
+  `image_repo_sync` Job uses them, which no default installation runs.
+- **Now:** all 31 charts name `docker.io/docker:29.10.2-cli`, Docker's own image with the client alone, and the 9 exceptions for the old image are gone (#331).
+
 - **What happened:** a node drain waited for ever on a pod that was never ready: its PodDisruptionBudget refused the eviction
   ([#415](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/415)).
 - **Now:** every budget sets `unhealthyPodEvictionPolicy: AlwaysAllow`. An unready pod can always be evicted, ready ones stay

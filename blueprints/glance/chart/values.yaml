@@ -794,7 +794,7 @@ images:
     glance_db_sync: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261117
     glance_metadefs_load: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261117
     glance_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    image_repo_sync: docker.io/docker:17.07.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
     ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117

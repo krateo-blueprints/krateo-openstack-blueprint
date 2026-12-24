@@ -50,7 +50,7 @@ images:
     watcher_api: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261117
     watcher_decision_engine: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261117
     watcher_applier: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261117
-    image_repo_sync: docker.io/docker:17.07.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
   local_registry:
     active: false

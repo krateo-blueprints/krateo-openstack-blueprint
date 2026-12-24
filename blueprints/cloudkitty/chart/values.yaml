@@ -25,7 +25,7 @@ images:
     ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    image_repo_sync: docker.io/docker:17.07.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
   local_registry:
     active: false
