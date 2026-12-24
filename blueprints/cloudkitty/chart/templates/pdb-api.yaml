@@ -22,6 +22,7 @@ kind: PodDisruptionBudget
 metadata:
   name: cloudkitty-api
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.cloudkitty_api.min_available .Values.pod.replicas.cloudkitty_api | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

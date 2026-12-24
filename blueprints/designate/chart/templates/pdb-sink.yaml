@@ -20,6 +20,7 @@ kind: PodDisruptionBudget
 metadata:
   name: designate-sink
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   minAvailable: {{ tuple .Values.pod.lifecycle.disruption_budget.sink.min_available .Values.pod.replicas.sink | include "helm-toolkit.utils.pdb_min_available" }}
   selector:
     matchLabels:

@@ -142,6 +142,7 @@ kind: PodDisruptionBudget
 metadata:
   name: {{ $op.name }}
 spec:
+  unhealthyPodEvictionPolicy: AlwaysAllow
   maxUnavailable: 1
   selector:
     matchLabels:
