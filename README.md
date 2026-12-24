@@ -187,6 +187,22 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.82 has actually been run through (2026-12-24), stated so you know what is NOT covered. The released charts, on
+# core-provider 2.13.187, on Kubernetes 1.36 nodes that are containers of one machine with nested virtualization:
+#   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
+#     apply. A server booted through nova-kog 0.1.13 with a Ceph volume attached, answered ping and ssh on a floating IP,
+#     and read back a marker written to the volume. Every KOG resource was deleted from Kubernetes and from OpenStack;
+#   - 13 further services did one real task each: Barbican, Heat, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
+#     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
+#     this machine does not have;
+#   - Designate FAILED its task: a new record was still PENDING after 300 seconds although DNS served it. It becomes
+#     ACTIVE by itself after about 10 minutes. The fix ships in the release after 0.3.82;
+#   - 0.3.77 upgraded to a pre-release of 0.3.82, back to 0.3.77 and up again, 11 to 13 minutes each, with a server running:
+#     it answered throughout, and MariaDB, RabbitMQ, Keystone, Glance and libvirt did not restart. The Keystone, Nova, Neutron
+#     and Glance APIs missed answers for at most 13 seconds at a time. Barbican stores no secret on 0.3.77 (500) and does on
+#     0.3.82;
+#   - NOT run at 0.3.82: several physical nodes, OIDC federation.
+#
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
 # 1460, with the pre-release 0.3.76-main.gef9350b, whose charts are identical to the tag's:
@@ -329,7 +345,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.76
+BP_VERSION=0.3.82
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -1063,6 +1079,21 @@ spec:
 ```
 
 gives `https://horizon.<baseDomain>/auth/switch/0123456789abcdef0123456789abcdef/`. See `docs/configuration.md`, "`console`".
+
+## Removing an installation
+
+Delete what you created through the KOG providers first (servers, volumes, networks), while OpenStack still answers. Then delete
+the Openstack resource, which removes every component.
+
+Two things are kept on purpose, so that a mistaken delete can be undone by installing again:
+
+- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-rabbitmq-rabbitmq-0`, and Glance's
+  `glance-images` where the images are on a volume;
+- **the generated credentials**, the Secrets named `openstack-credential-*`, with `keystone-fernet-keys`,
+  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords.
+
+Keep both or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
+encrypted with these keys, for example Barbican's secrets, cannot be read again.
 
 ## Editing or deleting a root Secret
 

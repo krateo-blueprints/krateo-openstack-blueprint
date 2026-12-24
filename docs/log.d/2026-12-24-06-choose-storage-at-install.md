@@ -8,3 +8,5 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Quickstarts:** the install steps are only in the README now, with the versions the release was run on. The quickstarts for kind
   and GKE hold what is special about each and point there; their own old copies are gone
   ([#226](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/226)).
+- **Version:** the README installs 0.3.82 and says what it was run through, including the one service that failed (Designate).
+- **New:** what stays after a removal and why, and the network rule a VM needs on kind before its floating IP answers.

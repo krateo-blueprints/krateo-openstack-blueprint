@@ -34,6 +34,17 @@ kubectl get openstackmariadb,openstackmemcached,openstackkeystone,openstackglanc
 kubectl -n openstack rollout status deploy/keystone-api --timeout=600s
 ```
 
+> **Floating IPs on kind.** kind's own network plugin rewrites the sender of every packet that does not go to a pod, and that
+> includes what a VM sends: a floating IP then never answers (measured: 0 of 5 pings, with the rule below 5 of 5). It concerns
+> only clusters that run Nova. Set it on every node, and again after a node restarts:
+>
+> ```sh
+> sudo modprobe xt_physdev     # on the host
+> for n in $(kind get nodes --name openstack); do
+>   docker exec "$n" iptables -t nat -I POSTROUTING 1 -m physdev --physdev-is-bridged -j RETURN
+> done
+> ```
+
 ## 3. Verify
 
 ```sh
