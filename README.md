@@ -135,6 +135,12 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled \
 # the control-plane label moves: the compute, openvswitch and network-node labels are still the
 # ones above. docs/configuration.md "scheduling.controlPlaneNodeLabel" has the details.
 
+# Krateo's core-provider installs the blueprints. A cluster made by Krateo's installer has it already; on any other
+# cluster, install the version this release was run on.
+kubectl -n krateo-system get deployment core-provider || for c in core-provider-crds core-provider; do
+  helm upgrade --install $c oci://ghcr.io/krateo-platformops/charts/$c --version 2.13.187 \
+    --namespace krateo-system --create-namespace --wait || break; done
+
 # External Secrets Operator generates every install's credentials, so they are the install's own
 # instead of OpenStack-Helm's published defaults (#228; the Keystone admin password first, the
 # others follow). From 0.3.52 the orchestrator REFUSES to render without ESO's CRDs, and says so on
@@ -505,30 +511,10 @@ components.
 
 ### Or drive the per-component blueprints directly
 
-```sh
-# Same node labels as above. The five components below are the identity plane, so
-# openstack-control-plane is the only label they schedule on; the compute-plane example at the
-# end of this block needs openstack-compute-node and openvswitch as well.
-#
-# NOTE: on this path nothing checks. The precondition check lives in the orchestrator umbrella
-# (see above), so driving the per-component blueprints directly puts the labels back on you --
-# a component installed with no node able to run it goes Pending, or in the case of a DaemonSet
-# produces no pod at all and no error.
-kubectl label --overwrite nodes --all openstack-control-plane=enabled
-
-kubectl create namespace openstack-system
-BP_VERSION=0.3.32   # this per-component path was last verified at 0.3.32, not since
-for c in mariadb memcached keystone glance horizon; do
-  kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-$c.yaml; done
-# Wait until every kind the example uses is served at this version (see the wait above). The
-# kinds come from the example itself, so this list cannot drift from what is applied.
-kubectl create namespace openstack
-EX=https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-01-identity.yaml
-i=0; until kubectl apply --dry-run=server -f "$EX" >/dev/null 2>&1; do
-  i=$((i+1)); [ $i -lt 60 ] || { echo "the API server has not accepted $EX after 5 min:"; kubectl apply --dry-run=server -f "$EX"; break; }; sleep 5; done
-kubectl apply -f "$EX"
-# kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-02-compute.yaml   # compute plane (GKE)
-```
+Each release also has a `compositiondefinition-<component>.yaml` per component, plus `example-01-identity.yaml` and
+`example-02-compute.yaml` with one Composition per component. They install the same charts without the orchestrator, so nothing
+checks the node labels for you: a component that no node can run goes Pending, or, for a DaemonSet, has no pod and no error.
+This path was last run at 0.3.32. Use the orchestrator with `spec.enabled` to install only some components.
 
 Full install paths and how to access OpenStack/Horizon: [docs/usage.md](docs/usage.md).
 
