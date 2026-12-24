@@ -95,6 +95,14 @@ spec:
 {{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "mistral.db_dropin_entries" . | fromJsonArray) "mistral") | nindent 12 }}
 {{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{ . | nindent 12 }}{{- end }}
             - name: mistral-etc
+              mountPath: /etc/mistral/mistral-api-uwsgi.ini
+              subPath: mistral-api-uwsgi.ini
+              readOnly: true
+            - name: mistral-bin
+              mountPath: /etc/mistral/mistral-api-wsgi.py
+              subPath: mistral-api-wsgi.py
+              readOnly: true
+            - name: mistral-etc
               mountPath: /etc/mistral/mistral.conf
               subPath: mistral.conf
               readOnly: true

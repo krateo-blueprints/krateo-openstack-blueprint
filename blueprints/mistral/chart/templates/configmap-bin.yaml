@@ -47,6 +47,8 @@ data:
 {{- include "helm-toolkit.scripts.keystone_user" . | indent 4 }}
   mistral-api.sh: |
 {{ tuple "bin/_mistral-api.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
+  mistral-api-wsgi.py: |
+{{ tuple "bin/_mistral-api-wsgi.py.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   mistral-engine.sh: |
 {{ tuple "bin/_mistral-engine.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   mistral-event-engine.sh: |

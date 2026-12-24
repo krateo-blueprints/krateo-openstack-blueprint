@@ -1,0 +1,16 @@
+component: mistral
+issue: 573
+reason: >-
+  Upstream starts the API with mistral-server, which builds the application and forks afterwards. The application's
+  cron trigger thread queries the database at once; when that query is still open at the fork, the serving process
+  inherits the lock around database transactions, which nobody releases, and every request that reads the database waits for ever while GET / answers.
+assertions:
+  - file: templates/bin/_mistral-api.sh.tpl
+    present: exec uwsgi --ini
+    why: uWSGI with lazy-apps builds the application in each worker, after the fork.
+  - file: templates/bin/_mistral-api.sh.tpl
+    absent: "--server api"
+    why: mistral-server's API is the one that forks after it built the application.
+  - file: values.yaml
+    present: "wsgi-file: /etc/mistral/mistral-api-wsgi.py"
+    why: That file also sets up the logging, which mistral.wsgi leaves out.
