@@ -28,7 +28,8 @@ WHAT IT ASSERTS, in the order a cluster would reach them:
      a schema missing a table is refused rather than reported as already applied;
   2. the rendered readiness probe fails until the server is up, then passes;
   3. the API key from the Secret is accepted and a wrong one is refused;
-  4. a zone created over the API answers a real DNS query, through the rendered port;
+  4. a zone created over the API answers a real DNS query, through the rendered port, and what another
+     replica writes to the shared database is answered at once, not from a cache;
   5. with the database stopped, readiness FAILS and liveness PASSES, and the server answers again
      after the database returns;
   6. a secondary zone, created the way designate creates it, accepts a NOTIFY sent from a
@@ -75,6 +76,7 @@ RELEASE = "powerdns-smoke1234"
 API_KEY = "smoke-api-key-" + uuid.uuid4().hex
 ZONE = "smoke.example."
 SECONDARY_ZONE = "secondary.example."
+OTHER_ZONE = "other-replica.example."
 OUTAGE_SECONDS = 135    # past the 121s exit measured with the default xfr-cycle-interval of 60s
 RECOVERY_SECONDS = 45    # from the database answering again to the zone answering (#253)
 
@@ -291,6 +293,21 @@ def dns_query(name, port):
     return sh("docker", "exec", SERVER, "python3", "-c", code).stdout.strip()
 
 
+def soa_serial(name):
+    """The serial the server answers with, or what it said instead. The answer carries one SOA record
+    and nothing after it, so the serial is the first of the five numbers at the end of the packet."""
+    labels = b"".join(bytes([len(p)]) + p.encode() for p in name.strip(".").split(".")) + b"\0"
+    packet = struct.pack(">HHHHHH", 0x1235, 0x0000, 1, 0, 0, 0) + labels + struct.pack(">HH", 6, 1)
+    code = (
+        "import socket\n"
+        "s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(4)\n"
+        f"s.sendto(bytes.fromhex('{packet.hex()}'),('127.0.0.1',{DNS_PORT}))\n"
+        "d=s.recv(512);n=int.from_bytes(d[6:8],'big')\n"
+        "print(int.from_bytes(d[-20:-16],'big') if n==1 else f'rcode {d[3]&15}, {n} answers')\n")
+    out = sh("docker", "exec", SERVER, "python3", "-c", code)
+    return out.stdout.strip() or out.stderr.strip()[-200:]
+
+
 def report_outage(seconds, what):
     """Hold an outage and say what the process did. If it exited, restart it with the database
     still down, as the kubelet would, and say whether it stays up."""
@@ -503,6 +520,30 @@ try:
             problems.append(f"a SOA query for {ZONE} on port {DNS_PORT} did not get an answer "
                             f"(rcode, answers = {answer!r})")
 
+        # 4b. What another replica writes to the shared database is answered at once. Both names are
+        # asked for first, so a cache would hold the old answer.
+        before = soa_serial(ZONE)
+        unknown = soa_serial(OTHER_ZONE)
+        if not before.isdigit() or unknown.isdigit():
+            problems.append(f"before the write by another replica: {ZONE} has serial {before!r}, expected a "
+                            f"number, and {OTHER_ZONE} {unknown!r}, expected no answer")
+        else:
+            bare = OTHER_ZONE.rstrip(".")
+            wrote = db_sql(
+                f"UPDATE records SET content=REPLACE(content,' {before} ',' {int(before) + 1} ') WHERE type='SOA';"
+                f"INSERT INTO domains (name,type) VALUES ('{bare}','NATIVE');"
+                "INSERT INTO records (domain_id,name,type,content,ttl) SELECT id,name,'SOA',"
+                f"'ns1.{bare} hostmaster.{bare} 7 10800 3600 604800 3600',3600 FROM domains WHERE name='{bare}';")
+            if wrote.returncode != 0:
+                measurement_failed(f"could not write as another replica: {wrote.stderr.strip()[-300:]}")
+            after, added = soa_serial(ZONE), soa_serial(OTHER_ZONE)
+            if after != str(int(before) + 1):
+                problems.append(f"another replica raised {ZONE} to serial {int(before) + 1}, and this server still "
+                                f"answers {after!r}: designate takes that for a finished change (PENDING)")
+            if added != "7":
+                problems.append(f"another replica added {OTHER_ZONE}, and this server answers {added!r}, expected "
+                                "serial 7")
+
         # 5. An outage with no NOTIFY queued. Readiness must fail and liveness must pass:
         # that disagreement is the point of having two probes.
         sh("docker", "stop", DB, check=True)
@@ -562,6 +603,7 @@ print(f"OK: rendered as release {RELEASE}, the rendered db-init created the data
       "against a bare MariaDB and re-ran cleanly; the "
       "rendered db-sync applied the schema, re-ran cleanly and refused a partial one; the "
       "rendered server started unprivileged, authenticated its API, served a zone over DNS, "
+      "answered at once with what another replica wrote to the database, "
       "failed readiness and passed liveness during a database outage, accepted a NOTIFY for a "
       "secondary zone from a non-primary address, answered again after two outages, kept its "
       "probes with webserver-allow-from narrowed, and rolls its pods on a password change. NOT covered: the Service, the api-key-init Job and "

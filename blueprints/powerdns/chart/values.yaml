@@ -147,6 +147,14 @@ conf:
     disable-axfr: "no"
     log-dns-details: "yes"
     loglevel: 4
+    # The replicas share one database, but each has its own caches. With those on, a replica that did not
+    # take the transfer answers with the old serial for up to 20 seconds, and knows a new zone only after up
+    # to 5 minutes. designate-worker takes the old serial for a finished change, and the record stays PENDING
+    # for about 10 minutes. 0 switches a cache off: every query reads the database.
+    cache-ttl: 0
+    negquery-cache-ttl: 0
+    query-cache-ttl: 0
+    zone-cache-refresh-interval: 0
 
 secrets:
   oslo_db:
