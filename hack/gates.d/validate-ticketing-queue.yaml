@@ -1,0 +1,8 @@
+# status.ticketing.queue: the help desk queue of requests raised from this composition. The CompositionDefinition's expression
+# is executed with and without the setting; its built-in default must equal the chart's
+# blueprintContract.ticketing.routing.queue, or the portal routes requests to a queue nobody configured. Mutations must be caught.
+name: "The composition names its help desk queue, and the default is the chart's"
+job: capability-roles
+order: 167
+run: |
+  python3 hack/validate-ticketing-queue.py .

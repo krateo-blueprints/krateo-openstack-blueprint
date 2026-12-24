@@ -13,6 +13,27 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** ceilometer recorded that a VM exists, but nothing about its use. The upstream image lacks the Python libvirt
+  module, so `ceilometer-compute` skipped every libvirt pollster ([#564](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/564)).
+- **Now:** all ceilometer pods run the image built here, which has it.
+- **Measured on a machine:** with this repository's libvirt settings, a client running as root may open libvirt read-only, which is
+  what `ceilometer-compute` does. Any other user is refused, because libvirt asks polkit about read-only access unless
+  `auth_unix_ro` is `none`. Whoever makes that pod run as another user has to set it.
+- **Upgrading:** ceilometer's pods restart. libvirt's do not.
+
+- **What happened:** a portal could not tell which team a request raised from an OpenStack composition belongs to. The queue was
+  only in the blueprint's descriptor.
+- **Now:** `status.ticketing.queue` carries it. It follows `blueprintContract.ticketing.routing.queue`, default `openstack-support`.
+- **A gate.** `hack/validate-ticketing-queue.py` executes the expression with and without the setting, and fails when the default
+  differs from the chart's.
+- **Upgrading:** nothing to set, and no chart value changes.
+
+- **What happened:** the usage records of virtual machines carried no processor time (#564).
+- **Why:** upstream's ceilometer image has no Python `libvirt` module, so ceilometer-compute cannot ask libvirt about a running VM.
+- **Now:** `hack/image-build.yaml` builds that image from upstream's own Dockerfile with `libvirt0` and `libvirt-python` added, the
+  two packages upstream's nova image has. The list accepts Debian packages for this (`system_packages`). The chart moves to the
+  image in a change of its own.
+
 - **What happened:** on OpenStack 2026.1 every `POST /v1/secrets` answered HTTP 500. barbican-api logged "SimpleCrypto KEK is undefined", then `CryptoPluginNotFound`.
 - **Why:** in 2026.1 `[simple_crypto_plugin] kek` has no default, so the well-known default the chart's comment described no longer exists. With no kek the plugin cannot start and nothing can be stored.
 - **Now:** the umbrella generates the kek once per install (`openstack-credential-barbican-simple-crypto-kek`, selected with barbican). barbican-api and the db-sync Job read it from the drop-in `83-simple-crypto-kek.conf`, never from a ConfigMap or values. It is never rotated or regenerated: every stored secret depends on it. A kek set in values is kept and no second one is delivered; another secret store plugin gets none. `hack/validate-barbican-kek.py` fails when barbican renders without a kek source for the default plugin.

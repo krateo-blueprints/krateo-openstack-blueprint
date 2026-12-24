@@ -472,6 +472,27 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:601224789dabd9d307ba90ea66b7de646de60138b98a85e06b302a6c3b49cb9c
+- image: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261223
+  registry: ghcr.io
+  repository: krateo-blueprints/images/ceilometer
+  tag: 2026.1-ubuntu_noble-20261223
+  tag_form: dated
+  used_by:
+  - chart: ceilometer
+    rendered: defaults
+    keys:
+    - ceilometer_central
+    - ceilometer_compute
+    - ceilometer_db_sync
+    - ceilometer_ipmi
+    - ceilometer_notification
+  registry_facts:
+    observed: '2026-12-24'
+    anonymous_pull: true
+    media_type: application/vnd.docker.distribution.manifest.v2+json
+    platforms:
+    - linux/amd64
+    digest: sha256:20cdfd9af8af980249155d0edafdb1b5c3a638ffe4a7cd1361990ac2abee7b40
 - image: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124
   registry: ghcr.io
   repository: krateo-blueprints/images/cloudkitty
@@ -681,27 +702,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:6e52e06b024f0fad6bfedcde1b68442747ff30f7d70c16b20a7676be3070b381
-- image: quay.io/airshipit/ceilometer:2026.1-ubuntu_noble-20261117
-  registry: quay.io
-  repository: airshipit/ceilometer
-  tag: 2026.1-ubuntu_noble-20261117
-  tag_form: dated
-  used_by:
-  - chart: ceilometer
-    rendered: defaults
-    keys:
-    - ceilometer_central
-    - ceilometer_compute
-    - ceilometer_db_sync
-    - ceilometer_ipmi
-    - ceilometer_notification
-  registry_facts:
-    observed: '2026-12-01'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:d556225f9c8009b1a3d4fbc0d63154ea3a65e3898ce4e04644525a4a76090bee
 - image: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.1-1-20260407
   registry: quay.io
   repository: airshipit/ceph-config-helper
