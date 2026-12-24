@@ -136,6 +136,12 @@ the button; a portal that reads them shows the button. The address is, in order:
 only the CompositionDefinition's `statusDataTemplate` reads these values, so every spec renders as before. `hack/validate-console-link.py`
 runs both expressions over each case.
 
+## `blueprintContract.ticketing.routing.queue`: the help desk queue
+
+The instance publishes it as `status.ticketing.queue`, so that a portal can send a request raised from this composition to the
+right team. Default `openstack-support`; an empty value counts as unset. The queue must also exist on the help desk.
+`hack/validate-ticketing-queue.py` holds the default in the CompositionDefinition equal to the chart's.
+
 ## `componentValues.<name>` — per-component overrides
 
 Per-component Composition `spec` overrides, keyed by component name. The value at

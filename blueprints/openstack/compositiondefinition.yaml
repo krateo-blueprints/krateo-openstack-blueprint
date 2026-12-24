@@ -44,3 +44,8 @@ spec:
     - forPath: urlLabel
       preserveUnknownFields: true
       expression: '${ (.spec.console.url // "") as $u | if ($u != "") or ((.spec.publicEndpoints.enabled == true) and ((.spec.publicEndpoints.baseDomain // "") != "") and ((.status.managed // []) | any(.resource == "horizons"))) then ((.spec.console.label // "") | if . == "" then "Open the console" else . end) else null end }'
+    # The help desk queue for a request raised from this composition, for the portal: status.ticketing.queue. It follows
+    # spec.blueprintContract.ticketing.routing.queue; a spec that leaves it out gets the chart's default, restated here
+    # because an expression reads only the composition. hack/validate-ticketing-queue.py holds the two equal.
+    - forPath: ticketing.queue
+      expression: '${ (.spec.blueprintContract.ticketing.routing.queue // "") | if . == "" then "openstack-support" else . end }'
