@@ -206,8 +206,8 @@ def static(problems, pid_pattern=None):
     schema = json.load(open(os.path.join(CHART, "values.schema.json")))
     c = values.get("console")
     n += 1
-    if c != {"url": "", "label": "Open the console", "projectId": ""}:
-        problems.append("values.yaml console default is %r, want url and projectId empty and label 'Open the console'" % c)
+    if c != {"url": "", "label": "Open the console", "projectId": "", "requiresAcr": ""}:
+        problems.append("values.yaml console default is %r, want url, projectId and requiresAcr empty and label 'Open the console'" % c)
     sc = schema["properties"].get("console", {}).get("properties", {})
     if sc.get("url", {}).get("default") != "" or sc.get("label", {}).get("default") != "Open the console":
         problems.append("the schema's console defaults differ from values.yaml")

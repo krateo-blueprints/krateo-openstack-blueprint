@@ -49,3 +49,6 @@ spec:
     # because an expression reads only the composition. hack/validate-ticketing-queue.py holds the two equal.
     - forPath: ticketing.queue
       expression: '${ (.spec.blueprintContract.ticketing.routing.queue // "") | if . == "" then "openstack-support" else . end }'
+    # status.urlRequiresAcr: the sign-in level set for this console in spec.console.requiresAcr; not set, no field.
+    - forPath: urlRequiresAcr
+      expression: '${ (.spec.console.requiresAcr // "") | if type == "string" and test("^[A-Za-z0-9._-]{1,64}\\z") then . else null end }'

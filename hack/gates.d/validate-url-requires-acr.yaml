@@ -1,0 +1,7 @@
+# status.urlRequiresAcr: status shows the sign-in level the console asks for, as set in console.requiresAcr. The
+# CompositionDefinition's expression is executed with and without the setting. Mutations must be caught.
+name: "The composition's status shows the sign-in level the console asks for"
+job: capability-roles
+order: 168
+run: |
+  python3 hack/validate-url-requires-acr.py .

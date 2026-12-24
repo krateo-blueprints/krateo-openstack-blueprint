@@ -26,7 +26,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `ociRepo` | string | `oci://ghcr.io/krateo-blueprints/charts` | Registry path holding the per-component blueprint charts. They are pulled at the orchestrator's own chart version. Up to 0.3.37 a `chartVersion` value chose it, and its schema default was frozen into every Composition at create time, so upgrades left the components behind (#179). A stale `chartVersion` in an existing Composition is accepted and ignored. |
 | `tolerations` | array of toleration \| null | `null` | Kubernetes tolerations applied to **every pod** of every component: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, helm-toolkit's Jobs included. Each component receives them as OpenStack-Helm's `pod.tolerations.<component>` `{enabled: true, tolerations: <list>}`; an explicit `componentValues` entry wins. Needed on tainted nodes (see below). |
 | `scheduling.controlPlaneNodeLabel` | object (`key`, `value`) | `openstack-control-plane` = `enabled` | The node label every control-plane pod selects on, and the node-label check wants. For clusters whose node labels you cannot change; see below. Compute, openvswitch and network-node labels are unaffected. |
-| `console.url`, `console.label`, `console.projectId` | string, string, string | `""`, `Open the console`, `""` | The address of this installation's console, published on the instance as `status.url`, and the text of the button that opens it, `status.urlLabel`. `url` is empty or a full `https` URL (no spaces, no braces, no `user:password@`). See below. |
+| `console.url`, `console.label`, `console.projectId`, `console.requiresAcr` | string, string, string, string | `""`, `Open the console`, `""`, `""` | The address of this installation's console, published on the instance as `status.url`, and the text of the button that opens it, `status.urlLabel`. `url` is empty or a full `https` URL (no spaces, no braces, no `user:password@`). See below. |
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
 | `network.underlayMTU` | integer (1280-9216) | `1500` | The MTU of the node NICs that carry neutron's VXLAN tunnels. neutron gets it as `global_physnet_mtu` and ML2 `path_mtu`, so a VXLAN network advertises `underlayMTU - 50`. The OVS agent's init refuses to start on a node whose tunnel NIC's MTU is below it, naming the value to set. Set it to your nodes' MTU when that is below 1500. An explicit `componentValues.neutron` entry wins. README "neutron's underlay MTU" (#433). |
@@ -135,6 +135,10 @@ the button; a portal that reads them shows the button. The address is, in order:
 `console.label` (default `Open the console`) is the button text; it is cleared with the url. Nothing is rendered into any component:
 only the CompositionDefinition's `statusDataTemplate` reads these values, so every spec renders as before. `hack/validate-console-link.py`
 runs both expressions over each case.
+
+`console.requiresAcr` (empty, or letters, digits, `.`, `_` and `-`, up to 64): the sign-in level set for this console, shown as
+`status.urlRequiresAcr`. It is information for a portal and enforces nothing: whoever sets it also sets the rule in front of the
+console. Empty (the default), there is no such field. `hack/validate-url-requires-acr.py` runs the expression.
 
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
