@@ -1,22 +1,30 @@
-# Quickstart (GKE) — OpenStack with compute (Nova/QEMU)
+# Quickstart (compute) — OpenStack that runs VMs
 
-One worked example of a cluster that can run the compute plane: a **disposable GKE cluster** with **Ubuntu** nodes. They are
-amd64 and have the Open vSwitch kernel module, which Container-Optimized OS doesn't ship. Nova runs the VMs in **QEMU**
-(software virtualization, no KVM). Any other cluster with such nodes works the same way.
+For a cluster that can run Nova and Neutron, from any provider or on your own machines. Nova runs the VMs in **QEMU** (software
+virtualization) unless the nodes have `/dev/kvm`; see
+[README.md](README.md#running-guests-on-kvm) for that.
 
-This page holds only what is special about GKE. The installation itself is the one in [README.md, Install](README.md#install).
+This page holds only what the compute plane needs on top. The installation itself is the one in
+[README.md, Install](README.md#install).
 
 ## 1. The cluster
 
+| Needed | Why |
+|---|---|
+| amd64 nodes | the OpenStack images are amd64-only |
+| the `openvswitch` kernel module on the nodes | Neutron's network runs on it. Ubuntu nodes have it; small, container-only node images often don't |
+| privileged pods and host networking allowed | libvirt, Open vSwitch and the Neutron agents need them |
+| a default StorageClass | for the volumes of MariaDB and RabbitMQ |
+| for every component: 3 nodes with 16 vCPUs and 64 GB each | the size most releases listed in the README were run on; less is enough for a few components (`spec.enabled`) |
+
+Check the module on a node:
+
 ```sh
-gcloud container clusters create osh --zone us-central1-a --num-nodes 3 \
-  --machine-type n2-standard-16 --image-type UBUNTU_CONTAINERD \
-  --disk-type pd-standard --disk-size 100 --no-enable-autoupgrade --no-enable-autorepair
-gcloud container clusters get-credentials osh --zone us-central1-a
+modprobe openvswitch && lsmod | grep openvswitch
 ```
 
-Three nodes of this size are what the releases listed in the README were run on with every component. For a few components
-(`spec.enabled`), less is enough.
+Run with every component on Ubuntu nodes of a managed cluster (up to 0.3.76), and on kind on one amd64 Ubuntu machine (0.3.82).
+On kind, floating IPs need [one more rule](quickstart-kind.md).
 
 ## 2. Install
 
@@ -29,15 +37,14 @@ Follow [README.md, Install](README.md#install) from top to bottom, with two chan
     openvswitch=enabled openstack-network-node=enabled
   ```
 
-- **Your own copy of the example**, with the compute plane and GKE's node MTU. Set `BP_VERSION` as the README does, make the
-  copy, and use it as `OS`:
+- **Your own copy of the example**, with the compute plane. Set `BP_VERSION` as the README does, make the copy, and use it as `OS`:
 
   ```sh
   curl -sfL https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-openstack.yaml \
     | sed 's/profile: identity/profile: full-strict/' > openstack-full.yaml
-  # then add to its spec:
+  # only if the nodes' network has an MTU below 1500 (`ip link` on a node), add to its spec:
   #   network:
-  #     underlayMTU: 1460
+  #     underlayMTU: <the nodes' MTU>
   OS=openstack-full.yaml
   ```
 
@@ -72,7 +79,7 @@ kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath=
 ```
 
 By default Horizon is on NodePort `31000`; `kubectl -n openstack port-forward svc/horizon-int 8080:80` is enough for a quick look.
-For an address of its own, let GKE create a load balancer, through the `Openstack` resource:
+For an address of its own, on a cluster that can create load balancers, use the `Openstack` resource:
 
 ```sh
 kubectl -n openstack patch openstacks.composition.krateo.io openstack --type merge -p '
@@ -89,20 +96,16 @@ kubectl -n openstack get svc horizon-int -w      # wait for the external IP, the
 
 ![Horizon over the LoadBalancer public IP](docs/horizon-loadbalancer.png)
 
-## Teardown (important — this cluster costs money)
+## Teardown
 
-Deleting a GKE cluster does **not** delete the persistent disks behind its volume claims, and
-StatefulSet claims (MariaDB, RabbitMQ) outlive their release by design. Uninstall first, then
-delete the claims, and only then the cluster. Measured on #204: done in this order, every claim
-disk was deleted; deleting the cluster alone left three of them behind (#179).
+Uninstall first, then delete the volume claims, and only then the cluster. Many providers keep the disks behind the claims, and
+bill them, when only the cluster is deleted.
 
 ```sh
 kubectl -n openstack delete openstacks.composition.krateo.io openstack   # uninstalls every component
 helm -n openstack list -a                                                # wait until this is empty
 kubectl -n openstack delete pvc --all --wait=true                        # releases the claim disks
 kubectl get pv                                                           # wait until this is empty
-gcloud container clusters delete osh --zone us-central1-a --quiet
 ```
 
-Completed hook Jobs stay in the namespace after the uninstall (#206); deleting the cluster removes
-them.
+Then delete the cluster. Completed hook Jobs stay in the namespace after the uninstall (#206); deleting the cluster removes them.

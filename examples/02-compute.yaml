@@ -1,6 +1,6 @@
 # OpenStack compute plane. Requires the identity tier in the same namespace, plus an
-# amd64 cluster with the Open vSwitch kernel module (e.g. Ubuntu GKE nodes) and node
-# labels (openstack-compute-node/openvswitch/l3-agent=enabled). See quickstart-gke.md.
+# amd64 cluster with the Open vSwitch kernel module (e.g. Ubuntu nodes) and node
+# labels (openstack-compute-node/openvswitch/l3-agent=enabled). See quickstart-compute.md.
 ---
 apiVersion: composition.krateo.io/COMPOSITION_API_VERSION
 kind: Rabbitmq

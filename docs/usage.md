@@ -28,7 +28,7 @@ the release stamps; applied as they are, they do not install anything.
 
 `profile: identity` brings up MariaDB + Memcached + Keystone + Glance + Horizon;
 `profile: full` brings up the whole catalog (needs a large amd64 cluster — see
-[quickstart](./quickstart.md) and `quickstart-gke.md`).
+[quickstart](./quickstart.md) and `quickstart-compute.md`).
 
 For anything in between, set **`spec.enabled`** to an explicit component list. It overrides
 `profile` and is expanded to its **transitive dependency closure**, so you deploy exactly
@@ -118,5 +118,5 @@ identity plane is Ready.
   Composition, reconfigure a component via `spec.componentValues`, then optionally install
   the `openstack-blueprint-expert` kagent SME.
 - `quickstart-kind.md` (repo root) — identity plane on a local kind cluster.
-- `quickstart-gke.md` (repo root) — disposable GKE cluster with the compute plane
+- `quickstart-compute.md` (repo root) — any cluster that can run the compute plane
   (Nova/QEMU, Neutron/OVS).

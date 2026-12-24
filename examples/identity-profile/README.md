@@ -54,7 +54,7 @@ Horizon logs in as `admin` with the install's generated password (domain `Defaul
 ## Next steps
 
 - `profile: full` (or `spec.enabled: [...]`) brings up the compute plane — needs an amd64
-  cluster with the OVS kernel module; see the repo-root `quickstart-gke.md`.
+  cluster with the OVS kernel module; see the repo-root `quickstart-compute.md`.
 - Per-component overrides go under `spec.componentValues.<name>` — see
   [../../docs/configuration.md](../../docs/configuration.md).
 - To drive the components individually instead, see [../01-identity.yaml](../01-identity.yaml)

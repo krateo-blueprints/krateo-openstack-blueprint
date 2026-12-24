@@ -35,12 +35,12 @@ Composition CRD.
 
 **What's verified** (details in [docs/overview.md](docs/overview.md)):
 
-- **Identity plane** — fully working on kind and GKE: MariaDB + Memcached + Keystone
+- **Identity plane** — fully working on kind and on a managed cluster: MariaDB + Memcached + Keystone
   (+ Glance + Horizon); `openstack token issue` and the Horizon UI login both succeed.
 - **Compute plane** — fully working on an amd64 cluster with the OVS kernel module (e.g.
-  Ubuntu GKE nodes): OVS datapath, Neutron (ML2/OVS, VXLAN), Nova, libvirt/QEMU; a CirrOS VM
+  Ubuntu nodes): OVS datapath, Neutron (ML2/OVS, VXLAN), Nova, libvirt/QEMU; a CirrOS VM
   boots to `ACTIVE`. Not possible on kind/Apple-Silicon: use an amd64 cluster whose nodes load the OVS kernel
-  module (Ubuntu GKE nodes are one example).
+  module, from any provider.
 - **Bare-metal plane (`ironic`)** — production-grade blueprint (ipmi/redfish, iPXE/TFTP/HTTP,
   conductor on `hostNetwork`); provisioning a real node needs real hardware. Pairs with the
   [`openstack-ironic-operator-kog`](https://github.com/krateo-blueprints/openstack-ironic-operator-kog)
@@ -396,7 +396,7 @@ kubectl apply -f "$OS"
 ```
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
-brings up **all 36 components** (needs a large amd64 cluster — see `quickstart-gke.md`).
+brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
 
 #### `profile: full-strict` — full, minus what needs provisioning you must do yourself
 
@@ -2556,7 +2556,7 @@ kubectl label --overwrite node <node> openstack-network-node=enabled openvswitch
 ```
 
 Every node that carries `openstack-network-node=enabled` must also carry `openvswitch=enabled` (see the labelling block
-above). On GKE those nodes must use the `UBUNTU_CONTAINERD` image.
+above). Their node image must ship the `openvswitch` kernel module, as Ubuntu's does (on GKE: `UBUNTU_CONTAINERD`).
 
 **If you upgrade without the label, the running cloud is not touched.** The umbrella refuses to render 0.3.76: its
 Composition reports `Ready=False` with `ChartRenderable=False`, naming the label and the command. The components keep
@@ -2641,7 +2641,7 @@ to render and says why on its status, naming alert-provider. Its CRs would other
   (set `spec.profile` or `spec.enabled`).
 - [examples/01-identity.yaml](examples/01-identity.yaml) — the identity plane per component.
 - [examples/02-compute.yaml](examples/02-compute.yaml) — the compute plane per component plus
-  the extended catalog (GKE).
+  the extended catalog.
 
 Index: [docs/examples.md](docs/examples.md).
 
