@@ -549,6 +549,10 @@ spec:
       glanceStore: rbd          # optional: images in Ceph too (default pvc)
 ```
 
+**Choose the backend before you install.** Changing `storage.backend` on a running install, for example from `none` to
+`ceph-rook`, isn't tested and isn't supported (#517). It would add cinder and change the configuration of nova and libvirt
+(and glance's image store, with `glanceStore: rbd`) under running VMs. Upgrading an install that already has a backend is fine.
+
 **What must exist on Ceph's side** (with Rook: a `CephBlockPool` per pool and a `CephClient` per user; otherwise the
 Ceph admin), with the names in `storage.ceph` (defaults shown):
 
@@ -2021,6 +2025,9 @@ Without this, br-ex has no wire: neutron allocates floating IPs and they reach n
 to br-ex on the nodes that run the L3 agents, and has neutron-kog create the external (provider) networks. Unset, it
 changes nothing. This is the first phase (P0, inputs and guards); L3 high availability and BGP are later phases.
 
+**Set `external` when you install.** Adding it to a running install isn't tested and isn't supported (#517): the OVS agents
+restart, and br-ex gets a wire while VMs are running.
+
 **Network prerequisites.** An external network is a real layer-2 segment, so it needs one on the nodes:
 
 - **A dedicated NIC, or a VLAN interface on a trunk,** on every node that runs an L3 agent (`openstack-network-node=enabled`),
@@ -2081,8 +2088,8 @@ spec:
   A `vlan` network also adds `vlan` to the ML2 type drivers and its physnet to `network_vlan_ranges` (with no range: provider
   VLANs only, no tenant allocation). A subnet appears one reconcile after its network, once neutron-kog has reported the
   network's id; the umbrella is not Ready until it does (`openstack-external-networks-pending`).
-- **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: neutron-kog sends it on every update
-  and neutron refuses it (oasgen-provider#960, fixed on its main and not yet in a release). Delete the network and declare it again to change it. Flat networks are not
+- **`segmentationId` must not be edited after creation** on a VLAN or tunnel network: before oasgen-provider 1.1.0,
+  neutron-kog sends it on every update and neutron refuses it (oasgen-provider#960). Delete the network and declare it again to change it. Flat networks are not
   affected. Provider type, physnet and segment are create-only in neutron, so editing them on an existing CR changes nothing.
 
 **The order of an install.** One `Openstack` spec holding `kogCredentials.enabled` and `external.networks` works. Install it first:
