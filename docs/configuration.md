@@ -165,7 +165,8 @@ With these settings:
 - Somebody who is not a member of the project stays in their own, or lands in one of their own, and Horizon says the switch failed.
 - Signing out of Horizon does not end the session at the identity provider: until that ends, the link signs in again without a password.
 
-Measured with OpenStack 0.3.82, Keycloak and Chromium. Horizon and Keystone need addresses under the same registered domain.
+Measured with OpenStack 0.3.82, Keycloak and Chromium, with Horizon, Keystone, Keycloak and the portal at addresses
+under one domain, two Horizon pods and one Keystone API pod (`componentValues.keystone.pod.replicas.api: 1`; the default of two was not measured).
 
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
