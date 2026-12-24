@@ -7,18 +7,20 @@
 // version as JSON (396 KB as crdgen's YAML). The umbrella now passes componentValues through as
 // open objects and lets each component's own CRD do the typing, and this gate keeps it that way.
 //
-// WHAT IT MEASURES. The CRD exactly as core-provider 2.13.72 generates it: the same generator
-// (plumbing v1.28.1 crdgen.Generate, pinned in go.mod) fed the same status schema
-// (status.schema.json, copied unchanged from core-provider 2.13.72
-// go/core-provider/internal/tools/crd/generation/statics/status.schema.json). The size is the
+// WHAT IT MEASURES. The CRD exactly as the core-provider release in the file core-provider-version generates it: the same
+// generator (plumbing's crdgen.Generate, at the version in go.mod) fed the same status schema
+// (status.schema.json, copied unchanged from that release's
+// go/core-provider/internal/tools/crd/generation/statics/status.schema.json).
+// hack/validate-status-schema-copy.py keeps the copy equal to it (#221). The size is the
 // object's JSON encoding, the form the apiserver stores.
 //
 // TWO BOUNDS. Both must hold.
 //
 //  1. Per served version, at most PerVersionCap = 128 KiB (131,072 bytes). This is the DESIGN
 //     bound, and it is the one that catches a design change: embedding the component schemas
-//     again (203,608 bytes) fails it outright. A generous margin over today's 32,640 bytes and
-//     main's 52,669 still leaves room for the umbrella's own values to grow. Diego chose it.
+//     again (203,608 bytes) fails it outright. Today's size is 73,814 bytes
+//     (2026-12-24, with core-provider 2.13.187's status schema), so the umbrella's own values
+//     still have room to grow. Diego chose the bound.
 //
 //  2. Per served version x ServedVersions <= Limit, with ServedVersions = 4 and Limit = 1 MiB.
 //     This is the ETCD-LEVEL bound: the whole CRD object, every served version together, must stay
