@@ -140,6 +140,34 @@ runs both expressions over each case.
 `status.urlRequiresAcr`. It is information for a portal and enforces nothing: whoever sets it also sets the rule in front of the
 console. Empty (the default), there is no such field. `hack/validate-url-requires-acr.py` runs the expression.
 
+### Open the console in one project, with single sign-on
+
+`https://<horizon>/auth/switch/<projectId>/` opens Horizon in that project. A person who has no Horizon session yet reaches it through
+single sign-on only when Horizon's sign-in page goes there by itself; otherwise the page asks for a password, and the project is lost:
+
+```yaml
+componentValues:
+  horizon:
+    conf:
+      horizon:
+        local_settings:
+          config:
+            raw:
+              WEBSSO_DEFAULT_REDIRECT: true
+              WEBSSO_DEFAULT_REDIRECT_PROTOCOL: openid   # the federation protocol's name in Keystone
+              WEBSSO_DEFAULT_REDIRECT_REGION: https://keystone.example.com/v3   # Keystone's public address
+              WEBSSO_DEFAULT_REDIRECT_LOGOUT: https://portal.example.com/   # where signing out leads
+```
+
+With these settings:
+
+- **Horizon's password form can no longer be reached**, by anybody. Accounts with only a Keystone password keep the command line and the API.
+- Somebody who is not a member of the project stays in their own, or lands in one of their own, and Horizon says the switch failed.
+- Signing out of Horizon does not end the session at the identity provider: until that ends, the link signs in again without a password.
+
+Measured with OpenStack 0.3.82, Keycloak and Chromium, with Horizon, Keystone, Keycloak and the portal at addresses
+under one domain, two Horizon pods and one Keystone API pod (`componentValues.keystone.pod.replicas.api: 1`; the default of two was not measured).
+
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
 The instance publishes it as `status.ticketing.queue`, so that a portal can send a request raised from this composition to the
