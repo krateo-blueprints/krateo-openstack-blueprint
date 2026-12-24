@@ -426,7 +426,7 @@ images:
     # Krateo (#302, #206): the pre-delete hook-cleanup Job's image, which must have python. It ran in ks_user's
     # openstack-client image until #302 removed the ks-user Job and that key with it.
     hook_cleanup: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
-    image_repo_sync: quay.io/airshipit/docker:27.5.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
     mariadb: quay.io/airshipit/mariadb:ubuntu_noble-20261030
     mariadb_backup: quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
     mariadb_controller: quay.io/airshipit/mariadb:ubuntu_noble-20261030

@@ -51,7 +51,7 @@ images:
     ironic_pxe_init: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261117
     ironic_pxe_http: docker.io/nginx:1.13.3
     dep_check: quay.io/airshipit/kubernetes-entrypoint:4fbcf7ce324dc66e78480f73035e31434cfea1e8-ubuntu_focal
-    image_repo_sync: docker.io/docker:17.07.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
   local_registry:
     active: false

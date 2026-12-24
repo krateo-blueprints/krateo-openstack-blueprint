@@ -52,7 +52,7 @@ images:
     # Upstream's `latest-ubuntu_noble` is a rebuildable tag. This is the digest-era tag every
     # other chart in this repo pins.
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: quay.io/airshipit/docker:27.5.0
+    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: IfNotPresent
   local_registry:
     active: false
