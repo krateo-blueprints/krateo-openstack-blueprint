@@ -20,6 +20,13 @@ Curated history; release notes live in GitHub Releases.
 - **Upgrading:** if you open Horizon on port 31000 of a node, set `type: NodePort` before you upgrade; the port goes away
   otherwise. A `type` you have set, and an install with `publicEndpoints`, stay as they are.
 
+- **Before:** one failed request to the Kubernetes API ended `mariadb-controller`, and Kubernetes started it again
+  ([#563](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/563)). The database was not affected.
+- **Now:** it logs one line and tries again 10 seconds later. After 10 failed passes in a row it exits, so a lasting failure stays
+  visible. `pod.env.mariadb_controller.MARIADB_CONTROLLER_MAX_FAILED_PASSES` sets the number.
+- **Changed default:** one request waits 10 seconds instead of 60 (`MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT`).
+- **Upgrading:** the controller's pod is replaced once. The database keeps running.
+
 - **Upgrade:** 0.3.82 to 0.3.83, back and again, with a server running. The server answered all the time; the APIs were without an
   answer for 6 seconds at most.
 - **Cluster size:** the README said that the requests had never been installed. It now gives the use measured at 0.3.83, and names

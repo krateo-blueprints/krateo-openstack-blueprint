@@ -100,7 +100,7 @@ spec:
           # this requires one younger than three sleeps plus two API timeouts, so a crash-looping
           # or hung controller is not Ready (#231). The heartbeat is written whether or not a
           # mariadb pod is ready, so this cannot wait on the servers it serves. Readiness only: a
-          # pass that fails raises, and the container already restarts.
+          # pass that fails is tried again, and after MARIADB_CONTROLLER_MAX_FAILED_PASSES in a row the container exits (#563).
           readinessProbe:
             exec:
               command:
