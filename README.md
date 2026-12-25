@@ -187,21 +187,20 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
-# What 0.3.82 has actually been run through (2026-12-24), stated so you know what is NOT covered. The released charts, on
-# core-provider 2.13.187, on Kubernetes 1.36 nodes that are containers of one machine with nested virtualization:
+# What 0.3.83 has actually been run through (2026-12-25), stated so you know what is NOT covered. Its charts as the pre-release
+# of the same commit, on core-provider 2.13.192, on Kubernetes 1.36 nodes that are containers of one machine with nested
+# virtualization:
 #   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
-#     apply. A server booted through nova-kog 0.1.13 with a Ceph volume attached, answered ping and ssh on a floating IP,
-#     and read back a marker written to the volume. Every KOG resource was deleted from Kubernetes and from OpenStack;
-#   - 13 further services did one real task each: Barbican, Heat, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
+#     apply. A server booted through nova-kog 0.1.16 with a Ceph volume attached, answered ping and ssh on a floating IP,
+#     and read back a marker written to the volume. Every KOG resource of that test was deleted from Kubernetes and from
+#     OpenStack;
+#   - 14 further services did one real task each: Barbican, Heat, Designate, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
 #     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
 #     this machine does not have;
-#   - Designate FAILED its task: a new record was still PENDING after 300 seconds although DNS served it. It becomes
-#     ACTIVE by itself after about 10 minutes. The fix ships in the release after 0.3.82;
-#   - 0.3.77 upgraded to a pre-release of 0.3.82, back to 0.3.77 and up again, 11 to 13 minutes each, with a server running:
-#     it answered throughout, and MariaDB, RabbitMQ, Keystone, Glance and libvirt did not restart. The Keystone, Nova, Neutron
-#     and Glance APIs missed answers for at most 13 seconds at a time. Barbican stores no secret on 0.3.77 (500) and does on
-#     0.3.82;
-#   - NOT run at 0.3.82: several physical nodes, OIDC federation.
+#   - Designate: with PowerDNS's answer caches off, as this release sets them, 42 of 42 new records became ACTIVE (measured on
+#     0.3.82 with only that setting changed). With 0.3.82's setting 8 of 31 stayed PENDING for about 10 minutes;
+#   - NOT run at 0.3.83: an upgrade from 0.3.82, several physical nodes, OIDC federation, console.requiresAcr. The way from
+#     0.3.77 to 0.3.82 and back was run on 2026-12-24 with a server running.
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -345,7 +344,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.82
+BP_VERSION=0.3.83
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -2264,31 +2263,40 @@ How the token and the endpoints are written:
 - `hack/validate-kog-credentials.py` checks the clouds file, the jobs and the writers' permissions. It runs the mint
   program against a stand-in keystone, and runs both writers against each other in both orders, against a stand-in
   Kubernetes API. It also checks that nothing else in the blueprint reads these objects.
-- **neutron- and glance-kog read `clouds.yaml` only when their proxy starts.** After the admin password rotates,
-  restart them: `kubectl -n openstack rollout restart deployment <their auth-bridge deployment>`. Until then they log
-  in with the old password, and keystone locks the account after five failures. keystone-kog re-reads its Secret and
-  backs off after a rejection.
+- **glance-kog, and neutron-kog before 0.6.0, read `clouds.yaml` only when their proxy starts.** After the admin password
+  rotates, restart them: `kubectl -n openstack rollout restart deployment <their auth-bridge deployment>`. Until then they
+  log in with the old password, and keystone locks the account after five failures. keystone-kog and neutron-kog from 0.6.0
+  re-read their Secret.
 
-**The KOG set for 0.3.76.** Release 0.3.76 moves to this set, which is the one it is proven with. Earlier releases used
-oasgen-provider 0.80.0 and the KOG versions of their time (the 0.80.0 evidence is kept below):
+**The KOG set for 0.3.83.** This is the set release 0.3.83 was tested with:
 
 | Component | Version | Chart (OCI) |
 |---|---|---|
-| oasgen-provider | 1.0.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
-| keystone-kog | 0.4.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
-| neutron-kog | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
+| oasgen-provider | 1.18.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
+| keystone-kog | 0.5.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
+| neutron-kog | 0.6.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
 | glance-kog | 0.1.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
-| nova-kog | 0.1.13 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
-| Cinder KOG | 0.1.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
+| nova-kog | 0.1.16 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
+| Cinder KOG | 0.2.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
 
-Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515.
+Evidence, 2026-12-25, in the run described above ("What 0.3.83 has actually been run through"): a project, network, router,
+server, volume, volume attachment and floating IP were created and deleted through these KOGs; two tags and two metadata
+keys set at the same moment both arrived. One known fault: a `ComputeQuota` resource of nova-kog 0.1.16 does not finish
+deleting (krateo-blueprints/openstack-nova-provider-kog#452).
+
+Upgrading an installation that sets its own API groups: take the Cinder KOG from 0.1.x to 0.2.1 or later, not to 0.2.0, and
+neutron-kog from before 0.6.0 to 0.6.1 or later, not to 0.6.0. With 0.2.0 and 0.6.0 the upgrade can stop at
+`ResourceGroup is immutable`.
+
+Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
+nova-kog 0.1.13 and Cinder KOG 0.1.0 (evidence: krateo-blueprints/krateo-openstack-blueprint#515).
 
 The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
 is still `openstack-nova-operator-kog`.
 
 **oasgen-provider: use the one your cluster has.** It exists once per cluster, and Krateo's installer brings its own. A
 second installation fights with the first over the same CRD, and an older one removes fields from it without a message.
-So look first. This installs 1.0.0 from OCI, chart and CRDs in step, only where there is none. Run it before the KOGs:
+So look first. This installs 1.18.0 from OCI, chart and CRDs in step, only where there is none. Run it before the KOGs:
 
 ```bash
 if ! have=$(kubectl get deployment -A -l app.kubernetes.io/name=oasgen-provider \
@@ -2298,14 +2306,14 @@ elif [ -n "$have" ]; then
   echo "oasgen-provider $have is already here: nothing installed"
 else
   for c in oasgen-provider-crds oasgen-provider; do
-    helm upgrade --install "$c" "oci://ghcr.io/krateo-platformops/charts/$c" --version 1.0.0 \
+    helm upgrade --install "$c" "oci://ghcr.io/krateo-platformops/charts/$c" --version 1.18.0 \
       -n krateo-system --create-namespace --wait || break
   done
 fi
 ```
 
 If one is already here, its version must be 1.0.0 or later and not retracted (list below). If it isn't, update it where it
-came from: on a cluster made by Krateo's installer, that is the installer. This blueprint's own tests use 1.0.0.
+came from: on a cluster made by Krateo's installer, that is the installer. This blueprint's own tests use 1.18.0.
 
 Never use 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
 says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
@@ -2323,14 +2331,14 @@ namespace, as the others:
 
 ```bash
 helm upgrade --install openstack-cinder-provider-kog \
-  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.1.0 \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.2.0 \
   -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds \
   --set authBridge.osInterface=internal
 ```
 
 Its catalog service type is `block-storage`, which keystoneauth matches to the `volumev3` entry the blueprint registers.
-Its own README, at tag 0.1.0, states "oasgen-provider >= 0.80.0" except some retracted versions, and that its CI renders
-with 0.80.0 and 0.93.0; it does not name 1.0.0.
+From 0.2.0 it also has the kind `VolumeMetadataItem`: one metadata key of a volume per object, other keys are left alone.
+Its own README, at tag 0.2.0, asks for oasgen-provider 0.80.0 or later, except the retracted versions.
 
 **Evidence for oasgen-provider 0.80.0, used by earlier releases:**
 - 2026-11-17, nova-kog's owner: all 6 nova Kinds of that time had their RestDefinitions Ready and Synced on 0.80.0. This
