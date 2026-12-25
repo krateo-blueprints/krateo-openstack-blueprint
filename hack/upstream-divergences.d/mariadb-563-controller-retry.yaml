@@ -1,0 +1,12 @@
+component: mariadb
+issue: 563
+reason: >-
+  Upstream's mariadb_controller.py ends with an unhandled error when one request to the Kubernetes API fails, for example
+  while the API server is replaced, and Kubernetes restarts it. A failed pass is now logged and tried again, and the
+  controller exits after MARIADB_CONTROLLER_MAX_FAILED_PASSES in a row. The request timeout is 10 s instead of 60. A
+  re-vendor would bring the restart back; hack/validate-mariadb-controller-retry.py would fail on it.
+assertions:
+  - file: templates/bin/_mariadb_controller.py.tpl
+    present: 'if failed >= MARIADB_CONTROLLER_MAX_FAILED_PASSES:'
+    why: >-
+      A failed request is counted, and only a lasting failure ends the controller.
