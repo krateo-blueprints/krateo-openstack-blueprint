@@ -2284,8 +2284,9 @@ server, volume, volume attachment and floating IP were created and deleted throu
 keys set at the same moment both arrived. One known fault: a `ComputeQuota` resource of nova-kog 0.1.16 does not finish
 deleting (krateo-blueprints/openstack-nova-provider-kog#452).
 
-Upgrading the Cinder KOG from 0.1.x: go to 0.2.1 or later, not to 0.2.0. With 0.2.0 the upgrade can stop at
-`ResourceGroup is immutable` when the installation sets its own API groups.
+Upgrading an installation that sets its own API groups: take the Cinder KOG from 0.1.x to 0.2.1 or later, not to 0.2.0, and
+neutron-kog from before 0.6.0 to 0.6.1 or later, not to 0.6.0. With 0.2.0 and 0.6.0 the upgrade can stop at
+`ResourceGroup is immutable`.
 
 Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
 nova-kog 0.1.13 and Cinder KOG 0.1.0 (evidence: krateo-blueprints/krateo-openstack-blueprint#515).
