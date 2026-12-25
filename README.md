@@ -199,8 +199,10 @@ kubectl create namespace openstack-system
 #     this machine does not have;
 #   - Designate: with PowerDNS's answer caches off, as this release sets them, 42 of 42 new records became ACTIVE (measured on
 #     0.3.82 with only that setting changed). With 0.3.82's setting 8 of 31 stayed PENDING for about 10 minutes;
-#   - NOT run at 0.3.83: an upgrade from 0.3.82, several physical nodes, OIDC federation, console.requiresAcr. The way from
-#     0.3.77 to 0.3.82 and back was run on 2026-12-24 with a server running.
+#   - the way from 0.3.82 to 0.3.83, back and again, with a server running (2026-12-25, one machine, core-provider 2.13.192).
+#     Each move settled in about 9 minutes. The server answered all the time and was not rebooted, the databases kept their
+#     pods, and the APIs were without an answer for 6 seconds at most. 0.3.77 to 0.3.82 and back: 2026-12-24;
+#   - NOT run at 0.3.83: several physical nodes, OIDC federation, console.requiresAcr.
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -801,10 +803,10 @@ rollout each rolling Deployment adds one surge pod, and each hook Job requests 0
 - `identity`: one node with 2 CPU and 4 GiB allocatable. One node gives no availability: both replicas of each API
   share it.
 - `full-strict`: 16 CPU and 24 GiB allocatable in all, over at least 2 nodes, so that an API survives the loss of
-  one. Requests are not the whole story: an earlier measurement, before any requests existed, saw about 10 CPU and
-  35 GiB in use across all 32 components during an install or upgrade, and 4.5 CPU at rest. The verified installs
-  above ran on 3 nodes with 16 vCPU and 64 GB each, which leaves ample room. These requests have not been installed on
-  a cluster yet.
+  one. That covers the requests, not the use: on 2026-12-25 the whole cluster, with Kubernetes, Krateo and Ceph, used about
+  3 to 5 CPU and 32 GiB at rest, and 5 to 7 CPU and 39 GiB with one server and after the checks. An earlier measurement saw
+  about 10 CPU during an install or upgrade. So plan 16 vCPU and 64 GB in all; the tests of 0.3.83 ran on one such
+  machine with five kind nodes.
 
 **The figures are OpenStack-Helm's own per-container ones** (mostly 100m CPU and 128 MiB requested, with a 1 GiB memory
 limit). They are not measured yet; per-container measurement is #283's open half. Larger limits, each with its reason in
