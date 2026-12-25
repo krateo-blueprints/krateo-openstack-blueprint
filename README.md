@@ -187,21 +187,20 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
-# What 0.3.82 has actually been run through (2026-12-24), stated so you know what is NOT covered. The released charts, on
-# core-provider 2.13.187, on Kubernetes 1.36 nodes that are containers of one machine with nested virtualization:
+# What 0.3.83 has actually been run through (2026-12-25), stated so you know what is NOT covered. Its charts as the pre-release
+# of the same commit, on core-provider 2.13.192, on Kubernetes 1.36 nodes that are containers of one machine with nested
+# virtualization:
 #   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
-#     apply. A server booted through nova-kog 0.1.13 with a Ceph volume attached, answered ping and ssh on a floating IP,
-#     and read back a marker written to the volume. Every KOG resource was deleted from Kubernetes and from OpenStack;
-#   - 13 further services did one real task each: Barbican, Heat, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
+#     apply. A server booted through nova-kog 0.1.16 with a Ceph volume attached, answered ping and ssh on a floating IP,
+#     and read back a marker written to the volume. Every KOG resource of that test was deleted from Kubernetes and from
+#     OpenStack;
+#   - 14 further services did one real task each: Barbican, Heat, Designate, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
 #     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
 #     this machine does not have;
-#   - Designate FAILED its task: a new record was still PENDING after 300 seconds although DNS served it. It becomes
-#     ACTIVE by itself after about 10 minutes. The fix ships in the release after 0.3.82;
-#   - 0.3.77 upgraded to a pre-release of 0.3.82, back to 0.3.77 and up again, 11 to 13 minutes each, with a server running:
-#     it answered throughout, and MariaDB, RabbitMQ, Keystone, Glance and libvirt did not restart. The Keystone, Nova, Neutron
-#     and Glance APIs missed answers for at most 13 seconds at a time. Barbican stores no secret on 0.3.77 (500) and does on
-#     0.3.82;
-#   - NOT run at 0.3.82: several physical nodes, OIDC federation.
+#   - Designate: with PowerDNS's answer caches off, as this release sets them, 42 of 42 new records became ACTIVE (measured on
+#     0.3.82 with only that setting changed). With 0.3.82's setting 8 of 31 stayed PENDING for about 10 minutes;
+#   - NOT run at 0.3.83: an upgrade from 0.3.82, several physical nodes, OIDC federation, console.requiresAcr. The way from
+#     0.3.77 to 0.3.82 and back was run on 2026-12-24 with a server running.
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -345,7 +344,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.82
+BP_VERSION=0.3.83
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -2280,7 +2279,13 @@ How the token and the endpoints are written:
 | nova-kog | 0.1.16 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
 | Cinder KOG | 0.2.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
 
-@@EVIDENCE@@
+Evidence, 2026-12-25, in the run described above ("What 0.3.83 has actually been run through"): a project, network, router,
+server, volume, volume attachment and floating IP were created and deleted through these KOGs; two tags and two metadata
+keys set at the same moment both arrived. One known fault: a `ComputeQuota` resource of nova-kog 0.1.16 does not finish
+deleting (krateo-blueprints/openstack-nova-provider-kog#452).
+
+Upgrading the Cinder KOG from 0.1.x: go to 0.2.1 or later, not to 0.2.0. With 0.2.0 the upgrade can stop at
+`ResourceGroup is immutable` when the installation sets its own API groups.
 
 Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
 nova-kog 0.1.13 and Cinder KOG 0.1.0 (evidence: krateo-blueprints/krateo-openstack-blueprint#515).
