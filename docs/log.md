@@ -13,6 +13,14 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** the README still named 0.3.82 and the KOG versions of 0.3.76.
+- **Now:** the install steps use 0.3.83. The README lists what this version was run through, what it was not run through, and the
+  KOG set of that run: oasgen-provider 1.18.0, keystone-kog 0.5.1, neutron-kog 0.6.0, glance-kog 0.1.3, nova-kog 0.1.16 and
+  Cinder KOG 0.2.0.
+- **Upgrading:** an upgrade from 0.3.82 had not been run when this was written. Upgrade the Cinder KOG from
+  0.1.x to 0.2.1 or later, and neutron-kog from before 0.6.0 to 0.6.1 or later: 0.2.0 and 0.6.0 can stop with
+  `ResourceGroup is immutable`.
+
 - **What happened:** `console.projectId` builds an address that opens Horizon in one project. With single sign-on a person without a
   Horizon session was stopped at Horizon's password form, and the project was lost.
 - **Now:** docs/configuration.md names the four Horizon settings that make the link work, and what they change: Horizon's password
