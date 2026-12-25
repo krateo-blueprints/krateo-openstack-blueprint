@@ -59,9 +59,9 @@ A token table means identity is functional.
 
 ## 4. The dashboard (Horizon)
 
-Horizon (deployed by the `horizon` blueprint / the orchestrator) is on NodePort `31000`
-(`http://localhost:31000` with the kind `extraPortMappings` in `tools/kind-openstack.yaml`). Log
-in as `admin`, domain `Default`, with the install's generated password, `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`:
+Open Horizon with `kubectl -n openstack port-forward svc/horizon-int 8080:80` and visit `http://localhost:8080`. (To use the kind
+`extraPortMappings` in `tools/kind-openstack.yaml` instead, set `componentValues.horizon.network.dashboard.service.type: NodePort`
+and visit `http://localhost:31000`.) Log in as `admin`, domain `Default`, with the install's generated password, `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`:
 
 | Login | Identity → Projects (logged in as admin) |
 | ----- | ---------------------------------------- |

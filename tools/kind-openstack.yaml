@@ -1,6 +1,6 @@
 # kind cluster for testing the OpenStack blueprint.
-# extraPortMappings expose Horizon's NodePort (and a spare) directly on the host,
-# so the dashboard is reachable at http://localhost:31000 without a port-forwarder.
+# extraPortMappings expose port 31000 (and a spare) directly on the host. With Horizon's Service set to NodePort
+# (componentValues.horizon.network.dashboard.service.type), the dashboard is at http://localhost:31000.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: openstack

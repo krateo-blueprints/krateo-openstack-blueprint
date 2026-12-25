@@ -365,9 +365,9 @@ Notable per-component fields:
     with no `caBundleRef`, mod_auth_openidc refused it (`SSL certificate problem: unable to get
     local issuer certificate`) and never reached the IdP.
 - **horizon**
-  - `network.dashboard.service.type` — `NodePort` (default) \| `LoadBalancer` \| `ClusterIP`.
+  - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.
-  - `network.node_port.{enabled,port}` — NodePort (default enabled, 31000).
+  - `network.node_port.port` — the port number with `type: NodePort` (default 31000). It must be free in the whole cluster.
   - `conf.horizon.local_settings.config.auth` — WebSSO overrides (preserve-unknown-fields).
   - `conf.horizon.local_settings.config.session_engine` — `django.contrib.sessions.backends.db`
     (default since this release): sessions live in Horizon's MariaDB, in the `django_session`
