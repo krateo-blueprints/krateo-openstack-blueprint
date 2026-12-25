@@ -13,6 +13,13 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Before:** Horizon's Service took NodePort 31000. On a cluster where another Service holds that port, such as Krateo's portal
+  with its default settings, Horizon's first install failed again and again (`provided port is already allocated`).
+- **Now:** `componentValues.horizon.network.dashboard.service.type` is `ClusterIP` by default. The dashboard is then also no longer
+  served over plain HTTP on every node. `kubectl -n openstack port-forward svc/horizon-int 8080:80` opens it.
+- **Upgrading:** if you open Horizon on port 31000 of a node, set `type: NodePort` before you upgrade; the port goes away
+  otherwise. A `type` you have set, and an install with `publicEndpoints`, stay as they are.
+
 - **Upgrade:** 0.3.82 to 0.3.83, back and again, with a server running. The server answered all the time; the APIs were without an
   answer for 6 seconds at most.
 - **Cluster size:** the README said that the requests had never been installed. It now gives the use measured at 0.3.83, and names

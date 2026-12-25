@@ -57,13 +57,13 @@
                 "type": {
                   "type": "string",
                   "title": "Service type",
-                  "description": "How to expose Horizon. NodePort (default; uses the NodePort below), LoadBalancer (external L4 LB + public IP on GKE/EKS/AKS), or ClusterIP (in-cluster only).",
+                  "description": "How to expose Horizon. ClusterIP (default; in-cluster only: port-forward or a gateway), NodePort (plain HTTP on every node, at the port below), or LoadBalancer (external L4 LB + public IP).",
                   "enum": [
                     "NodePort",
                     "LoadBalancer",
                     "ClusterIP"
                   ],
-                  "default": "NodePort"
+                  "default": "ClusterIP"
                 },
                 "annotations": {
                   "type": "object",

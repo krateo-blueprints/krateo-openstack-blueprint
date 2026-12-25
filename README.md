@@ -978,8 +978,8 @@ umbrella renders none of them on its own.
 
 ## Public endpoints: the APIs and Horizon over HTTPS (#311)
 
-Off by default. Without it, OpenStack is reachable from inside the cluster, plus Horizon on NodePort 31000 over plain
-HTTP; the public catalog URLs are the internal ones from 0.3.75 (#451), and up to 0.3.74 they point at Services nothing
+Off by default. Without it, OpenStack is reachable from inside the cluster only, and up to 0.3.83 also Horizon on NodePort 31000 over
+plain HTTP; the public catalog URLs are the internal ones from 0.3.75 (#451), and up to 0.3.74 they point at Services nothing
 serves. With `publicEndpoints.enabled`, the orchestrator renders
 one Gateway API `Gateway` and an `HTTPRoute` per public endpoint of every selected component, and moves each public
 catalog URL to `https://<service>.<baseDomain>`:
@@ -1027,7 +1027,7 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   its hostname. Its `[oslo_middleware] enable_proxy_headers_parsing` is set, so version-discovery links say `https`.
   Its own Ingress objects are switched off: they were inert, because no controller serves their class. nova's noVNC
   base URL and glance's CORS origin follow too.
-- **Horizon:** its Service becomes `ClusterIP`, so **NodePort 31000 goes away**. Its cookies become `Secure`, it
+- **Horizon:** its Service is `ClusterIP`, whatever you set for it. Its cookies become `Secure`, it
   trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`.
 - **An ingress NetworkPolicy for the install namespace.** It denies everything by default, then allows:
   - this namespace;
@@ -1044,8 +1044,8 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   selected by none of them and is left unrestricted: an explicit, visible opt-out.
 
 **Turning it on for an existing install** changes the values of every component it touches once, so each runs a helm
-upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using `:31000` must move to
-`https://horizon.<baseDomain>`.
+upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
+move to `https://horizon.<baseDomain>`.
 
 **Not verified on a cluster yet.** `hack/validate-public-endpoints.py` checks the rendered objects and every
 component chart rendered with the values the orchestrator gives it. A release run still has to show:

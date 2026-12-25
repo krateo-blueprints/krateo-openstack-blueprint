@@ -49,7 +49,7 @@ kubectl -n openstack run osclient --rm -it --restart=Never \
   --overrides='{"spec":{"containers":[{"name":"osclient","image":"quay.io/airshipit/openstack-client:2025.1-ubuntu_jammy","stdin":true,"tty":true,"command":["openstack","token","issue"],"envFrom":[{"secretRef":{"name":"keystone-keystone-admin"}}]}]}}'
 ```
 
-Horizon logs in as `admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d` on its NodePort (`31000`).
+Horizon logs in as `admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`. `kubectl -n openstack port-forward svc/horizon-int 8080:80` opens it on `http://localhost:8080`.
 
 ## Next steps
 
