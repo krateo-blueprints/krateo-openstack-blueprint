@@ -100,7 +100,7 @@
     },
     "managedChildrenCount": {
       "type": "integer",
-      "description": "How many children status.managed currently lists. The denominator for healthEvaluatedChildren and unreadableChildrenCount, written on every rollup so that full coverage reads as an equality rather than as an absent field."
+      "description": "How many children the release has. Right after an upgrade it is one pass ahead of status.managed. The denominator for healthEvaluatedChildren and unreadableChildrenCount, written on every rollup so that full coverage reads as an equality rather than as an absent field."
     },
     "healthEvaluatedChildren": {
       "type": "integer",
