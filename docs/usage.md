@@ -84,9 +84,9 @@ every component must share the namespace. The `CompositionDefinition`s themselve
 ## The dashboard (Horizon)
 
 Horizon logs in as `admin` with the install's generated password (domain `Default`): `kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d`; the Identity panels are
-populated by Keystone. By default Horizon is exposed on a NodePort (`31000`); set
-`componentValues.horizon.network.dashboard.service.type` to `LoadBalancer` for an external
-IP wherever the cluster implements LoadBalancer Services (a cloud provider's load balancer, or MetalLB on bare metal;
+populated by Keystone. By default Horizon is reachable from inside the cluster only;
+`kubectl -n openstack port-forward svc/horizon-int 8080:80` opens it on `http://localhost:8080`. Set
+`componentValues.horizon.network.dashboard.service.type` to `LoadBalancer` for an external IP wherever the cluster implements LoadBalancer Services (a cloud provider's load balancer, or MetalLB on bare metal;
 see [configuration](./configuration.md)).
 
 ### The console link

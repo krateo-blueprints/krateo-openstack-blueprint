@@ -78,7 +78,7 @@ Log in as `admin`, domain `Default`, with the install's generated password:
 kubectl -n openstack get secret openstack-credential-identity-admin -o jsonpath='{.data.password}' | base64 -d
 ```
 
-By default Horizon is on NodePort `31000`; `kubectl -n openstack port-forward svc/horizon-int 8080:80` is enough for a quick look.
+By default Horizon is reachable from inside the cluster only; `kubectl -n openstack port-forward svc/horizon-int 8080:80` is enough for a quick look.
 For an address of its own, on a cluster that can create load balancers, use the `Openstack` resource:
 
 ```sh

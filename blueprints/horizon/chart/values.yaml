@@ -963,11 +963,11 @@ network:
         namespace: ingress-openstack
       public: true
     # Krateo blueprint patch: how the Horizon Service is exposed.
-    #   NodePort     - default, uses network.node_port.port (kind/on-prem)
-    #   LoadBalancer - provision an external L4 LB + public IP (GKE/EKS/AKS)
-    #   ClusterIP    - in-cluster only (reach via port-forward/ingress)
+    #   ClusterIP    - default: in-cluster only (reach via port-forward or a gateway)
+    #   NodePort     - plain HTTP on every node, at network.node_port.port; a port another Service holds is refused
+    #   LoadBalancer - provision an external L4 LB + public IP
     service:
-      type: NodePort
+      type: ClusterIP
       annotations: {}
   external_policy_local: false
   node_port:

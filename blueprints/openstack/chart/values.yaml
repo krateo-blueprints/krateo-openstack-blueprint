@@ -158,7 +158,7 @@ credentialDrift:
 #     scheme and port; the ks-endpoints hook re-registers it on the next upgrade), and its oslo.middleware
 #     enable_proxy_headers_parsing is set, so version-discovery links say https;
 #   - the charts' own Ingress objects (inert: no controller serves their class) are switched off;
-#   - Horizon's Service becomes ClusterIP (no NodePort 31000) and its cookies Secure, behind the Gateway.
+#   - Horizon's Service is ClusterIP and its cookies are Secure, behind the Gateway.
 # Plus: one HTTP listener that only redirects to HTTPS, one cert-manager Certificate for every route hostname, issued
 # by issuerRef, and the NetworkPolicy set below.
 #
