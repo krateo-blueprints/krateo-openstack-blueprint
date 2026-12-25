@@ -13,6 +13,25 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Before:** Horizon's Service took NodePort 31000. On a cluster where another Service holds that port, such as Krateo's portal
+  with its default settings, Horizon's first install failed again and again (`provided port is already allocated`).
+- **Now:** `componentValues.horizon.network.dashboard.service.type` is `ClusterIP` by default. The dashboard is then also no longer
+  served over plain HTTP on every node. `kubectl -n openstack port-forward svc/horizon-int 8080:80` opens it.
+- **Upgrading:** if you open Horizon on port 31000 of a node, set `type: NodePort` before you upgrade; the port goes away
+  otherwise. A `type` you have set, and an install with `publicEndpoints`, stay as they are.
+
+- **Before:** one failed request to the Kubernetes API ended `mariadb-controller`, and Kubernetes started it again
+  ([#563](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/563)). The database was not affected.
+- **Now:** it logs one line and tries again 10 seconds later. After 10 failed passes in a row it exits, so a lasting failure stays
+  visible. `pod.env.mariadb_controller.MARIADB_CONTROLLER_MAX_FAILED_PASSES` sets the number.
+- **Changed default:** one request waits 10 seconds instead of 60 (`MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT`).
+- **Upgrading:** the controller's pod is replaced once. The database keeps running.
+
+- **Upgrade:** 0.3.82 to 0.3.83, back and again, with a server running. The server answered all the time; the APIs were without an
+  answer for 6 seconds at most.
+- **Cluster size:** the README said that the requests had never been installed. It now gives the use measured at 0.3.83, and names
+  16 vCPU and 64 GB as the size to plan for all 32 components.
+
 - **What happened:** the README still named 0.3.82 and the KOG versions of 0.3.76.
 - **Now:** the install steps use 0.3.83. The README lists what this version was run through, what it was not run through, and the
   KOG set of that run: oasgen-provider 1.18.0, keystone-kog 0.5.1, neutron-kog 0.6.0, glance-kog 0.1.3, nova-kog 0.1.16 and
