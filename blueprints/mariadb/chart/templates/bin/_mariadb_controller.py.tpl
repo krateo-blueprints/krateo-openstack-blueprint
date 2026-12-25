@@ -10,6 +10,8 @@ Env variables:
 MARIADB_CONTROLLER_DEBUG: Flag to enable debug when set to 1.
 MARIADB_CONTROLLER_CHECK_PODS_DELAY: The delay between check pod attempts.
 MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT: The timeout for kubernetes http session
+MARIADB_CONTROLLER_MAX_FAILED_PASSES: How many passes in a row may fail before the
+  controller exits, so that a lasting failure shows as a restart (#563).
 MARIADB_CONTROLLER_PODS_NAMESPACE: The namespace to look for mariadb pods.
 MARIADB_MASTER_SERVICE_NAME: The name of master service for mariadb.
 MARIADB_CONTROLLER_HEARTBEAT: A file touched after every completed pass of the
@@ -26,13 +28,17 @@ import sys
 import time
 
 import pykube
+import requests
 
 MARIADB_CONTROLLER_DEBUG = os.getenv("MARIADB_CONTROLLER_DEBUG")
 MARIADB_CONTROLLER_CHECK_PODS_DELAY = int(
     os.getenv("MARIADB_CONTROLLER_CHECK_PODS_DELAY", 10)
 )
 MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT = int(
-    os.getenv("MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT", 60)
+    os.getenv("MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT", 10)
+)
+MARIADB_CONTROLLER_MAX_FAILED_PASSES = int(
+    os.getenv("MARIADB_CONTROLLER_MAX_FAILED_PASSES", 10)
 )
 MARIADB_CONTROLLER_PODS_NAMESPACE = os.getenv(
     "MARIADB_CONTROLLER_PODS_NAMESPACE", "openstack"
@@ -103,18 +109,40 @@ def is_ready(pod):
         return True
 
 
+def check_pods():
+    for pod in get_mariadb_pods():
+        pod.reload()
+        if is_ready(pod):
+            link_master_service(pod)
+            break
+
+
 def main():
+    failed = 0
     while True:
-        for pod in get_mariadb_pods():
-            pod.reload()
-            if is_ready(pod):
-                link_master_service(pod)
-                break
-        # A pass completed: the API answered and the master Service is linked, or no pod is
-        # ready to link. Either is the controller working; a pass that hangs or raises leaves
-        # the file to age, and the readiness probe reports it.
-        with open(MARIADB_CONTROLLER_HEARTBEAT, "w") as f:
-            f.write(str(time.time()))
+        try:
+            check_pods()
+        except (
+            requests.exceptions.RequestException,
+            pykube.exceptions.KubernetesError,
+        ) as e:
+            # The API server did not answer, or refused: a pass that failed, not the end of the controller (#563). Any
+            # other error is a fault of this script and still ends it.
+            failed += 1
+            LOG.warning(
+                f"Pass failed, {failed} in a row, exit at {MARIADB_CONTROLLER_MAX_FAILED_PASSES}: {type(e).__name__}: {e}"
+            )
+            if failed >= MARIADB_CONTROLLER_MAX_FAILED_PASSES:
+                sys.exit(1)
+        else:
+            if failed:
+                LOG.info(f"The Kubernetes API answers again after {failed} failed passes")
+            failed = 0
+            # A pass completed: the API answered and the master Service is linked, or no pod is
+            # ready to link. Either is the controller working; a pass that hangs or fails leaves
+            # the file to age, and the readiness probe reports it.
+            with open(MARIADB_CONTROLLER_HEARTBEAT, "w") as f:
+                f.write(str(time.time()))
         LOG.debug(f"Sleeping for {MARIADB_CONTROLLER_CHECK_PODS_DELAY}")
         time.sleep(MARIADB_CONTROLLER_CHECK_PODS_DELAY)
 

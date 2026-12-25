@@ -1,0 +1,7 @@
+# mariadb-controller ended with an unhandled ConnectTimeout whenever the Kubernetes API was away for a moment (#563). This runs
+# the chart's own script against stand-ins for pykube and requests: short failures are tried again, lasting ones still end it.
+name: "mariadb-controller survives a short API failure and shows a lasting one"
+job: job-hooks
+order: 214
+run: |
+  python3 hack/validate-mariadb-controller-retry.py .

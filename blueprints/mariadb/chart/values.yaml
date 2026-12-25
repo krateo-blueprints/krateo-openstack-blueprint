@@ -532,7 +532,9 @@ pod:
     mariadb_controller:
       MARIADB_CONTROLLER_CHECK_PODS_DELAY: 10
       MARIADB_CONTROLLER_DEBUG: 0
-      MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT: 60
+      # A failed request to the Kubernetes API is tried again in the next pass; after this many in a row the controller exits (#563).
+      MARIADB_CONTROLLER_MAX_FAILED_PASSES: 10
+      MARIADB_CONTROLLER_PYKUBE_REQUEST_TIMEOUT: 10
   lifecycle:
     disruption_budget:
       mariadb:
