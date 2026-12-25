@@ -2264,31 +2264,33 @@ How the token and the endpoints are written:
 - `hack/validate-kog-credentials.py` checks the clouds file, the jobs and the writers' permissions. It runs the mint
   program against a stand-in keystone, and runs both writers against each other in both orders, against a stand-in
   Kubernetes API. It also checks that nothing else in the blueprint reads these objects.
-- **neutron- and glance-kog read `clouds.yaml` only when their proxy starts.** After the admin password rotates,
-  restart them: `kubectl -n openstack rollout restart deployment <their auth-bridge deployment>`. Until then they log
-  in with the old password, and keystone locks the account after five failures. keystone-kog re-reads its Secret and
-  backs off after a rejection.
+- **glance-kog, and neutron-kog before 0.6.0, read `clouds.yaml` only when their proxy starts.** After the admin password
+  rotates, restart them: `kubectl -n openstack rollout restart deployment <their auth-bridge deployment>`. Until then they
+  log in with the old password, and keystone locks the account after five failures. keystone-kog and neutron-kog from 0.6.0
+  re-read their Secret.
 
-**The KOG set for 0.3.76.** Release 0.3.76 moves to this set, which is the one it is proven with. Earlier releases used
-oasgen-provider 0.80.0 and the KOG versions of their time (the 0.80.0 evidence is kept below):
+**The KOG set for 0.3.83.** This is the set release 0.3.83 was tested with:
 
 | Component | Version | Chart (OCI) |
 |---|---|---|
-| oasgen-provider | 1.0.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
-| keystone-kog | 0.4.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
-| neutron-kog | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
+| oasgen-provider | 1.18.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
+| keystone-kog | 0.5.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
+| neutron-kog | 0.6.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
 | glance-kog | 0.1.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
-| nova-kog | 0.1.13 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
-| Cinder KOG | 0.1.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
+| nova-kog | 0.1.16 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
+| Cinder KOG | 0.2.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
 
-Live evidence for this set: see krateo-blueprints/krateo-openstack-blueprint#515.
+@@EVIDENCE@@
+
+Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
+nova-kog 0.1.13 and Cinder KOG 0.1.0 (evidence: krateo-blueprints/krateo-openstack-blueprint#515).
 
 The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
 is still `openstack-nova-operator-kog`.
 
 **oasgen-provider: use the one your cluster has.** It exists once per cluster, and Krateo's installer brings its own. A
 second installation fights with the first over the same CRD, and an older one removes fields from it without a message.
-So look first. This installs 1.0.0 from OCI, chart and CRDs in step, only where there is none. Run it before the KOGs:
+So look first. This installs 1.18.0 from OCI, chart and CRDs in step, only where there is none. Run it before the KOGs:
 
 ```bash
 if ! have=$(kubectl get deployment -A -l app.kubernetes.io/name=oasgen-provider \
@@ -2298,14 +2300,14 @@ elif [ -n "$have" ]; then
   echo "oasgen-provider $have is already here: nothing installed"
 else
   for c in oasgen-provider-crds oasgen-provider; do
-    helm upgrade --install "$c" "oci://ghcr.io/krateo-platformops/charts/$c" --version 1.0.0 \
+    helm upgrade --install "$c" "oci://ghcr.io/krateo-platformops/charts/$c" --version 1.18.0 \
       -n krateo-system --create-namespace --wait || break
   done
 fi
 ```
 
 If one is already here, its version must be 1.0.0 or later and not retracted (list below). If it isn't, update it where it
-came from: on a cluster made by Krateo's installer, that is the installer. This blueprint's own tests use 1.0.0.
+came from: on a cluster made by Krateo's installer, that is the installer. This blueprint's own tests use 1.18.0.
 
 Never use 1.0.1: oasgen-provider has retracted it (it stops sending a nested field that the update schema omits, and
 says nothing). Some KOG READMEs show an unpinned install from `charts.krateo.io`, which serves 0.10.0; don't use it.
@@ -2323,14 +2325,14 @@ namespace, as the others:
 
 ```bash
 helm upgrade --install openstack-cinder-provider-kog \
-  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.1.0 \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog --version 0.2.0 \
   -n openstack --set authBridge.cloudsSecret=openstack-kog-clouds \
   --set authBridge.osInterface=internal
 ```
 
 Its catalog service type is `block-storage`, which keystoneauth matches to the `volumev3` entry the blueprint registers.
-Its own README, at tag 0.1.0, states "oasgen-provider >= 0.80.0" except some retracted versions, and that its CI renders
-with 0.80.0 and 0.93.0; it does not name 1.0.0.
+From 0.2.0 it also has the kind `VolumeMetadataItem`: one metadata key of a volume per object, other keys are left alone.
+Its own README, at tag 0.2.0, asks for oasgen-provider 0.80.0 or later, except the retracted versions.
 
 **Evidence for oasgen-provider 0.80.0, used by earlier releases:**
 - 2026-11-17, nova-kog's owner: all 6 nova Kinds of that time had their RestDefinitions Ready and Synced on 0.80.0. This
