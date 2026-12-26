@@ -48,7 +48,7 @@ jobs:
   pinned-uses:
     permissions:
       contents: read
-    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@bc8cda33683773a10d41777f640b33da4902f9a9 # 1.15.0
+    uses: krateo-blueprints/charts/.github/workflows/pinned-uses.yaml@b93c2a34f240cbc85e9e3f22e7c8df7d89eba74c # 1.15.2
 
   lint-docs:
     uses: krateo-platformops/.github/.github/workflows/lint-docs.yaml@b963a32a7dc993fb2b342f4b5caed765e6ec2fea # 3.8.1
@@ -342,7 +342,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.chart-defaults-matrix.outputs.matrix) }}
-    uses: krateo-blueprints/charts/.github/workflows/chart-defaults.yaml@25359e55e5a4667afd3b74fd1d2a1e0037bfb77e # 1.14.0
+    uses: krateo-blueprints/charts/.github/workflows/chart-defaults.yaml@b93c2a34f240cbc85e9e3f22e7c8df7d89eba74c # 1.15.2
     with:
       working-directory: ${{ matrix.dir }}
       enforce: true
