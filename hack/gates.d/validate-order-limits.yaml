@@ -1,0 +1,8 @@
+# openstack-capabilities, orderLimits: off renders nothing of it; on renders the policy, its binding and the role; the
+# schema refuses an empty or malformed list; and the rendered expression decides one order per field of the umbrella's
+# schema, with wrong expressions shown to be noticed.
+name: "Settings the platform can limit: off renders nothing, on decides orders field by field"
+job: capability-roles
+order: 11
+run: |
+  python3 hack/validate-order-limits.py .

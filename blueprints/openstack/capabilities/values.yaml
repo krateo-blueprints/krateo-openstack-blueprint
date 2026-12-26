@@ -153,3 +153,19 @@ portalVisibility:
   groups:
     - admins
     - devs
+
+# Settings the platform can limit. Off by default: every field of an `Openstack` object is open to whoever may create or
+# change it, and nothing of this is rendered. On, a user who may not `update` `ordersettings` in the API group
+# approvals.openstack.krateo.io (ClusterRole openstack-order-settings, rendered with the option) sets or changes only the
+# released fields below. Another field of spec may be left out, or carry the value the API server fills in when it is left
+# out, and an update must keep it as it is. Updates that leave spec alone always pass. README, "Settings the platform can
+# limit".
+orderLimits:
+  enabled: false
+  # Dotted paths under spec. A path releases the field and everything below it.
+  allowedFields:
+    - profile
+    - enabled
+    - blueprintContract.ticketing.category
+    - blueprintContract.ticketing.subcategory
+    - blueprintContract.ticketing.routing.defaultPriority

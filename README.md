@@ -979,6 +979,63 @@ The ownership decision is in `templates/_capabilities.tpl`. `hack/validate-capab
 checks it against owned, foreign, absent and partly taken-over objects, and checks that the
 umbrella renders none of them on its own.
 
+## Settings the platform can limit
+
+`openstack-capabilities` has a new option, off by default. When it is on, users without the additional right can set or
+change only the released fields of an `Openstack` object. Turn it on once per cluster:
+
+```yaml
+# values-limits.yaml
+orderLimits:
+  enabled: true
+  # Dotted paths under spec. These are the chart's default; a list given here replaces it.
+  allowedFields:
+    - profile
+    - enabled
+    - blueprintContract.ticketing.category
+    - blueprintContract.ticketing.subcategory
+    - blueprintContract.ticketing.routing.defaultPriority
+```
+
+```sh
+helm upgrade --install openstack-capabilities \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-capabilities --version ${BP_VERSION} \
+  --namespace openstack-system -f values-limits.yaml
+```
+
+With it on, for a user who does not hold the right below:
+- a new object may set the released fields. Every other field of `spec` is left out, or carries the value the API server
+  fills in when it is left out;
+- an update may change the released fields. Every other field stays as it is, including one that somebody with the right
+  set;
+- an update that leaves `spec` alone always passes: labels, annotations, finalizers, and the move of an object to another
+  blueprint version. Status is not looked at.
+
+A path releases the field and everything below it, so `componentValues.nova` releases all of nova's settings. A path does
+not reach into a list or below a single value. A field that a later release adds is not released until you list it.
+`profile: full` still needs the compute-tier approval (above).
+
+**Granting the right.** The option renders the ClusterRole `openstack-order-settings`: `update` on `ordersettings` in the
+API group `approvals.openstack.krateo.io`. No API serves that resource; it exists to be granted. It is aggregated into no
+predefined role. A cluster administrator holds it already; bind it for anybody else, in a namespace or everywhere, next
+to the role that lets them provision:
+
+```sh
+kubectl -n team-a create rolebinding order-settings --clusterrole=openstack-order-settings --group=platform-operators
+```
+
+**What is not covered.**
+- The per-component objects (`keystones`, `novas` and the others) and the `compositiondefinitions`: controllers write
+  them. Who else may write them is decided by your RBAC.
+- Labels and annotations of the `Openstack` object.
+- Deleting an object.
+
+Install `openstack-capabilities` at the version of the blueprint: the values the API server fills in come from the
+blueprint's schema, and an older chart does not know a default that a newer release added.
+
+Turning the option off (`orderLimits.enabled: false`, and upgrade) removes the policy, its binding and the role; they do
+not carry `helm.sh/resource-policy: keep`. So does uninstalling the chart.
+
 ## Public endpoints: the APIs and Horizon over HTTPS (#311)
 
 Off by default. Without it, OpenStack is reachable from inside the cluster only, and up to 0.3.83 also Horizon on NodePort 31000 over

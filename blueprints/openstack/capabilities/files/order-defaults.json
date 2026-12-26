@@ -1,0 +1,71 @@
+{
+  "blueprintContract": {
+    "identity": {
+      "keycloak": {
+        "client": {
+          "protocol": "openid-connect"
+        },
+        "groupsMapper": {
+          "claim": "groups",
+          "fullPath": false
+        }
+      }
+    },
+    "tagging": {
+      "remediation": true
+    },
+    "ticketing": {
+      "routing": {
+        "defaultPriority": "normal"
+      }
+    }
+  },
+  "console": {
+    "label": "Open the console",
+    "projectId": "",
+    "requiresAcr": "",
+    "url": ""
+  },
+  "enabled": [],
+  "installDefinitions": true,
+  "monitoring": {
+    "otlpEndpoint": "http://otel-collector-daemonset-local.krateo-system.svc:4318"
+  },
+  "network": {
+    "underlayMTU": 1500
+  },
+  "ociRepo": "oci://ghcr.io/krateo-blueprints/charts",
+  "profile": "identity",
+  "publicEndpoints": {
+    "baseDomain": "",
+    "enabled": false,
+    "gateway": {
+      "name": "openstack-gateway"
+    },
+    "gatewayClassName": "agentgateway",
+    "hsts": {
+      "maxAge": 31536000
+    },
+    "networkPolicy": {
+      "enabled": true
+    },
+    "proxyNamespace": "",
+    "tls": {
+      "issuerRef": {
+        "group": "cert-manager.io",
+        "kind": "ClusterIssuer",
+        "name": ""
+      }
+    }
+  },
+  "scheduling": {
+    "controlPlaneNodeLabel": {
+      "key": "openstack-control-plane",
+      "value": "enabled"
+    }
+  },
+  "storage": {
+    "backend": "none"
+  },
+  "tolerations": []
+}
