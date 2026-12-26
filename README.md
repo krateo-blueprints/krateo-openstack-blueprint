@@ -201,8 +201,8 @@ kubectl create namespace openstack-system
 #   - the way from 0.3.83 to 0.3.84, back and again, with a server running. Each move settled in 8 to 10 minutes. The server
 #     answered all the time and was not rebooted, the databases kept their pods, and the APIs were without an answer for 4
 #     seconds at most. 0.3.82 to 0.3.83 and back: 2026-12-25. 0.3.77 to 0.3.82 and back: 2026-12-24;
-#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed with
-#     more than 16 public services, so not with full-strict or full either (#596).
+#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed at
+#     0.3.84 or before (#596).
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -994,7 +994,7 @@ spec:
         name: krateo-selfsigned-ca         # any cert-manager ClusterIssuer (or kind: Issuer)
     networkPolicy:
       nodeCIDRs:
-        - 192.168.10.0/24                  # your nodes' address range (example)
+        - 192.168.10.0/24                  # your nodes' address range (example); see "nodeCIDRs" below
       allowNamespaces:
         - krateo-system                    # e.g. where the OpenStack KOG operators run
 ```
@@ -1032,7 +1032,12 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 - **An ingress NetworkPolicy for the install namespace.** It denies everything by default, then allows:
   - this namespace;
   - `nodeCIDRs`. These are required: neutron's agents, nova-compute, libvirt and openvswitch run on the host network,
-    so their traffic arrives from node addresses;
+    so their traffic arrives from node addresses. List every address a node sends from. Many network plugins give each
+    node a second one, from the pod range (often the first address of the node's pod range, on an interface such as
+    `cni0`), and a node uses it to reach the pods it runs itself. If it is missing, the agents on the node that runs
+    RabbitMQ never become Ready (`RabbitMQ sockets not Established`). Add these as single addresses (`10.244.2.1/32`),
+    never the whole pod range: that would let every pod in. To see the address, run `ip route get <pod IP>` on the node
+    that runs the pod and read `src`;
   - the Gateway's proxy pods, to the routed backends' ports;
   - the internet, to the proxy pods only;
   - `allowNamespaces`.
@@ -1047,24 +1052,25 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
 move to `https://horizon.<baseDomain>`.
 
-**Up to 0.3.84 this works with at most 16 public services only**, so not with `full-strict` or `full`. The Gateway API
-admits 16 hostnames per HTTPRoute; the redirect route names every service, the API server refuses it
-(`spec.hostnames: Too many`), and the first install never succeeds (#596).
+**Up to 0.3.84 this cannot be installed** (#596). The port in each public address becomes the text `%!f(int64=443)`, so
+Keystone refuses the address and the jobs `<component>-ks-endpoints` never complete. With more than 16 public services the
+API server also refuses the route that redirects HTTP to HTTPS (`spec.hostnames: Too many`).
 
-**Not verified on a cluster yet** beyond that. `hack/validate-public-endpoints.py` checks the rendered objects and every
-component chart rendered with the values the orchestrator gives it. A release run still has to show:
+**Verified on 26 December 2026** with a pre-release of 0.3.85: `profile: full-strict`, a new installation on a kind cluster (Kubernetes
+1.36, several nodes on one machine) with agentgateway, cert-manager and a private CA. Called from outside the cluster:
 
-1. From a machine outside the cluster, `openstack --os-cacert ca.crt --os-auth-url https://keystone.<baseDomain>/v3
-   --os-interface public token issue` succeeds, and `catalog list` shows only `https://...<baseDomain>` public URLs.
-2. One call per routed service also succeeds through its public URL.
-3. `curl -sI https://horizon.<baseDomain>/` shows `Strict-Transport-Security`, `http://` answers 301, and a browser
-   login works with `Secure` cookies.
-4. The NetworkPolicy is enforced. A pod in another namespace connecting to `memcached:11211`, `mariadb:3306`,
-   `rabbitmq:5672` or `keystone-api:5000` **must be refused**. If it connects, the cluster's network plugin is not
-   enforcing NetworkPolicy, and the run fails rather than passes.
-5. A server still boots and gets its address, which shows the node allowance kept the host-network agents working.
-6. The Gateway answers a hostname it does not route, and an internal name such as `keystone-api.openstack.svc`,
-   with 404.
+- A token through `https://keystone.<baseDomain>/v3`; the catalog lists only `https://...<baseDomain>` public addresses, and each routed
+  service answered a call of its own through its public address.
+- Every name sends `Strict-Transport-Security`, and `http://` answers 301. A browser signs in to Horizon with `Secure` cookies.
+- The NetworkPolicy refuses a pod of another namespace at memcached, MariaDB, RabbitMQ and `keystone-api`, and lets a namespace in
+  `allowNamespaces` through.
+- A server boots, gets its address, and its noVNC console page opens.
+- A name that is not routed answers 404, and so does an internal name such as `keystone-api.openstack.svc`.
+- `gateway.addresses` moves the Gateway to the address given.
+
+Not tested: a cloud's own load balancer, an ACME issuer, another Gateway implementation, and turning this on for an existing install.
+`hack/validate-public-endpoints.py` checks the rendered objects and every component chart rendered with the values the orchestrator gives it.
+If your cluster's network plugin does not enforce NetworkPolicy, the policies above protect nothing: try from a pod in another namespace.
 
 Two consequences to know:
 
