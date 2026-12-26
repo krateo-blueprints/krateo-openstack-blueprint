@@ -13,8 +13,20 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.86.** The install installs 0.3.86, and the README says what it was run through.
+
 - **Traffic inside the cluster.** README, "Public endpoints": the blueprint does not encrypt traffic between the services
   (#311); what to check when the network plugin does it.
+
+- **Change to know about: the approval for the compute tier.** The approval for the compute tier applies to the profiles
+  `full` and `full-strict`, and to component lists that include Nova. To give it, a user with the capability
+  `approve-compute-tier` sets the annotation `openstack.krateo.io/compute-approved` on the `Openstack` object. README,
+  "The compute tier needs an approval".
+
+- **Settings the platform can limit.** `openstack-capabilities` has a new option, off by default. When it is on, users
+  without the additional right can set or change only the released fields of an `Openstack` object. The option is
+  `orderLimits`; the right is `update` on `ordersettings.approvals.openstack.krateo.io`, carried by the ClusterRole
+  `openstack-order-settings`. An empty value counts as not set. README, "Settings the platform can limit".
 
 - **MariaDB: an answered commit survives a crash of the node.** The chart runs one server but kept OpenStack-Helm's values for three
   (`innodb_flush_log_at_trx_commit=2`, `innodb_doublewrite=0`). In a test 19 of 20 power cuts under load lost answered commits, and a half written
