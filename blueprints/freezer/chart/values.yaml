@@ -24,7 +24,6 @@ labels:
 images:
   pull_policy: IfNotPresent
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
     bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117

@@ -13,6 +13,7 @@
 # The chart is copied and its CHART_VERSION placeholder stamped, so the checkout is untouched.
 # trove's manifests.cron_job_db_purge (removed, #289) is checked the same way: absent and false render with no
 # CronJob, true is refused by the schema and, with the schema skipped, by templates/removed-values.yaml.
+# The Rally helm test pod (manifests.pod_rally_test, removed, #330) is checked the same way in each chart that had it.
 # A case that cannot render for another reason is a failure, not a pass.
 # usage: validate-removed-values.sh <repo>
 set -uo pipefail
@@ -100,8 +101,46 @@ check_mariadb "another remote_backup key"                schema --set conf.backu
 check_mariadb "another remote_backup key, no schema"     guard  --set conf.backup.remote_backup.container_name=x \
   --skip-schema-validation
 
+check_rally() { # name, expect (ok|schema|guard), helm args...; renders the chart of the loop's $c
+  local name=$1 expect=$2; shift 2; n=$((n + 1))
+  local out rc got pods
+  out=$(helm template "$c-gate1234" "$work/rally-$c" ${extra[@]+"${extra[@]}"} "$@" 2>&1); rc=$?
+  pods=$(grep -cE '^ *image: .*xrally|/tmp/rally-test\.sh$' <<<"$out")
+  if [ $rc -eq 0 ]; then got=ok
+  elif grep -q "values don't meet the specifications of the schema" <<<"$out" && grep -q pod_rally_test <<<"$out"; then got=schema
+  elif grep -q "manifests.pod_rally_test was removed (#330)" <<<"$out"; then got=guard
+  else got="other: $(grep -m1 'Error' <<<"$out" | cut -c1-160)"; fi
+  if [ "$got" = "$expect" ] && [ "$pods" = 0 ]; then echo "ok    $name -> $got"
+  else echo "FAIL  $name: expected $expect with no Rally pod, got $got with $pods Rally line(s)"; fails=$((fails + 1)); fi
+}
+# The Rally helm test pod (#330): manifests.pod_rally_test renders only absent or false in every chart that had it.
+for c in blazar cinder glance heat keystone manila mistral neutron nova octavia trove watcher zaqar; do
+  [ -f "$ROOT/blueprints/$c/chart/Chart.yaml" ] || { echo "FAILED MEASUREMENT: no $c chart"; exit 2; }
+  cp -R "$ROOT/blueprints/$c/chart" "$work/rally-$c"
+  sed 's/CHART_VERSION/0.0.0-ci/g' "$work/rally-$c/Chart.yaml" > "$work/Chart.yaml" && mv "$work/Chart.yaml" "$work/rally-$c/Chart.yaml"
+  mkdir -p "$work/rally-$c/charts" && cp -R "$ROOT/charts/helm-toolkit" "$work/rally-$c/charts/helm-toolkit"
+  # cinder and manila refuse to render without a storage backend: give each chart what the gates give it.
+  extra=()
+  while IFS= read -r a; do [ -n "$a" ] && extra+=("$a"); done < <(python3 -B -c '
+import sys, shutil, tempfile
+sys.path.insert(0, sys.argv[1] + "/hack")
+import gate_values
+args = gate_values.helm_args(sys.argv[2])
+if args:
+    kept = tempfile.mkstemp(dir=sys.argv[3], suffix=".yaml")[1]
+    shutil.copyfile(args[1], kept)
+    print("-f")
+    print(kept)
+' "$ROOT" "$work/rally-$c" "$work")
+  check_rally "$c pod_rally_test absent"                 ok
+  check_rally "$c pod_rally_test: false"                 ok     --set manifests.pod_rally_test=false
+  check_rally "$c pod_rally_test: true"                  schema --set manifests.pod_rally_test=true
+  check_rally "$c pod_rally_test: true, schema skipped"  guard  --set manifests.pod_rally_test=true --skip-schema-validation
+done
+
 [ $n -gt 0 ] || { echo "FAILED MEASUREMENT: no case ran"; exit 2; }
 [ $fails -eq 0 ] || { echo "FAIL: $fails of $n removed-value case(s) wrong"; exit 1; }
 echo "OK: $n removed-value cases: absent and enabled:false render, every other contractEmitter value is refused;" \
   "trove's cron_job_db_purge renders only absent or false;" \
-  "mariadb renders local backups only, and its remote-backup values are refused"
+  "mariadb renders local backups only, and its remote-backup values are refused;" \
+  "no chart renders a Rally pod, and pod_rally_test: true is refused"
