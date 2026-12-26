@@ -138,7 +138,7 @@ kubectl label --overwrite nodes --all openstack-control-plane=enabled \
 # Krateo's core-provider installs the blueprints. A cluster made by Krateo's installer has it already; on any other
 # cluster, install the version this release was run on.
 kubectl -n krateo-system get deployment core-provider || for c in core-provider-crds core-provider; do
-  helm upgrade --install $c oci://ghcr.io/krateo-platformops/charts/$c --version 2.13.187 \
+  helm upgrade --install $c oci://ghcr.io/krateo-platformops/charts/$c --version 2.13.194 \
     --namespace krateo-system --create-namespace --wait || break; done
 
 # External Secrets Operator generates every install's credentials, so they are the install's own
@@ -150,6 +150,7 @@ helm upgrade --install external-secrets external-secrets \
   --namespace external-secrets --create-namespace --set installCRDs=true --wait
 
 # Register only the orchestrator blueprint...
+# Leave this line out if Krateo's installer (0.3.1056 or later) runs with features.openstack: it creates the namespace.
 kubectl create namespace openstack-system
 # The blueprint release this path has been verified against. Pinned, not `latest`, for
 # the same reason core-provider is pinned below: `latest` is whatever was cut most
@@ -187,22 +188,21 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
-# What 0.3.83 has actually been run through (2026-12-25), stated so you know what is NOT covered. Its charts as the pre-release
-# of the same commit, on core-provider 2.13.192, on Kubernetes 1.36 nodes that are containers of one machine with nested
+# What 0.3.84 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the pre-release
+# of the same commit, on core-provider 2.13.194, on Kubernetes 1.36 nodes that are containers of one machine with nested
 # virtualization:
 #   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
-#     apply. A server booted through nova-kog 0.1.16 with a Ceph volume attached, answered ping and ssh on a floating IP,
+#     apply. A server booted through nova-kog 0.1.17 with a Ceph volume attached, answered ping and ssh on a floating IP,
 #     and read back a marker written to the volume. Every KOG resource of that test was deleted from Kubernetes and from
 #     OpenStack;
 #   - 14 further services did one real task each: Barbican, Heat, Designate, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
 #     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
 #     this machine does not have;
-#   - Designate: with PowerDNS's answer caches off, as this release sets them, 42 of 42 new records became ACTIVE (measured on
-#     0.3.82 with only that setting changed). With 0.3.82's setting 8 of 31 stayed PENDING for about 10 minutes;
-#   - the way from 0.3.82 to 0.3.83, back and again, with a server running (2026-12-25, one machine, core-provider 2.13.192).
-#     Each move settled in about 9 minutes. The server answered all the time and was not rebooted, the databases kept their
-#     pods, and the APIs were without an answer for 6 seconds at most. 0.3.77 to 0.3.82 and back: 2026-12-24;
-#   - NOT run at 0.3.83: several physical nodes, OIDC federation, console.requiresAcr.
+#   - the way from 0.3.83 to 0.3.84, back and again, with a server running. Each move settled in 8 to 10 minutes. The server
+#     answered all the time and was not rebooted, the databases kept their pods, and the APIs were without an answer for 4
+#     seconds at most. 0.3.82 to 0.3.83 and back: 2026-12-25. 0.3.77 to 0.3.82 and back: 2026-12-24;
+#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed with
+#     more than 16 public services, so not with full-strict or full either (#596).
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -346,7 +346,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.83
+BP_VERSION=0.3.84
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -793,10 +793,10 @@ included; DaemonSets count once per node they run on):
 | profile | control-plane pods | control-plane requests | DaemonSets, per node |
 |---|---|---|---|
 | `identity` (5 components) | 8 | 0.9 CPU, 2.2 GiB | none |
-| `full-strict` (32) | 92 | 9.8 CPU, 14.6 GiB | 1.3 CPU, 1.9 GiB |
+| `full-strict` (31) | 87 | 9.3 CPU, 14.0 GiB | 1.3 CPU, 1.9 GiB |
 | `full` (36) | 106 | 11.4 CPU, 17.2 GiB | 1.8 CPU, 2.9 GiB |
 
-So `full-strict` on three nodes requests about 14 CPU and 20 GiB, before the cluster's own system pods. During a
+So `full-strict` on three nodes requests about 13 CPU and 20 GiB, before the cluster's own system pods. During a
 rollout each rolling Deployment adds one surge pod, and each hook Job requests 0.1 CPU and 128 MiB while it runs.
 
 **The minimum cluster:**
@@ -805,7 +805,7 @@ rollout each rolling Deployment adds one surge pod, and each hook Job requests 0
 - `full-strict`: 16 CPU and 24 GiB allocatable in all, over at least 2 nodes, so that an API survives the loss of
   one. That covers the requests, not the use: on 2026-12-25 the whole cluster, with Kubernetes, Krateo and Ceph, used about
   3 to 5 CPU and 32 GiB at rest, and 5 to 7 CPU and 39 GiB with one server and after the checks. An earlier measurement saw
-  about 10 CPU during an install or upgrade. So plan 16 vCPU and 64 GB in all; the tests of 0.3.83 ran on one such
+  about 10 CPU during an install or upgrade. So plan 16 vCPU and 64 GB in all; the tests of 0.3.84 ran on one such
   machine with five kind nodes.
 
 **The figures are OpenStack-Helm's own per-container ones** (mostly 100m CPU and 128 MiB requested, with a 1 GiB memory
@@ -1047,7 +1047,11 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
 move to `https://horizon.<baseDomain>`.
 
-**Not verified on a cluster yet.** `hack/validate-public-endpoints.py` checks the rendered objects and every
+**Up to 0.3.84 this works with at most 16 public services only**, so not with `full-strict` or `full`. The Gateway API
+admits 16 hostnames per HTTPRoute; the redirect route names every service, the API server refuses it
+(`spec.hostnames: Too many`), and the first install never succeeds (#596).
+
+**Not verified on a cluster yet** beyond that. `hack/validate-public-endpoints.py` checks the rendered objects and every
 component chart rendered with the values the orchestrator gives it. A release run still has to show:
 
 1. From a machine outside the cluster, `openstack --os-cacert ca.crt --os-auth-url https://keystone.<baseDomain>/v3
@@ -2270,27 +2274,29 @@ How the token and the endpoints are written:
   log in with the old password, and keystone locks the account after five failures. keystone-kog and neutron-kog from 0.6.0
   re-read their Secret.
 
-**The KOG set for 0.3.83.** This is the set release 0.3.83 was tested with:
+**The KOG set for 0.3.84.** This is the set release 0.3.84 was tested with (keystone-kog and glance-kog as pre-releases of the
+same code):
 
 | Component | Version | Chart (OCI) |
 |---|---|---|
 | oasgen-provider | 1.18.0 | `oci://ghcr.io/krateo-platformops/charts/oasgen-provider` |
-| keystone-kog | 0.5.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
-| neutron-kog | 0.6.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
-| glance-kog | 0.1.3 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
-| nova-kog | 0.1.16 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
-| Cinder KOG | 0.2.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
+| keystone-kog | 0.6.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-keystone-operator-kog` |
+| neutron-kog | 0.6.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-neutron-operator-kog` |
+| glance-kog | 0.2.0 | `oci://ghcr.io/krateo-blueprints/charts/openstack-glance-operator-kog` |
+| nova-kog | 0.1.17 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
+| Cinder KOG | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
 
-Evidence, 2026-12-25, in the run described above ("What 0.3.83 has actually been run through"): a project, network, router,
-server, volume, volume attachment and floating IP were created and deleted through these KOGs; two tags and two metadata
-keys set at the same moment both arrived. One known fault: a `ComputeQuota` resource of nova-kog 0.1.16 does not finish
-deleting (krateo-blueprints/openstack-nova-provider-kog#452).
+Evidence, 2026-12-26, in the run described above ("What 0.3.84 has actually been run through"): a project, network, router,
+server, volume, volume attachment and floating IP were created and deleted through these KOGs. Tags of a Keystone project and
+of a Glance image were set, and restored after someone removed, added or changed one in OpenStack. One known fault: a
+`ComputeQuota` resource of nova-kog 0.1.17 does not finish deleting (krateo-blueprints/openstack-nova-provider-kog#452).
 
 Upgrading an installation that sets its own API groups: take the Cinder KOG from 0.1.x to 0.2.1 or later, not to 0.2.0, and
 neutron-kog from before 0.6.0 to 0.6.1 or later, not to 0.6.0. With 0.2.0 and 0.6.0 the upgrade can stop at
 `ResourceGroup is immutable`.
 
-Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
+0.3.83 was tested with oasgen-provider 1.18.0, keystone-kog 0.5.1, neutron-kog 0.6.0, glance-kog 0.1.3, nova-kog 0.1.16 and
+Cinder KOG 0.2.0. Releases 0.3.76 to 0.3.82 were tested with oasgen-provider 1.0.0, keystone-kog 0.4.3, neutron-kog 0.2.1, glance-kog 0.1.3,
 nova-kog 0.1.13 and Cinder KOG 0.1.0 (evidence: krateo-blueprints/krateo-openstack-blueprint#515).
 
 The nova-kog repo is now `krateo-blueprints/openstack-nova-provider-kog`. The rename did not change its chart, which
@@ -2487,6 +2493,24 @@ From 0.3.72:
   service type).
 - **manila's bootstrap now waits for keystone, glance, nova and manila-api.** So the umbrella creates manila after
   glance and nova. glance's storage-init and octavia's bootstrap now wait for keystone.
+
+### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
+
+Up to 0.3.83 Horizon's Service took NodePort 31000 of every node by default. From 0.3.84 it is `ClusterIP`, so that way in is gone
+after the upgrade. If you use it, set this on the `Openstack` resource **before** you upgrade:
+
+```yaml
+spec:
+  componentValues:
+    horizon:
+      network:
+        dashboard:
+          service:
+            type: NodePort
+```
+
+A `type` you have already set stays. Without the NodePort, `kubectl -n openstack port-forward svc/horizon-int 8080:80` opens Horizon
+at `http://localhost:8080`.
 
 ### Upgrading to 0.3.75: APIs run two replicas, and every pod requests resources
 
