@@ -768,6 +768,27 @@ once a minute, because two writers use two API versions (measured upgrading 0.3.
 CI runs the whole sequence against each released 0.3.35 chart with real data in it
 (`hack/smoke-migrate-to-pvc.sh`). It also checks that an emptied node path is refused.
 
+## The database keeps its data through a crash of its node
+
+MariaDB runs as one server. From 0.3.86 it writes every commit to disk before it answers (`innodb_flush_log_at_trx_commit=1`) and
+repairs a page that was only half written (`innodb_doublewrite=1`). Up to 0.3.85 it ran with OpenStack-Helm's values, `2` and `0`,
+which rely on two further servers.
+
+Measured on 26 December 2026 with MariaDB 11.4.8 on one machine, its disk state frozen under load as in a power cut:
+
+| | 0.3.85 | 0.3.86 |
+|---|---|---|
+| power cuts that lost answered commits | 19 of 20, up to 4,315 commits each | 0 of 20 |
+| starts again with a half written page | 1 of 5 | 5 of 5 |
+| commits per second, 1 connection | about 6,300 | about 2,900 |
+| commits per second, 8 connections | about 10,500 | about 8,500 |
+| commits per second, 32 connections | about 11,300 | about 10,700 |
+
+One write to that disk takes 0.4 ms. On a volume with slower writes each commit waits longer, so give MariaDB a StorageClass with fast
+writes. This protects against a crash of the node, not against the loss of the volume: that takes a backup.
+
+**The update to 0.3.86 restarts MariaDB once.** An existing database takes the new settings as it is.
+
 ## ironic's cleaning network needs a DNS server
 
 The Job that creates ironic's cleaning network gives the subnet a DNS server, which the bare-metal nodes use while they are
@@ -1136,6 +1157,18 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 
   The policies select every pod that lacks the label `krateo.io/networkpolicy-exempt`. A pod given that label is
   selected by none of them and is left unrestricted: an explicit, visible opt-out.
+
+**Traffic inside the cluster is not encrypted by the blueprint.** HTTPS ends at the Gateway. From there, and between the
+services, MariaDB, RabbitMQ and Memcached, traffic is plain. The NetworkPolicy above limits who can connect; it encrypts
+nothing. If your network between the nodes is not trusted, use the encryption of your network plugin (several offer
+WireGuard). Check three things in its documentation first:
+- whether it covers pods on the host network and the nodes' own traffic. neutron's agents, nova-compute, libvirt and
+  openvswitch run there, and so do the VXLAN packets of the servers' networks;
+- that traffic between two pods on the same node usually stays plain;
+- the MTU: encryption takes bytes from each packet. When it covers the VXLAN packets, set `network.underlayMTU` to what
+  is left.
+
+We have not tested an installation with such encryption.
 
 **Turning it on for an existing install** changes the values of every component it touches once, so each runs a helm
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
