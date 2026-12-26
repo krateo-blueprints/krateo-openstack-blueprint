@@ -401,6 +401,8 @@ kubectl apply -f "$OS"
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
 brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
+["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
 #### `profile: full-strict` — full, minus what needs provisioning you must do yourself
 
@@ -979,6 +981,29 @@ The ownership decision is in `templates/_capabilities.tpl`. `hack/validate-capab
 checks it against owned, foreign, absent and partly taken-over objects, and checks that the
 umbrella renders none of them on its own.
 
+### The compute tier needs an approval
+
+The approval for the compute tier applies to the profiles `full` and `full-strict`, and to component lists that include
+Nova, directly or through another component (`octavia`, `manila`, `trove` and `cyborg` bring it). Such an `Openstack`
+object carries the annotation `openstack.krateo.io/compute-approved`:
+
+```yaml
+metadata:
+  annotations:
+    openstack.krateo.io/compute-approved: "yes"
+```
+
+Only a user with the capability `approve-compute-tier` may set or change it: `update` on `computetiers` in the API group
+`approvals.openstack.krateo.io`, the ClusterRole `openstack-approve-compute-tier`. A cluster administrator holds it
+already, and it is aggregated into `org-admin`. To grant it to somebody else, next to the role that lets them provision:
+
+```sh
+kubectl -n openstack create rolebinding compute-approver --clusterrole=openstack-approve-compute-tier --user=<who>
+```
+
+A list in `spec.enabled` wins over the profile; `profile: full` asks for the annotation whatever the list holds. With
+`profile: full-strict` or a list, an update that leaves `profile` and `enabled` as they are does not ask for it.
+
 ## Settings the platform can limit
 
 `openstack-capabilities` has a new option, off by default. When it is on, users without the additional right can set or
@@ -1013,7 +1038,7 @@ With it on, for a user who does not hold the right below:
 
 A path releases the field and everything below it, so `componentValues.nova` releases all of nova's settings. A path does
 not reach into a list or below a single value. A field that a later release adds is not released until you list it.
-`profile: full` still needs the compute-tier approval (above).
+The approval for the compute tier (above) applies whether or not the option is on.
 
 **Granting the right.** The option renders the ClusterRole `openstack-order-settings`: `update` on `ordersettings` in the
 API group `approvals.openstack.krateo.io`. No API serves that resource; it exists to be granted. It is aggregated into no
@@ -2605,7 +2630,8 @@ that the cluster has room before you apply it:
 ## Configure
 
 For anything between the profiles, set **`spec.enabled`** to an explicit component list — it
-overrides `profile` and is expanded to its **transitive dependency closure**:
+overrides `profile` and is expanded to its **transitive dependency closure** (a list that includes Nova needs the
+[compute-tier approval](#the-compute-tier-needs-an-approval)):
 
 ```yaml
 apiVersion: composition.krateo.io/v0-3-8   # derived from the chart version (0.3.8 -> v0-3-8)

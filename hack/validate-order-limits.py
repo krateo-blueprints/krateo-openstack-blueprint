@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Settings the platform can limit (openstack-capabilities, orderLimits).
+"""Settings the platform can limit (openstack-capabilities, orderLimits), and the approval for the compute tier
+(compute-tier-guard).
 
     hack/validate-order-limits.py [repo-root]
 
@@ -14,6 +15,9 @@
   5. The rendered expression decides orders as intended. It is evaluated here by a small evaluator of the CEL it uses,
      over one case per field of the umbrella's schema. A list of wrong expressions must each fail at least one case.
      The apiserver's own evaluation is not this one: that is a test on a cluster.
+  6. The approval for the compute tier applies to the profiles full and full-strict, and to component lists that include
+     Nova. The list of components in the expression is the one derived from the umbrella's components[].deps: those that
+     do not reach nova. Evaluated by the same evaluator, with wrong expressions that must each fail a case.
 
 Requires: pyyaml, helm.
 """
@@ -42,7 +46,7 @@ def check(label, ok, detail=""):
 # ---- the CEL the policy uses -------------------------------------------------------------------------------------------
 
 TOKEN = re.compile(r"""\s*(?:(?P<str>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")|(?P<int>\d+)|(?P<id>[A-Za-z_]\w*)"""
-                   r"""|(?P<op>\|\||&&|==|!=|[!?:.,()\[\]{}]))""")
+                   r"""|(?P<op>\|\||&&|==|!=|[!?:.,()\[\]{}>]))""")
 
 
 def tokens(src):
@@ -115,6 +119,10 @@ class Cel:
             op = self.take()
             b = self.unary()
             return (lambda e: same(a(e), b(e))) if op == "==" else (lambda e: not same(a(e), b(e)))
+        if self.peek() == ">":
+            self.take()
+            b = self.unary()
+            return lambda e: a(e) > b(e)
         if self.i < len(self.t) and self.t[self.i] == ("id", "in"):
             self.take()
             b = self.unary()
@@ -199,9 +207,12 @@ class Cel:
                     node = node[part]
                 return path[-1] in node
             return has
-        if value in ("dyn", "type"):
+        if value in ("dyn", "type", "size"):
             (arg,) = self.args()
-            return arg if value == "dyn" else lambda e: type(arg(e))
+            if value == "dyn":
+                return arg
+            function = type if value == "type" else len
+            return lambda e: function(arg(e))
         if value == "map":
             return lambda e: dict
         return lambda e: e[value]
@@ -220,8 +231,8 @@ def mapping(v):
 
 
 class Authorizer:
-    def __init__(self, allow):
-        self.allow, self.asked = allow, []
+    def __init__(self, allow, resource):
+        self.allow, self.resource_wanted = allow, resource
         self.path = {}
 
     def group(self, v):
@@ -242,12 +253,11 @@ class Authorizer:
 
     def check(self, v):
         self.path["verb"] = v
-        self.asked.append(dict(self.path))
         return self
 
     def allowed(self):
-        return self.allow and self.path == {"group": GROUP, "resource": "ordersettings", "namespace": "ns", "name": "os",
-                                            "verb": "update"}
+        return self.allow and self.path == {"group": GROUP, "resource": self.resource_wanted, "namespace": "ns",
+                                            "name": "os", "verb": "update"}
 
 
 class Lazy(dict):
@@ -263,17 +273,24 @@ class Lazy(dict):
 
 
 class Policy:
-    def __init__(self, variables, expression):
+    def __init__(self, variables, expression, resource="ordersettings"):
+        self.resource = resource
         self.variables = {v["name"]: Cel(v["expression"]) for v in variables}
         self.expression = Cel(expression)
 
-    def admits(self, spec, old=None, granted=False):
+    def admits(self, spec, old=None, granted=False, annotations=None, old_annotations=None):
         """True or False; an evaluation error is its own answer, equal to neither."""
-        meta = {"namespace": "ns", "name": "os"}
+
+        def thing(spec, annotations):
+            meta = {"namespace": "ns", "name": "os"}
+            if annotations is not None:
+                meta["annotations"] = annotations
+            return {"metadata": meta, "spec": spec}
+
         env = {
-            "object": {"metadata": meta, "spec": spec},
-            "oldObject": None if old is None else {"metadata": meta, "spec": old},
-            "authorizer": Authorizer(granted),
+            "object": thing(spec, annotations),
+            "oldObject": None if old is None else thing(old, old_annotations),
+            "authorizer": Authorizer(granted, self.resource),
         }
         try:
             return boolean(self.expression.run({**env, "variables": Lazy(self.variables, env)}))
@@ -409,6 +426,114 @@ def failures(policy, all_cases):
             for got in [policy.admits(spec, old, granted)] if got is not want]
 
 
+# ---- the approval for the compute tier ----------------------------------------------------------------------------------
+
+ANNOTATION = "openstack.krateo.io/compute-approved"
+
+
+def without_nova(components):
+    """The components an `enabled` list may hold whose deps do not reach nova. One marked `monitoring: true` is not among
+    them: osh.selected refuses an `enabled` list that names it, so the guard's list has no use for it."""
+    deps = {c["name"]: c.get("deps") or [] for c in components}
+
+    def reaches(name, seen):
+        return name == "nova" or any(d not in seen and reaches(d, seen | {d}) for d in deps.get(name, []))
+
+    return sorted(c["name"] for c in components if not c.get("monitoring") and not reaches(c["name"], {c["name"]}))
+
+
+def guard_cases(components):
+    """(label, kwargs of Policy.admits, admitted)."""
+    free = without_nova(components)
+    with_nova = sorted(c["name"] for c in components if c["name"] not in free and not c.get("monitoring"))
+    ok = {ANNOTATION: "yes"}
+    selected = [
+        {"profile": "full"}, {"profile": "full-strict"}, {"profile": "full-strict", "enabled": []},
+        {"profile": "full-strict", "enabled": None}, {"profile": "full", "enabled": ["keystone"]},
+        {"profile": "identity", "enabled": ["keystone", with_nova[-1]]}, {"enabled": ["not-a-component"]},
+    ] + [{"profile": "identity", "enabled": [n]} for n in with_nova]
+    other = [
+        {}, {"profile": "identity"}, {"profile": "identity", "enabled": []}, {"profile": "identity", "enabled": None},
+        {"profile": "full-strict", "enabled": ["keystone", "horizon"]},
+    ] + [{"profile": "identity", "enabled": [n]} for n in free]
+    out = []
+    for spec in selected:
+        out += [
+            (f"{spec} without the annotation", dict(spec=spec), False),
+            (f"{spec} without the annotation, holding the right", dict(spec=spec, granted=True), False),
+            (f"{spec} with an annotation the user may not set", dict(spec=spec, annotations=ok), False),
+            (f"{spec} with the annotation, holding the right", dict(spec=spec, annotations=ok, granted=True), True),
+            (f"{spec} approved, an update by anybody", dict(spec=spec, old=spec, annotations=ok, old_annotations=ok), True),
+        ]
+    out += [(f"{spec}", dict(spec=spec), True) for spec in other]
+    strict = {"profile": "full-strict"}
+    listed = {"profile": "identity", "enabled": ["nova"]}
+    identity = {"profile": "identity", "enabled": []}
+    full = {"profile": "full"}
+    for label, spec, old, admitted in (
+        ("full-strict, another setting", {**strict, "network": {"underlayMTU": 1400}}, strict, True),
+        ("full-strict, the empty list written out", {**strict, "enabled": []}, strict, True),
+        ("full-strict, the empty list left out", strict, {**strict, "enabled": []}, True),
+        ("a list with nova, unchanged", listed, listed, True),
+        ("a list with nova, the default profile left out", {"enabled": ["nova"]}, listed, True),
+        ("a list with nova, another setting", {**listed, "ha": {"enabled": True}}, listed, True),
+        ("from identity to full-strict", strict, identity, False),
+        ("from identity to a list with nova", listed, identity, False),
+        ("from full-strict to full", full, strict, False),
+        ("a longer list with nova", {**listed, "enabled": ["nova", "heat"]}, listed, False),
+        ("from full-strict to a list with nova", {**strict, "enabled": ["nova"]}, strict, False),
+        ("from full-strict to identity", {"profile": "identity"}, strict, True),
+        ("profile full, unchanged", full, full, False),
+    ):
+        out.append((label, dict(spec=spec, old=old), admitted))
+    out += [
+        ("profile full, the annotation removed", dict(spec=full, old=full, old_annotations=ok), False),
+        ("full-strict, the annotation removed", dict(spec=strict, old=strict, old_annotations=ok), True),
+        ("the annotation added without the right", dict(spec=strict, old=strict, annotations=ok), False),
+        ("the annotation added with the right", dict(spec=strict, old=strict, annotations=ok, granted=True), True),
+        ("the annotation changed without the right",
+         dict(spec=strict, old=strict, annotations={ANNOTATION: "other"}, old_annotations=ok), False),
+    ]
+    return out
+
+
+def check_guard(objects_by_name, components) -> None:
+    spec = objects_by_name[("ValidatingAdmissionPolicy", "openstack-compute-tier-guard")]["spec"]
+    expression = spec["validations"][0]["expression"]
+    message = spec["validations"][0].get("message", "")
+    check("the guard's message names the annotation and the capability",
+          ANNOTATION in message and "approve-compute-tier" in message and "compute tier" in message, message)
+    free = without_nova(components)
+    check("nova is a component", "nova" in [c["name"] for c in components])
+    written = re.search(r"\bc in \[([^\]]*)\]", expression)
+    listed = sorted(re.findall(r"'([^']*)'", written.group(1))) if written else []
+    check("the guard's list is the components whose deps do not reach nova", listed == free,
+          f"missing {sorted(set(free) - set(listed))}, too many {sorted(set(listed) - set(free))}: edit compute-tier-guard "
+          "in blueprints/openstack/capabilities/values.yaml and run hack/gen-capabilities-chart.py")
+    all_cases = guard_cases(components)
+
+    def wrong_in(text):
+        policy = Policy(spec.get("variables") or [], text, "computetiers")
+        return [f"{label}: admitted={got!r}, want {want}" for label, kwargs, want in all_cases
+                for got in [policy.admits(**kwargs)] if got is not want]
+
+    wrong = wrong_in(expression)
+    check(f"the guard decides all {len(all_cases)} cases", not wrong, f"{len(wrong)}: " + " | ".join(wrong[:6]))
+    mutants = {
+        "only profile full selects": (r"object\.spec\.profile != 'identity'", "object.spec.profile == 'full'"),
+        "the list is not looked at": (r"size\(object\.spec\.enabled\) > 0", "size(object.spec.enabled) > 999"),
+        "nova in the list of the others": (r"'neutron', ", "'neutron', 'nova', "),
+        "profile full passes unchanged": (r"!\(has\(object\.spec\.profile\) && object\.spec\.profile == 'full'\) &&", ""),
+        "a change of profile passes": (r"\(has\(object\.spec\.profile\) \? object\.spec\.profile : 'identity'\)",
+                                       "(has(oldObject.spec.profile) ? oldObject.spec.profile : 'identity')"),
+        "another right is asked for": (r"resource\('computetiers'\)", "resource('ordersettings')"),
+    }
+    for label, (pattern, repl) in mutants.items():
+        mutant, n = re.subn(pattern, lambda _: repl, expression)
+        check(f"wrong guard '{label}' is built", n > 0, "its pattern matches nothing: update the mutant")
+        check(f"wrong guard '{label}' is noticed", bool(wrong_in(mutant)))
+
+
 # ---- the render --------------------------------------------------------------------------------------------------------
 
 def helm(chart, *extra):
@@ -456,6 +581,7 @@ def main() -> int:
         check("the default render holds objects", bool(plain))
         check("off renders what no values render", off == plain)
         check("off renders no order-settings object", not [k for k in plain if k[1] == NAME], sorted(plain))
+        check_guard(plain, umbrella_values["components"])
         added = {k for k in on if k not in plain}
         want = {("ValidatingAdmissionPolicy", NAME), ("ValidatingAdmissionPolicyBinding", NAME), ("ClusterRole", NAME)}
         check("on adds the policy, the binding and the role", added == want, sorted(added))
