@@ -146,7 +146,7 @@ rotate:
 # sha256 re-baselines it, only if it is still the root's current data. README "Editing or deleting a root Secret".
 credentialDrift:
 
-# publicEndpoints (#311): the OpenStack APIs, Horizon and the noVNC console reachable from outside the cluster over HTTPS,
+# publicEndpoints (#311): the OpenStack APIs, Horizon, Skyline and nova's console proxy reachable from outside the cluster over HTTPS,
 # through ONE Gateway API Gateway this release renders (templates/public-endpoints.yaml). Off by default; off renders
 # exactly what it rendered before this block existed (hack/validate-public-endpoints.py, part 1).
 #
@@ -1806,7 +1806,11 @@ notificationVhosts:
 #   endpoint, port: the chart's endpoints.<endpoint> and its port.<port>, whose public URL the entry moves.
 #   host: the hostname label; the route serves <host>.<baseDomain>.
 #   backend: the ClusterIP Service and port the route sends to (the chart's internal endpoint).
-#   catalog: the service type the chart registers in Keystone's catalog; absent for Horizon and the console proxy.
+#   catalog: the service type the chart registers in Keystone's catalog; absent for the dashboards and console proxies.
+#   switches: the chart's manifests.* the route needs; with one of them false in componentValues there is no route.
+#   console: the console.console_kind this route belongs to; only the configured kind is routed.
+#   scheme: the public URL's scheme, https when absent.
+#   podNetwork: the chart's pod.useHostNetwork key to set false, so the Service does not select a host-network pod.
 publicEndpointRoutes:
   - component: aodh
     endpoint: alarming
@@ -1982,6 +1986,34 @@ publicEndpointRoutes:
     backend:
       name: nova-novncproxy
       port: 6080
+    console: novnc
+    switches:
+      - deployment_novncproxy
+      - service_novncproxy
+  - component: nova
+    endpoint: compute_spice_proxy
+    port: spice_proxy
+    host: spiceproxy
+    backend:
+      name: nova-spiceproxy
+      port: 6082
+    console: spice
+    switches:
+      - deployment_spiceproxy
+      - service_spiceproxy
+    podNetwork: spiceproxy
+  - component: nova
+    endpoint: compute_serial_proxy
+    port: serial_proxy
+    host: serialproxy
+    backend:
+      name: nova-serialproxy
+      port: 6083
+    console: serial
+    scheme: wss
+    switches:
+      - deployment_serialproxy
+      - service_serialproxy
   - component: octavia
     endpoint: load_balancer
     port: api
@@ -1998,6 +2030,16 @@ publicEndpointRoutes:
       name: placement-api
       port: 8778
     catalog: placement
+  - component: skyline
+    endpoint: skyline
+    port: api
+    host: skyline
+    backend:
+      name: skyline-api
+      port: 9999
+    switches:
+      - deployment
+      - service
   - component: swift
     endpoint: object_store
     port: api
@@ -2050,6 +2092,7 @@ publicEndpointRoutes:
 #     config (glance's CORS origin is Horizon's; ironic's swift temp URLs are swift's), moved the same way when that
 #     component is selected.
 #   dashboard: Horizon's Service becomes ClusterIP and its Django settings Secure.
+#   consoleKind: the chart's default console.console_kind, used when componentValues sets none.
 publicEndpointComponents:
   aodh:
     ingressManifests:
@@ -2176,6 +2219,7 @@ publicEndpointComponents:
       - service_ingress_serialproxy
       - service_ingress_spiceproxy
     proxyHeaders: nova
+    consoleKind: novnc
   octavia:
     ingressManifests:
       - ingress_api

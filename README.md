@@ -1021,14 +1021,14 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   `krateo-selfsigned-ca`) needs clients to trust it: `export OS_CACERT=ca.crt`, or `openstack --os-cacert ca.crt`. An
   ACME issuer must be able to validate every hostname. DNS-01 works; an HTTP-01 solver attached to a different Gateway
   cannot.
-- **One HTTPRoute per public endpoint:** every catalog service a selected chart registers, plus Horizon and the noVNC
-  console proxy. Each route sends to that component's ClusterIP Service. Every response carries
+- **One HTTPRoute per public endpoint:** every catalog service a selected chart registers, plus Horizon, Skyline and
+  nova's console proxy (see "Consoles and Skyline" below). Each route sends to that component's ClusterIP Service. Every response carries
   `Strict-Transport-Security: max-age=31536000`. Every request gets `X-Forwarded-Proto: https`, overwriting what the
   client sent, so the services' proxy-header parsing cannot be lied to.
 - **Never routed:** nova-metadata, RabbitMQ (and its management UI), MariaDB, memcached.
 - **Each component's public endpoint** (`endpoints.<type>.host_fqdn_override.public`, scheme `https`, port 443) moves to
   its hostname. Its `[oslo_middleware] enable_proxy_headers_parsing` is set, so version-discovery links say `https`.
-  Its own Ingress objects are switched off: they were inert, because no controller serves their class. nova's noVNC
+  Its own Ingress objects are switched off: they were inert, because no controller serves their class. nova's console
   base URL and glance's CORS origin follow too.
 - **Horizon:** its Service is `ClusterIP`, whatever you set for it. Its cookies become `Secure`, it
   trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`.
@@ -1081,7 +1081,26 @@ Two consequences to know:
   resolve it and must trust the CA.** heat's own heat client (`clients_heat`, publicURL, as upstream) and castellan's
   `barbican_endpoint_type` (upstream default `public`, used by nova and cinder for encrypted volumes) are two such
   clients. Before this they reached a Service with no pods.
-- **Not routed in this release:** Skyline, and nova's spice and serial consoles.
+**Consoles and Skyline** (from the release after 0.3.85; up to 0.3.85 only noVNC is routed, and Skyline is not):
+
+nova runs one console proxy, the one `componentValues.nova.console.console_kind` names, and only that one is routed:
+
+| `console_kind` | route | nova's public URL |
+| --- | --- | --- |
+| `novnc` (default) | `novncproxy.<baseDomain>` | `https://novncproxy.<baseDomain>/vnc_auto.html` |
+| `spice` | `spiceproxy.<baseDomain>` | `https://spiceproxy.<baseDomain>/spice_auto.html` |
+| `serial` | `serialproxy.<baseDomain>` | `wss://serialproxy.<baseDomain>:443/serial_auto.html` |
+
+All three use websockets, so the Gateway API implementation must pass the upgrade and must not cut long connections.
+The serial proxy serves no web page: Horizon's page opens the websocket, so nova is given `[console] allowed_origins =
+horizon.<baseDomain>`. Any other web page that opens a serial console needs its hostname added there. A proxy switched
+off in `componentValues.nova.manifests` has no route, and another `console_kind` is refused. With `spice`, the proxy
+leaves the host network while `publicEndpoints` is on. The guest side of spice and serial (libvirt, images) is nova's
+own configuration and is not changed here.
+
+With Skyline selected, `skyline.<baseDomain>` serves its dashboard. Skyline forwards API calls to the services' internal
+addresses, so this one name reaches every API in the catalog, for whoever has a token. Its session cookies are not marked
+`Secure` and Skyline has no setting for that; `Strict-Transport-Security` keeps a browser that has visited on HTTPS.
 
 **The console link.** The Openstack resource publishes where to open the console as `status.url` (button text `status.urlLabel`): `console.url`, else
 `https://horizon.<baseDomain>` once the routes above exist. To open it in a project, set its id and the address becomes Horizon's project switch:

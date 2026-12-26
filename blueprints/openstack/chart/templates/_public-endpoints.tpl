@@ -4,7 +4,9 @@
        hack/validate-public-endpoints.py checks all of it against the charts. */ -}}
 
 {{- /* The routes of the SELECTED components, each with its hostname, as a JSON array. Ordered as the table is, so the
-       render is deterministic. */ -}}
+       render is deterministic. A route exists only for what the component's chart deploys: a `switches` entry set to
+       false in componentValues.<component>.manifests drops it, and a `console` route (nova's proxies) is kept only for
+       the configured console.console_kind, on the port componentValues moves that proxy to. */ -}}
 {{- define "osh.publicRoutes" -}}
 {{- $top := index . 0 -}}
 {{- $sel := index . 1 -}}
@@ -12,18 +14,47 @@
 {{- $out := list -}}
 {{- range $r := $top.Values.publicEndpointRoutes | default list -}}
 {{- if has $r.component $sel -}}
-{{- $out = append $out (merge (dict "fqdn" (printf "%s.%s" $r.host $pe.baseDomain)) $r) -}}
+{{- $own := index ($top.Values.componentValues | default dict) $r.component | default dict -}}
+{{- $keep := true -}}
+{{- range $s := $r.switches | default list -}}
+{{- $manifests := $own.manifests | default dict -}}
+{{- if and (hasKey $manifests $s) (not (index $manifests $s)) -}}{{- $keep = false -}}{{- end -}}
+{{- end -}}
+{{- $route := deepCopy $r -}}
+{{- if $r.console -}}
+{{- $pc := index ($top.Values.publicEndpointComponents | default dict) $r.component | default dict -}}
+{{- $kind := toString (($own.console | default dict).console_kind | default $pc.consoleKind) -}}
+{{- if not (has $kind (list "novnc" "spice" "serial")) -}}
+{{- fail (printf "\n\npublicEndpoints.enabled is true and componentValues.%s.console.console_kind is not one of novnc, spice or serial, so there is no console proxy to route. Set it to one of the three, or leave it out for %s.\n" $r.component $pc.consoleKind) -}}
+{{- end -}}
+{{- if ne $kind $r.console -}}{{- $keep = false -}}{{- end -}}
+{{- if $keep -}}
+{{- $ports := index (index ($own.endpoints | default dict) $r.endpoint | default dict) "port" | default dict -}}
+{{- $moved := index $ports $r.port | default dict -}}
+{{- $p := $moved.internal | default $moved.default -}}
+{{- if $p -}}
+{{- if or (lt (int $p) 1) (gt (int $p) 65535) -}}
+{{- fail (printf "\n\ncomponentValues.%s.endpoints.%s.port.%s is not a port number, so publicEndpoints cannot route to that proxy.\n" $r.component $r.endpoint $r.port) -}}
+{{- end -}}
+{{- $_ := set $route.backend "port" (int $p) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $keep -}}
+{{- $out = append $out (merge (dict "fqdn" (printf "%s.%s" $r.host $pe.baseDomain)) $route) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $out | toJson -}}
 {{- end -}}
 
-{{- /* The endpoints.<key> override that moves one public endpoint to its route's hostname, over HTTPS on 443.
+{{- /* The endpoints.<key> override that moves one public endpoint to its route's hostname, over TLS on 443: https, or
+       the route's `scheme` (wss for the serial console, whose URL a client opens as a websocket).
        helm-toolkit's keystone_endpoint_uri_lookup drops :443 for https, so the catalog URL reads
        https://<host>.<baseDomain><path>. */ -}}
 {{- define "osh.publicEndpointOverride" -}}
 {{- $r := index . 0 -}}
-{{- dict "host_fqdn_override" (dict "public" (dict "host" $r.fqdn)) "scheme" (dict "public" "https") "port" (dict $r.port (dict "public" 443)) | toJson -}}
+{{- dict "host_fqdn_override" (dict "public" (dict "host" $r.fqdn)) "scheme" (dict "public" ($r.scheme | default "https")) "port" (dict $r.port (dict "public" 443)) | toJson -}}
 {{- end -}}
 
 {{- /* What publicEndpoints changes in one component's values, as JSON; empty when publicEndpoints is off, and then
@@ -68,6 +99,26 @@
       "csrf_trusted_origins" (list (printf "https://horizon.%s" $pe.baseDomain)))) -}}
 {{- $_ := set $conf "horizon" $horizon -}}
 {{- $_ := set $out "network" (dict "dashboard" (dict "service" (dict "type" "ClusterIP")) "node_port" (dict "enabled" false)) -}}
+{{- end -}}
+{{- range $r := $routes -}}
+{{- if eq $r.component $name -}}
+{{- /* nova-serialproxy serves no page: the browser's websocket comes from a page of Horizon's, on another hostname,
+       and nova refuses an Origin that is not its own host unless [console] allowed_origins names it. */ -}}
+{{- if eq ($r.console | default "") "serial" -}}
+{{- range $h := $routes -}}
+{{- if eq $h.component "horizon" -}}
+{{- $own := index $conf $name | default dict -}}
+{{- $_ := set $own "console" (dict "allowed_origins" $h.fqdn) -}}
+{{- $_ := set $conf $name $own -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- /* A proxy behind a Service must not sit on the host network (#200): nova's chart puts spiceproxy there unless
+       told otherwise. */ -}}
+{{- with $r.podNetwork -}}
+{{- $_ := set $out "pod" (dict "useHostNetwork" (dict . false)) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if $conf -}}{{- $_ := set $out "conf" $conf -}}{{- end -}}
 {{- if $out -}}{{- $out | toJson -}}{{- end -}}

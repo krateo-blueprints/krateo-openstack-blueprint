@@ -38,7 +38,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `messaging.backend` | string (`chart` \| `operator`) | `chart` | `operator` runs RabbitMQ as a RabbitmqCluster `openstack-mq` (krateo-blueprints/rabbitmq-operator-blueprint, which needs cert-manager), for fresh installs only: every client lists its pods and runs quorum queues, and the rabbitmq component refuses a cluster without the operator's CRD or with a chart-mode broker already running. `chart` changes nothing. README "High availability" (#309). |
 | `rerunHooks` | object \| null | `null` | A token per component name (non-empty string; an unknown name is rejected). Setting or changing `rerunHooks.<component>` passes it to that component alone, as its `krateo.rerunHooksToken`, which every component schema declares and no template renders. Its values change, so core-provider runs a helm upgrade and every hook runs again. Use the current time. The recovery for `Ready=False/HooksMayNotHaveRun` (README, #297). |
 | `monitoring` | object | `enabled` unset (off) | The openstack-monitoring component (#312), explicit opt-in. `enabled`: only `true` turns it on, and is refused where alert-provider's `observability.krateo.io/v1alpha1` Alert and Metric CRDs are not served; unset and `false` are off. `otlpEndpoint`: where its collector sends OTLP (default the Krateo node agent's node-local Service). Off, the render is byte-identical; listing `openstack-monitoring` in `enabled` is refused. See below. |
-| `publicEndpoints` | object | `enabled: false` | The APIs, Horizon and the noVNC console over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
+| `publicEndpoints` | object | `enabled: false` | The APIs, Horizon, Skyline and nova's console proxy over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
 | `blueprintContract` | object | chart default | Blueprint integration descriptor, contract v2 (see below). |
 | `contractEmitter` | object | absent | Removed in 0.3.68 (see below). |
 
@@ -63,7 +63,7 @@ refused while their CRDs are absent. The README's "Public endpoints" section has
 
 What each component receives is the table `publicEndpointRoutes` (endpoint, hostname, backend Service) and
 `publicEndpointComponents` (Ingress switches turned off, `proxyHeaders`, endpoints referenced from other charts,
-Horizon's settings) in the orchestrator's `values.yaml`, merged under `componentValues`, so an explicit
+Horizon's settings, nova's default console kind) in the orchestrator's `values.yaml`, merged under `componentValues`, so an explicit
 `componentValues` entry wins. `hack/validate-public-endpoints.py` checks both tables against the charts.
 
 ## `tolerations` — tainted nodes
