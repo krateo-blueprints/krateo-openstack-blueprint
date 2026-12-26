@@ -13,11 +13,39 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **`publicEndpoints`: tested on a cluster (#311, #596).** A new installation with `profile: full-strict` behind a Gateway (kind, Kubernetes
+  1.36, agentgateway, cert-manager with a private CA): 49 checks passed, none failed, nothing was changed by hand. Every routed service
+  answered through its public address, a browser signed in to Horizon, and the network policy refused other namespaces. The README says
+  what was tested and what was not (a cloud's load balancer, an ACME issuer, another Gateway implementation, switching it on later).
+
+- **`publicEndpoints.networkPolicy.nodeCIDRs`: list the nodes' second address too (#311).** On a kind cluster with only the
+  nodes' network listed, the DHCP, L3 and metadata agents on the node that runs RabbitMQ never became Ready
+  (`RabbitMQ sockets not Established`), and those on the other nodes did. A node reaches the pods it runs itself from an
+  address of the pod range (`10.244.2.1` there), which the policy refused. With that address added as a `/32` per node, the
+  same agents connected within a minute. The README and the settings' descriptions now say so. No template changed.
+
+- **Before:** a port that came from the Openstack resource, and not from a chart's defaults, ended up in the addresses as the
+  text `%!f(int64=443)`. With `publicEndpoints` on, Keystone refused the public address of every service and the install
+  stopped. A port set through `componentValues.<component>.endpoints` had the same effect. Every version up to 0.3.84 has this.
+- **Cause:** helm reads a chart's own numbers as decimals, and a Composition's numbers reach the chart as whole numbers. The port
+  lookup of helm-toolkit only formatted decimals. `helm template` with a values file always passes decimals, so no check saw it.
+- **Now:** the port is formatted the same from both. `hack/validate-whole-numbers.py` renders every component chart both ways and
+  requires the same result.
+- Installs with the charts' own ports render as before.
+
 - **README for 0.3.84.** `BP_VERSION` is 0.3.84, with what it was run through on 2026-12-26 and the KOG set of that run: a complete new installation, and
   the way from 0.3.83 to 0.3.84, back and again.
 - `publicEndpoints`: the README now says that up to 0.3.84 it installs with at most 16 public services only (#596).
 - The table of requests said 32 components for `full-strict`; since 0.3.74 it is 31, without manila. The sums are corrected.
 - The namespace `openstack-system`: Krateo's installer creates it from 0.3.1056 with `features.openstack`.
+
+- **Before:** the route that redirects HTTP to HTTPS named every public hostname. The Gateway API admits 16 hostnames per
+  HTTPRoute, and `full-strict` has 24, so the API server refused the route and the first install failed again and again
+  (`spec.hostnames: Too many: 24: must have at most 16 items`). Every version with `publicEndpoints` up to 0.3.84 has this.
+- **Now:** one redirect route per 16 hostnames: `openstack-gateway-https-redirect`, then `openstack-gateway-https-redirect-2`.
+- `hack/validate-public-endpoints.py` refuses a route over the Gateway API's limits, and a public hostname that is served over
+  HTTPS and not redirected from HTTP. Until now nothing had applied these objects to an API server.
+- Installs without `publicEndpoints`, or with at most 16 public services, render as before.
 
 - **Before:** Horizon's Service took NodePort 31000. On a cluster where another Service holds that port, such as Krateo's portal
   with its default settings, Horizon's first install failed again and again (`provided port is already allocated`).
