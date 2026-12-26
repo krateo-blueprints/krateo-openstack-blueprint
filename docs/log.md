@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.86.** The install installs 0.3.86, and the README says what it was run through.
+
 - **Traffic inside the cluster.** README, "Public endpoints": the blueprint does not encrypt traffic between the services
   (#311); what to check when the network plugin does it.
 
