@@ -128,7 +128,8 @@ the button; a portal that reads them shows the button. The address is, in order:
 1. `console.url`, when set (empty, or a full `https` URL without spaces, braces or `user:password@`);
 2. otherwise, with `publicEndpoints.enabled` and a `baseDomain`, and Horizon among the managed components,
    `https://horizon.<baseDomain>`, the hostname `publicEndpoints` gives the dashboard;
-3. otherwise none: both fields are cleared (set to null), so a link that no longer applies does not stay behind.
+3. otherwise, the same with Skyline and no Horizon: `https://skyline.<baseDomain>`;
+4. otherwise none: both fields are cleared (set to null), so a link that no longer applies does not stay behind.
 
 `console.projectId` (empty, or letters, digits, `_` and `-`, up to 64) makes the derived address open Horizon in that project,
 `https://horizon.<baseDomain>/auth/switch/<projectId>/`; it has no effect on an explicit `console.url`, or where there is no derived address.
@@ -549,11 +550,12 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 `version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
 `tagging`, `ticketing`. `capabilities` is in the chart's values too, as a generated copy that a deployment cannot change.
 
-**Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own:
-`console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>` and
-`https://keystone.<baseDomain>`. An address you set to anything else is published as it is. Without a public address the
-placeholder remains. Set `blueprint.owner`, `identity.keycloak.client.realmRef` and `ticketing.routing.queue` to names that
-exist where you install.
+**Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own.
+The deep link is `console.url` when it is set. Otherwise, with `publicEndpoints` on, Keystone's address is under
+`https://keystone.<baseDomain>`, and the deep link and the logout are under `https://horizon.<baseDomain>`. Without Horizon,
+the deep link is `https://skyline.<baseDomain>/` when Skyline is routed (it carries no project), and the logout keeps its
+placeholder. An address you set to anything else is published as it is. Without a public address the placeholder remains. Set
+`blueprint.owner`, `identity.keycloak.client.realmRef` and `ticketing.routing.queue` to names that exist where you install.
 
 | Key | Shape | Purpose |
 | --- | --- | --- |

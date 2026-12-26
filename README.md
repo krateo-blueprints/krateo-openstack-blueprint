@@ -1103,7 +1103,7 @@ addresses, so this one name reaches every API in the catalog, for whoever has a 
 `Secure` and Skyline has no setting for that; `Strict-Transport-Security` keeps a browser that has visited on HTTPS.
 
 **The console link.** The Openstack resource publishes where to open the console as `status.url` (button text `status.urlLabel`): `console.url`, else
-`https://horizon.<baseDomain>` once the routes above exist. To open it in a project, set its id and the address becomes Horizon's project switch:
+`https://horizon.<baseDomain>` once the routes above exist, or `https://skyline.<baseDomain>` with Skyline and no Horizon. To open it in a project, set its id and the address becomes Horizon's project switch:
 
 ```yaml
 spec:

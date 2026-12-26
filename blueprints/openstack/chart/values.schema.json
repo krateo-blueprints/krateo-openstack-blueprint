@@ -111,7 +111,7 @@
         "null"
       ],
       "title": "Console link",
-      "description": "The address of this installation's console, published as status.url with status.urlLabel as the button text. Empty url: the public Horizon address when publicEndpoints is on and Horizon is deployed, else none.",
+      "description": "The address of this installation's console, published as status.url with status.urlLabel as the button text. Empty url: with publicEndpoints on, the public Horizon address, or Skyline's when Horizon is not deployed; else none.",
       "additionalProperties": false,
       "properties": {
         "url": {

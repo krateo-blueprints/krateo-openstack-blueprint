@@ -17,25 +17,31 @@ replaced by this installation's own; see the comment above blueprintContract in 
 {{- $placeholder := "^https://([^/]*[.])?example[.]com(/|$)" -}}
 {{- $pe := .Values.publicEndpoints | default dict -}}
 {{- $console := (.Values.console | default dict).url | default "" -}}
-{{- $base := "" -}}
-{{- if and $pe.enabled (has "horizon" (splitList " " (include "osh.selected" (list $)))) -}}
-{{- $base = $pe.baseDomain | default "" -}}
+{{- /* The public hostname of each component publicEndpoints actually routes (the route table, over the selection). */ -}}
+{{- $hosts := dict -}}
+{{- if and $pe.enabled $pe.baseDomain -}}
+{{- range $r := include "osh.publicRoutes" (list $ (splitList " " (include "osh.selected" (list $)))) | fromJsonArray -}}
+{{- if has $r.component (list "horizon" "skyline" "keystone") -}}{{- $_ := set $hosts $r.component $r.fqdn -}}{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- $link := $contract.sso.deepLink -}}
 {{- if regexMatch $placeholder $link.urlTemplate -}}
 {{- if $console -}}
 {{- $_ := set $link "urlTemplate" $console -}}
-{{- else if $base -}}
-{{- $_ := set $link "urlTemplate" (printf "https://horizon.%s/auth/switch/{project}/" $base) -}}
+{{- else if $hosts.horizon -}}
+{{- $_ := set $link "urlTemplate" (printf "https://%s/auth/switch/{project}/" $hosts.horizon) -}}
+{{- else if $hosts.skyline -}}
+{{- /* Skyline has no address that switches project, so the link is the dashboard itself. */ -}}
+{{- $_ := set $link "urlTemplate" (printf "https://%s/" $hosts.skyline) -}}
 {{- end -}}
 {{- end -}}
 {{- $pre := $link.preRedirect | default dict -}}
-{{- if and $base (regexMatch $placeholder ($pre.endpoint | default "")) -}}
-{{- $_ := set $pre "endpoint" (printf "https://keystone.%s/v3/auth/tokens" $base) -}}
+{{- if and $hosts.keystone (regexMatch $placeholder ($pre.endpoint | default "")) -}}
+{{- $_ := set $pre "endpoint" (printf "https://%s/v3/auth/tokens" $hosts.keystone) -}}
 {{- end -}}
 {{- $out := $contract.sso.logout -}}
-{{- if and $base (regexMatch $placeholder ($out.backchannelLogoutUrl | default "")) -}}
-{{- $_ := set $out "backchannelLogoutUrl" (printf "https://horizon.%s/auth/backchannel-logout/" $base) -}}
+{{- if and $hosts.horizon (regexMatch $placeholder ($out.backchannelLogoutUrl | default "")) -}}
+{{- $_ := set $out "backchannelLogoutUrl" (printf "https://%s/auth/backchannel-logout/" $hosts.horizon) -}}
 {{- end -}}
 apiVersion: v1
 kind: ConfigMap

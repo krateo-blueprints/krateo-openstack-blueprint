@@ -9,7 +9,9 @@ contract's own validator (krateo-platformops/blueprint-contract) is the authorit
   2. no capability asks for a verb outside the contract's list;
   3. with publicEndpoints on, no descriptor address is a placeholder and each is on the installation's domain;
   4. an address set by the deployment is published unchanged, and console.url wins for the deep link;
-  5. without a public address the descriptor is the stanza, unchanged (the positive control of 3).
+  5. without a public address the descriptor is the stanza, unchanged (the positive control of 3);
+  6. without Horizon, Keystone's address is still the installation's, the deep link is Skyline's when it is selected, and
+     what only Horizon serves keeps its placeholder.
 
 Usage: hack/validate-blueprint-contract.py [repo-root]
 """
@@ -93,6 +95,11 @@ with tempfile.TemporaryDirectory() as td:
                    "logout": {"backchannelLogoutUrl": "https://notexample.com/out"}}}
     got = addresses(descriptor(chart, {**PUBLIC, "blueprintContract": own}, td))
     check(got == ("https://own.test/{project}", want[1], "https://notexample.com/out"), f"a deployment's own addresses stay: {got}")
+    stock = addresses(stanza)
+    got = addresses(descriptor(chart, {**PUBLIC, "enabled": ["keystone", "skyline"]}, td))
+    check(got == ("https://skyline.cloud.test/", want[1], stock[2]), f"with Skyline and no Horizon: {got}")
+    got = addresses(descriptor(chart, {**PUBLIC, "enabled": ["keystone"]}, td))
+    check(got == (stock[0], want[1], stock[2]), f"with neither dashboard: {got}")
 
 print(f"\n{len(bad)} problem(s)" if bad else "\nthe stanza is complete and the descriptor's addresses are the installation's")
 sys.exit(1 if bad else 0)

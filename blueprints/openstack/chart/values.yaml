@@ -110,7 +110,7 @@ scheduling:
 # console: the address of this installation's console, published on the instance as status.url, with status.urlLabel as the text
 # of the button that opens it (the portal shows both). url is empty or a full https URL (no spaces, no braces, no user:password@).
 # Empty (the default): with publicEndpoints enabled and a baseDomain, and Horizon among the managed components, the address is
-# https://horizon.<baseDomain>; otherwise there is none and both fields are cleared. An explicit url wins over that. Not part
+# https://horizon.<baseDomain>, or https://skyline.<baseDomain> with Skyline and no Horizon; otherwise there is none and both fields are cleared. An explicit url wins over that. Not part
 # of any component's spec: the render is unchanged, only the CompositionDefinition's statusDataTemplate reads it.
 console:
   url: ""
@@ -2422,9 +2422,11 @@ nodeLabelPreconditions:
 # contract's validator reads; the ConfigMap is rendered from it and never kept separately.
 #
 # `sso` addresses under *.example.com are placeholders. The descriptor replaces them with this
-# installation's own: console.url when it is set, otherwise, with publicEndpoints on and Horizon
-# selected, https://horizon.<baseDomain> and https://keystone.<baseDomain>. An address set here
-# to anything else is published as it is. Without a public address the placeholder remains.
+# installation's own: the deep link with console.url when it is set; otherwise, with publicEndpoints
+# on, Keystone's address with https://keystone.<baseDomain>, and the deep link and the logout with
+# https://horizon.<baseDomain> (without Horizon, the deep link with https://skyline.<baseDomain>).
+# An address set here to anything else is published as it is. Without a public address the
+# placeholder remains.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
 # install.
 #
