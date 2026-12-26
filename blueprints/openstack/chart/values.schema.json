@@ -111,7 +111,7 @@
         "null"
       ],
       "title": "Console link",
-      "description": "The address of this installation's console, published as status.url with status.urlLabel as the button text. Empty url: the public Horizon address when publicEndpoints is on and Horizon is deployed, else none.",
+      "description": "The address of this installation's console, published as status.url with status.urlLabel as the button text. Empty url: with publicEndpoints on, the public Horizon address, or Skyline's when it is public and Horizon is not deployed; else none.",
       "additionalProperties": false,
       "properties": {
         "url": {
@@ -1177,6 +1177,17 @@
                 "minLength": 1
               },
               "description": "Namespaces whose pods may reach this namespace (e.g. the OpenStack KOG operators'). Empty: none."
+            }
+          }
+        },
+        "skyline": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "Route Skyline at skyline.<baseDomain>. It forwards calls to the internal addresses of the APIs, so everyone with a valid token reaches them through this name; its session cookies are not marked Secure. Refused when Skyline is not selected."
             }
           }
         },

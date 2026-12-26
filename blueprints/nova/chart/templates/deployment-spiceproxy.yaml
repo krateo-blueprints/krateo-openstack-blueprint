@@ -75,8 +75,10 @@ spec:
 {{ if $envAll.Values.pod.tolerations.nova.enabled }}
 {{ tuple $envAll "nova" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{ end }}
+{{- if .Values.pod.useHostNetwork.spiceproxy }}
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
+{{- end }}
       initContainers:
 {{ tuple $envAll "spiceproxy" $mounts_nova_spiceproxy_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
         - name: nova-spiceproxy-init

@@ -15,7 +15,7 @@ charts, so they are checked against the charts here, not trusted.
      the publicEndpoints merge.
   2. THE EDGE (umbrella render, profile full, publicEndpoints on):
      a. every catalog service a component chart registers (its job-ks-endpoint*.yaml service types, and keystone's
-        identity) plus Horizon and the noVNC proxy has exactly one HTTPRoute, at <host>.<baseDomain>, and there is no
+        identity) plus Horizon, the noVNC proxy and (with publicEndpoints.skyline.enabled) Skyline has exactly one HTTPRoute, at <host>.<baseDomain>, and there is no
         other route;
      b. no route sends to metadata, RabbitMQ, MariaDB or memcached (by Service name or port);
      c. every HTTPS route sets Strict-Transport-Security (max-age > 0) on every response and X-Forwarded-Proto: https on
@@ -42,6 +42,12 @@ charts, so they are checked against the charts here, not trusted.
   4. THE TABLES AGAINST THE CHARTS (static): publicEndpointComponents.<c>.ingressManifests is exactly every
      manifests.* switch of chart <c> that names an ingress; every chart template that renders another component's
      routed public endpoint lists it in referencedEndpoints; every routed oslo component sets proxyHeaders.
+  5. THE CONSOLES: for console_kind novnc, spice and serial, exactly one console route, to a Service nova renders whose
+     selector matches pods off the host network, on a port the Gateway may reach, with nova.conf naming the route (wss
+     for serial, which also allows Horizon's origin); a moved port follows, given with -f or --set; a switched-off proxy
+     or Skyline Service has no route; an unknown console_kind is refused without repeating it.
+  6. SKYLINE IS OPT-IN: selected and not asked for, it has no route, hostname, certificate name, NetworkPolicy port or
+     public URL; asked for, it has all of them; asked for and not selected, the render is refused.
   M. THE CHECKS SEE WHAT THEY GUARD: each check of 2 and 3e is run again on a mutated copy of the rendered objects
      (a route dropped, a metadata route added, HSTS removed, Horizon given a NodePort, a namespaceSelector peer added,
      the node or gateway rule removed, the internet allowed to every pod, a plain-http catalog URL, an empty `{}`
@@ -83,15 +89,19 @@ ON = {
         "baseDomain": DOMAIN,
         "tls": {"issuerRef": {"name": ISSUER}},
         "networkPolicy": {"nodeCIDRs": NODE_CIDRS},
+        "skyline": {"enabled": True},
     },
 }
 # Public endpoints that are not catalog services: (component, endpoints key).
-UI_ENDPOINTS = {("horizon", "dashboard"), ("nova", "compute_novnc_proxy")}
+# nova runs ONE console proxy, the one console.console_kind names.
+CONSOLES = {"novnc": "compute_novnc_proxy", "spice": "compute_spice_proxy", "serial": "compute_serial_proxy"}
+UI_ENDPOINTS = {("horizon", "dashboard"), ("skyline", "skyline")} | {("nova", e) for e in CONSOLES.values()}
 DENY_NAME = re.compile(r"^(nova-metadata|mariadb.*|rabbitmq.*|memcached.*)$")
 DENY_PORTS = {8775, 3306, 4444, 4567, 4568, 5672, 15672, 25672, 4369, 11211}
 # Routed components that are not oslo.middleware services, so carry no proxyHeaders.
 NOT_OSLO = {
     "horizon": "Django: SECURE_PROXY_SSL_HEADER, set by the dashboard switch",
+    "skyline": "FastAPI behind the chart's own nginx, not an oslo.middleware application",
     "swift": "swift's proxy-server is not an oslo.middleware application",
 }
 INTERNET = {"0.0.0.0/0", "::/0"}
@@ -441,6 +451,143 @@ def conf_files(docs):
     return files
 
 
+def check_consoles(u, bp, tmp, toolkit, span, probe, table, ctable):
+    """5: for every console kind, one route, to a Service nova renders, and nova's config naming that route."""
+    nova_values = yaml.safe_load(open(os.path.join(bp, "nova", "chart", "values.yaml")))
+    default = (ctable.get("nova") or {}).get("consoleKind")
+    if default != nova_values["console"]["console_kind"]:
+        fail("5: publicEndpointComponents.nova.consoleKind is %r, nova's chart defaults to %r"
+             % (default, nova_values["console"]["console_kind"]))
+    chart = stage(os.path.join(bp, "nova", "chart"), tmp, "c-nova-console", toolkit)
+    hosts = {r["endpoint"]: r["host"] for r in table if r.get("console")}
+    allowed = "allowed_origins = horizon.%s" % DOMAIN
+    keys = {"novnc": "novncproxy_base_url = https://novncproxy.%s/vnc_auto.html" % DOMAIN,
+            "spice": "html5proxy_base_url = https://spiceproxy.%s/spice_auto.html" % DOMAIN,
+            "serial": "base_url = wss://serialproxy.%s:443/serial_auto.html" % DOMAIN}
+
+    def render(extra, *flags):
+        vals = dict(copy.deepcopy(ON), componentValues=extra)
+        rc, out, err = helm_template(u, "openstack-gate", vals, "--show-only", "templates/public-endpoints.yaml", *flags)
+        if rc != 0:
+            return None, None, err
+        edge = docs_of(out)
+        probef = os.path.join(u, "templates", "zz-gate-pe-probe.yaml")
+        open(probef, "w").write(probe % span)
+        rc, out, err = helm_template(u, "openstack-gate", vals, "--show-only", "templates/zz-gate-pe-probe.yaml", *flags)
+        os.unlink(probef)
+        if rc != 0:
+            return None, None, err
+        specs = {l.split(" ", 3)[2]: l.split(" ", 3)[3] for l in out.splitlines() if l.startswith("# PESPEC ")}
+        return edge, json.loads(specs["nova"] or "{}"), ""
+
+    def backends(edge):
+        return {d["spec"]["hostnames"][0].split(".")[0]: (b["name"], b["port"])
+                for d in edge if d.get("kind") == "HTTPRoute"
+                for rule in d["spec"]["rules"] for b in rule.get("backendRefs") or []}
+
+    for kind, endpoint in sorted(CONSOLES.items()):
+        edge, spec, err = render({"nova": {"console": {"console_kind": kind}}})
+        if edge is None:
+            fail("5: %s: the umbrella does not render: %s" % (kind, err.strip()[-300:]))
+            continue
+        got = backends(edge)
+        consoles = sorted(h for h in got if h in hosts.values())
+        if consoles != [hosts.get(endpoint)]:
+            fail("5 [console-route]: %s: the console routes are %s, want exactly %s" % (kind, consoles, hosts.get(endpoint)))
+            continue
+        rc, out, err = helm_template(chart, "nova-gate", spec)
+        if rc != 0:
+            fail("5: %s: nova does not render: %s" % (kind, err.strip()[-300:]))
+            continue
+        docs = docs_of(out)
+        name, port = got[hosts[endpoint]]
+        svc = [d for d in docs if d.get("kind") == "Service" and d["metadata"]["name"] == name
+               and any(p.get("port") == port for p in d["spec"]["ports"])]
+        if not svc:
+            fail("5 [console-backend]: %s: the route sends to %s:%s, which nova does not render" % (kind, name, port))
+            continue
+        sel = svc[0]["spec"]["selector"]
+        pods = [d["spec"]["template"] for d in docs if d.get("kind") == "Deployment"
+                and sel.items() <= d["spec"]["template"]["metadata"]["labels"].items()]
+        if not pods:
+            fail("5 [console-endpoints]: %s: Service %s selects %s, which no Deployment's pods carry" % (kind, name, sel))
+        elif any(p["spec"].get("hostNetwork") for p in pods):
+            fail("5 [console-hostnetwork]: %s: Service %s selects a host-network pod (#200)" % (kind, name))
+        conf = "\n".join(t for k, ts in conf_files(docs).items() if k == "nova.conf" for t in ts).splitlines()
+        if keys[kind] not in conf:
+            fail("5 [console-url]: %s: nova.conf does not carry the line `%s`" % (kind, keys[kind]))
+        if (allowed in conf) != (kind == "serial"):
+            fail("5 [console-origin]: %s: nova.conf %s `%s`" % (kind, "carries" if allowed in conf else "lacks", allowed))
+        for r in (d for d in edge if d.get("kind") == "NetworkPolicy" and d["metadata"]["name"] == "openstack-allow-gateway"):
+            if port not in [p["port"] for rule in r["spec"]["ingress"] for p in rule["ports"]]:
+                fail("5 [console-netpol]: %s: the Gateway may not reach port %s" % (kind, port))
+        count("5")
+
+    # A moved port, as a custom resource delivers it (int64, --set) and as a values file does (float64).
+    moved = {"nova": {"console": {"console_kind": "serial"}}}
+    for label, extra, flags in (
+            ("-f", {"nova": dict(moved["nova"], endpoints={"compute_serial_proxy": {"port": {"serial_proxy": {"default": 7083}}}})}, ()),
+            ("--set", moved, ("--set", "componentValues.nova.endpoints.compute_serial_proxy.port.serial_proxy.default=7083"))):
+        edge, spec, err = render(extra, *flags)
+        if edge is None or backends(edge).get("serialproxy") != ("nova-serialproxy", 7083):
+            fail("5 [console-port]: a serial proxy port set with %s does not reach the route: %s"
+                 % (label, err.strip()[-200:] if edge is None else backends(edge).get("serialproxy")))
+        count("5")
+    for label, extra, host in (
+            ("the proxy's Deployment switched off", {"nova": {"manifests": {"deployment_novncproxy": False}}}, "novncproxy"),
+            ("the proxy's Service switched off", {"nova": {"manifests": {"service_novncproxy": False}}}, "novncproxy"),
+            ("skyline's Service switched off", {"skyline": {"manifests": {"service": False}}}, "skyline")):
+        edge, _, err = render(extra)
+        if edge is None or host in backends(edge):
+            fail("5 [console-off]: %s, yet %s is routed or the render fails: %s" % (label, host, err.strip()[-200:]))
+        count("5")
+    typed = "vnc-typed-by-the-user"
+    edge, _, err = render({"nova": {"console": {"console_kind": typed}}})
+    if edge is not None or "console_kind is not one of" not in err or typed in err:
+        fail("5 [console-refusal]: an unknown console_kind is not refused, or the message repeats it")
+    count("5")
+
+
+def check_skyline(u, span, probe):
+    """6: Skyline is public only when asked for."""
+    host = "skyline.%s" % DOMAIN
+    for label, skyline in (("not set", None), ("false", {"enabled": False}), ("true", {"enabled": True})):
+        vals = copy.deepcopy(ON)
+        vals["publicEndpoints"].pop("skyline")
+        if skyline is not None:
+            vals["publicEndpoints"]["skyline"] = skyline
+        rc, out, err = helm_template(u, "openstack-gate", vals, "--show-only", "templates/public-endpoints.yaml")
+        probef = os.path.join(u, "templates", "zz-gate-pe-probe.yaml")
+        open(probef, "w").write(probe % span)
+        rc2, specs, err2 = helm_template(u, "openstack-gate", vals, "--show-only", "templates/zz-gate-pe-probe.yaml")
+        os.unlink(probef)
+        if rc or rc2:
+            fail("6: skyline.enabled %s: the umbrella does not render: %s" % (label, (err or err2).strip()[-300:]))
+            continue
+        spec = next(json.loads(l.split(" ", 3)[3]) for l in specs.splitlines() if l.startswith("# PESPEC skyline "))
+        edge = docs_of(out)
+        ports = [p["port"] for d in edge if d.get("kind") == "NetworkPolicy"
+                 and d["metadata"]["name"] == "openstack-allow-gateway"
+                 for rule in d["spec"]["ingress"] for p in rule["ports"]]
+        got = {"route": any(d.get("kind") == "HTTPRoute" and d["metadata"]["name"] == "openstack-gateway-skyline" for d in edge),
+               "hostname": any(host in (d["spec"].get("hostnames") or []) for d in edge if d.get("kind") == "HTTPRoute"),
+               "certificate name": any(host in d["spec"]["dnsNames"] for d in edge if d.get("kind") == "Certificate"),
+               "NetworkPolicy port": 9999 in ports,
+               "public URL": "skyline" in (spec.get("endpoints") or {})}
+        want = label == "true"
+        wrong = sorted(k for k, v in got.items() if v != want)
+        if wrong:
+            fail("6 [skyline-%s]: skyline.enabled %s: %s %s" % ("missing" if want else "public", label,
+                 "no" if want else "Skyline still has a", ", ".join(wrong)))
+        count("6")
+    vals = dict(copy.deepcopy(ON), enabled=["keystone", "horizon"])
+    vals.pop("profile")
+    rc, _, err = helm_template(u, "openstack-gate", vals)
+    if rc == 0 or "Skyline is not among the selected components" not in err:
+        fail("6 [skyline-refusal]: skyline.enabled without Skyline selected is not refused: %s" % err.strip()[-200:])
+    count("6")
+
+
 # ---------------------------------------------------------------------------------------------------- main
 
 def main():
@@ -479,7 +626,8 @@ def main():
                     expected.add((n, ty))
     if "keystone" in names:
         expected.add(("keystone", "identity"))
-    expected |= {u for u in UI_ENDPOINTS if u[0] in names}
+    expected |= {u for u in UI_ENDPOINTS if u[0] in names and u[1] not in CONSOLES.values()}
+    expected.add(("nova", CONSOLES["novnc"]))
     if len(expected) < 10:
         measurement_failed("only %d public endpoints were found in the charts" % len(expected))
 
@@ -626,7 +774,9 @@ def main():
             docs = docs_of(out)
             comp_docs[n] = docs
             count("3")
-            entries = [r for r in table if r["component"] == n]
+            # The console proxies of the other kinds are part 5's: here nova is rendered with its default.
+            entries = [r for r in table if r["component"] == n
+                       and r.get("console") in (None, (ctable.get(n) or {}).get("consoleKind"))]
             svcs = {d["metadata"]["name"]: d for d in docs if d.get("kind") == "Service"}
             for r in entries:
                 s = svcs.get(r["backend"]["name"])
@@ -695,6 +845,10 @@ def main():
             for tag, m in check_netpol(edge, NODE_CIDRS, NS, [], "openstack-gateway", None):
                 fail("2d [%s]: %s" % (tag, m))
             count("2d")
+
+        if not only or "nova" in only:
+            check_consoles(u, bp, tmp, toolkit, span, probe, table, ctable)
+        check_skyline(u, span, probe)
 
     # ---------------- part 4: the tables against the charts (static)
     routed_eps = {r["endpoint"]: r["component"] for r in table}
@@ -818,7 +972,7 @@ def main():
                 x["data"]["local_settings"] = base64.b64encode(txt.encode()).decode() if x["kind"] == "Secret" else txt
         expect("M", "horizon-settings", check_horizon(hd2))
 
-    for part in ("1", "2a", "2c", "2d", "2e", "2f", "4", "M"):
+    for part in ("1", "2a", "2c", "2d", "2e", "2f", "4", "6", "M") + (("5",) if not only or "nova" in only else ()):
         if not counts.get(part):
             failures.append("%s: checked nothing" % part)
     if not only:
