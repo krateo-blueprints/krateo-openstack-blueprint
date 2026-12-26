@@ -15,6 +15,7 @@ each merge). Its keys, with comments above them saying why:
   reason      why upstream is wrong for this repo, in one sentence
   assertions  checks against a file, relative to blueprints/<component>/chart/
                 absent  - this string must NOT appear outside comments
+                removed - `removed: true`: the file itself must NOT exist (a template this repo deleted)
                 present - this string MUST appear outside comments
 
 Refused, before anything is checked: a file that is not one mapping with exactly those keys (two entries in a file, a
@@ -110,7 +111,7 @@ def load(root):
             problems.append(f"{rel}: no assertions")
             continue
         for a in e["assertions"]:
-            for kind in ("absent", "present"):
+            for kind in ("absent", "present", "removed"):
                 if kind in a:
                     k = (e["component"], a.get("file"), kind, a[kind])
                     if k in seen:
@@ -137,6 +138,18 @@ def main(root):
         chart = root / "blueprints" / component / "chart"
         for a in entry.get("assertions") or []:
             target = chart / a["file"]
+            if "removed" in a:
+                if a["removed"] is not True or not chart.is_dir():
+                    failures.append(f"{component}: {a['file']}: `removed` takes true, and the chart must exist")
+                    continue
+                checked += 1
+                if target.exists():
+                    failures.append(
+                        f"{component}: {a['file']} exists, and was removed on purpose.\n"
+                        f"      {' '.join(a['why'].split())}\n"
+                        f"      Divergence rationale: see issue #{entry['issue']} ({entry['_file']})."
+                    )
+                continue
             if not target.is_file():
                 failures.append(
                     f"{component}: {a['file']} does not exist, so the divergence cannot hold"

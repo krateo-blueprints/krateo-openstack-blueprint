@@ -7,7 +7,7 @@ MariaDB's unchanged start-to-ready time showed the move "costs nothing measurabl
 wrong, and wrong in a way that reads as evidence:
 
     mariadb    quay.io/airshipit/mariadb:ubuntu_noble-<date>   date-tagged, does NOT move
-    memcached  quay.io/airshipit/memcached:1.6.32              version-tagged, does NOT move
+    memcached  docker.io/library/memcached:1.6.45              version-tagged, does NOT move
     keystone   quay.io/airshipit/keystone:<series>-ubuntu_...  series-tagged, moves
 
 MariaDB runs the identical image on every series, so its timing could not change and was never

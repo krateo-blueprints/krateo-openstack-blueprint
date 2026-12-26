@@ -64,9 +64,10 @@ exceptions:
     reason: >-
       nginx serving iPXE files on the provisioning interface's address (listen OSH_PXE_IP:8080,
       found at start) on hostNetwork. The kubelet's httpGet and tcpSocket go to the pod IP, which is
-      not the address it listens on, and its image (nginx:1.13.3) has no Python or HTTP client for
-      an exec probe that could attribute the socket to nginx. Its tftp sibling, in the ironic image,
-      is probed by its listening socket.
+      not the address it listens on, and its image (nginx:1.30.6) has no Python for the exec probe
+      the other workers use. The image does have curl, so an exec probe against that address is
+      possible; none is declared until one has been run on a bare-metal path. Its tftp sibling, in
+      the ironic image, is probed by its listening socket.
   - chart: masakari
     workload: DaemonSet/masakari-host-monitor
     container: masakari-host-monitor

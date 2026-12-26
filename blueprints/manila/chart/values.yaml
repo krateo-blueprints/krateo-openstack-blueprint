@@ -1279,7 +1279,6 @@ manifests:
   job_ks_service: true
   job_ks_user: true
   pdb_api: true
-  pod_rally_test: false
   secret_db: true
   network_policy: false
   secret_ingress_tls: false
