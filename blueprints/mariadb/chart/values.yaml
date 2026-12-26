@@ -144,7 +144,15 @@ conf:
 
       innodb_buffer_pool_size=1024M
 
-      innodb_doublewrite=0
+      # This chart runs one server, so no other member has the data. These two settings keep it through a
+
+      # crash of the node: innodb_doublewrite repairs a page that was only half written, and
+
+      # innodb_flush_log_at_trx_commit=1 (below) writes every commit to disk before it is answered.
+
+      # OpenStack-Helm sets 0 and 2, which rely on two further servers.
+
+      innodb_doublewrite=1
 
       innodb_file_format=Barracuda
 
@@ -173,7 +181,7 @@ conf:
 
       innodb_autoinc_lock_mode=2
 
-      innodb_flush_log_at_trx_commit=2
+      innodb_flush_log_at_trx_commit=1
 
       wsrep_cluster_name={{ tuple "oslo_db" "direct" . | include "helm-toolkit.endpoints.hostname_namespaced_endpoint_lookup"
       | replace "." "_" }}
