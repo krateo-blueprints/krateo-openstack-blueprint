@@ -13,6 +13,12 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.84.** `BP_VERSION` is 0.3.84, with what it was run through on 2026-12-26 and the KOG set of that run: a complete new installation, and
+  the way from 0.3.83 to 0.3.84, back and again.
+- `publicEndpoints`: the README now says that up to 0.3.84 it installs with at most 16 public services only (#596).
+- The table of requests said 32 components for `full-strict`; since 0.3.74 it is 31, without manila. The sums are corrected.
+- The namespace `openstack-system`: Krateo's installer creates it from 0.3.1056 with `features.openstack`.
+
 - **Before:** Horizon's Service took NodePort 31000. On a cluster where another Service holds that port, such as Krateo's portal
   with its default settings, Horizon's first install failed again and again (`provided port is already allocated`).
 - **Now:** `componentValues.horizon.network.dashboard.service.type` is `ClusterIP` by default. The dashboard is then also no longer
