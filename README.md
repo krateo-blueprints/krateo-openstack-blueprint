@@ -188,6 +188,18 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.86 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the
+# pre-release of its own change, on core-provider 2.13.194 and oasgen-provider 1.24.0, on Kubernetes 1.36 nodes that are
+# containers of one machine with nested virtualization:
+#   - profile: full-strict with the Ceph path and external networks, freshly installed: a server booted through nova-kog
+#     0.1.17 with a Ceph volume attached, answered ping and ssh on a floating IP, and read back a marker written to the
+#     volume; the same 14 further services did one real task each as at 0.3.85 below;
+#   - the way from 0.3.85 to 0.3.86, back and again, with a server running: each move settled in 9 to 10 minutes,
+#     MariaDB's server was replaced once per move and nothing else, the server answered all the time, and the APIs were
+#     without an answer for 43 seconds at most;
+#   - the crash test of the database settings (section "The database keeps its data through a crash of its node");
+#   - NOT run at 0.3.86: publicEndpoints, several physical nodes, OIDC federation, console.requiresAcr.
+#
 # What 0.3.85 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the pre-release
 # of the same commit, on core-provider 2.13.194, on Kubernetes 1.36 nodes that are containers of one machine with nested
 # virtualization:
@@ -349,7 +361,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.85
+BP_VERSION=0.3.86
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
