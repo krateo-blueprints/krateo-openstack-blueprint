@@ -1056,20 +1056,21 @@ move to `https://horizon.<baseDomain>`.
 Keystone refuses the address and the jobs `<component>-ks-endpoints` never complete. With more than 16 public services the
 API server also refuses the route that redirects HTTP to HTTPS (`spec.hostnames: Too many`).
 
-**Not verified on a cluster yet** beyond that. `hack/validate-public-endpoints.py` checks the rendered objects and every
-component chart rendered with the values the orchestrator gives it. A release run still has to show:
+**Verified on 26 December 2026** with a pre-release of 0.3.85: `profile: full-strict`, a new installation on a kind cluster (Kubernetes
+1.36, several nodes on one machine) with agentgateway, cert-manager and a private CA. Called from outside the cluster:
 
-1. From a machine outside the cluster, `openstack --os-cacert ca.crt --os-auth-url https://keystone.<baseDomain>/v3
-   --os-interface public token issue` succeeds, and `catalog list` shows only `https://...<baseDomain>` public URLs.
-2. One call per routed service also succeeds through its public URL.
-3. `curl -sI https://horizon.<baseDomain>/` shows `Strict-Transport-Security`, `http://` answers 301, and a browser
-   login works with `Secure` cookies.
-4. The NetworkPolicy is enforced. A pod in another namespace connecting to `memcached:11211`, `mariadb:3306`,
-   `rabbitmq:5672` or `keystone-api:5000` **must be refused**. If it connects, the cluster's network plugin is not
-   enforcing NetworkPolicy, and the run fails rather than passes.
-5. A server still boots and gets its address, which shows the node allowance kept the host-network agents working.
-6. The Gateway answers a hostname it does not route, and an internal name such as `keystone-api.openstack.svc`,
-   with 404.
+- A token through `https://keystone.<baseDomain>/v3`; the catalog lists only `https://...<baseDomain>` public addresses, and each routed
+  service answered a call of its own through its public address.
+- Every name sends `Strict-Transport-Security`, and `http://` answers 301. A browser signs in to Horizon with `Secure` cookies.
+- The NetworkPolicy refuses a pod of another namespace at memcached, MariaDB, RabbitMQ and `keystone-api`, and lets a namespace in
+  `allowNamespaces` through.
+- A server boots, gets its address, and its noVNC console page opens.
+- A name that is not routed answers 404, and so does an internal name such as `keystone-api.openstack.svc`.
+- `gateway.addresses` moves the Gateway to the address given.
+
+Not tested: a cloud's own load balancer, an ACME issuer, another Gateway implementation, and turning this on for an existing install.
+`hack/validate-public-endpoints.py` checks the rendered objects and every component chart rendered with the values the orchestrator gives it.
+If your cluster's network plugin does not enforce NetworkPolicy, the policies above protect nothing: try from a pod in another namespace.
 
 Two consequences to know:
 
