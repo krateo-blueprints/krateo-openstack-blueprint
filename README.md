@@ -188,6 +188,12 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.87 has actually been run through (2026-12-26), stated so you know what is NOT covered. It is 0.3.86 plus the option
+# orderLimits of openstack-capabilities (off by default) and the approval for the compute tier for full, full-strict and lists with Nova:
+#   - on a real Kubernetes API server with core-provider 2.13.194: the option off and on, users with and without the additional right,
+#     and the approval with each profile;
+#   - NOT run at 0.3.87: inside a customer's own platform, and a new installation or update of OpenStack itself (unchanged from 0.3.86).
+#
 # What 0.3.86 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the
 # pre-release of its own change, on core-provider 2.13.194 and oasgen-provider 1.24.0, on Kubernetes 1.36 nodes that are
 # containers of one machine with nested virtualization:
@@ -361,7 +367,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.86
+BP_VERSION=0.3.87
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
