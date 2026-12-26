@@ -219,6 +219,11 @@ def check_routes(docs, routes_table, expected):
     return out
 
 
+# The HTTPRoute CRD's maxItems (gateway.networking.k8s.io/v1): a rendered route over one of them is valid YAML that no
+# API server admits.
+ROUTE_LIMITS = (("hostnames", 16), ("rules", 16), ("parentRefs", 32))
+
+
 def check_tls(docs):
     """2c: HSTS and X-Forwarded-Proto on every HTTPS rule, redirect-only HTTP, certificate covers every host."""
     out = []
@@ -238,13 +243,21 @@ def check_tls(docs):
     if certs[0]["spec"].get("issuerRef", {}).get("name") != ISSUER:
         out.append(("tls-issuer", "the Certificate is not issued by publicEndpoints.tls.issuerRef"))
     dns = set(certs[0]["spec"].get("dnsNames") or [])
+    redirected, served = set(), set()
     for d in docs:
         if d.get("kind") != "HTTPRoute":
             continue
         sections = {p.get("sectionName") for p in d["spec"].get("parentRefs") or []}
         name = d["metadata"]["name"]
+        for field, most in ROUTE_LIMITS:
+            if len(d["spec"].get(field) or []) > most:
+                out.append(("route-limit", "%s has %d %s; the Gateway API's CRD admits %d, so the API server refuses the "
+                            "route and the release never installs" % (name, len(d["spec"][field]), field, most)))
+        if sections == {"http"}:
+            redirected.update(d["spec"].get("hostnames") or [])
         if sections == {"https"}:
             for h in d["spec"].get("hostnames") or []:
+                served.add(h)
                 if h not in dns:
                     out.append(("tls-cert-host", "%s serves %s, which the Certificate does not name" % (name, h)))
             for rule in d["spec"].get("rules") or []:
@@ -272,6 +285,9 @@ def check_tls(docs):
                                 "https" % name))
         else:
             out.append(("route-parent", "%s attaches to %s, not exactly one listener" % (name, sorted(sections))))
+    if served != redirected:
+        out.append(("redirect-hosts", "served over HTTPS but not redirected from HTTP: %s; the reverse: %s"
+                    % (sorted(served - redirected), sorted(redirected - served))))
     return out
 
 
@@ -741,6 +757,15 @@ def main():
         r = next(x for x in d if x.get("kind") == "HTTPRoute" and x["spec"]["parentRefs"][0].get("sectionName") == "https")
         r["spec"]["rules"][0]["filters"] = [f for f in r["spec"]["rules"][0]["filters"] if f["type"] != "ResponseHeaderModifier"]
 
+    def one_redirect(d):
+        red = [x for x in d if x.get("kind") == "HTTPRoute" and x["spec"]["parentRefs"][0].get("sectionName") == "http"]
+        red[0]["spec"]["hostnames"] = [h for x in red for h in x["spec"]["hostnames"]]
+        d[:] = [x for x in d if x not in red[1:]]
+
+    def drop_redirect(d):
+        r = next(x for x in d if x.get("kind") == "HTTPRoute" and x["spec"]["parentRefs"][0].get("sectionName") == "http")
+        r["spec"]["hostnames"] = r["spec"]["hostnames"][1:]
+
     def policy(d, name):
         return next(x for x in d if x.get("kind") == "NetworkPolicy" and x["metadata"]["name"] == name)
 
@@ -769,6 +794,8 @@ def main():
     expect("M", "route-missing", check_routes(mutated(drop_keystone), table, expected))
     expect("M", "route-denied", check_routes(mutated(add_metadata), table, expected))
     expect("M", "hsts", check_tls(mutated(drop_hsts)))
+    expect("M", "route-limit", check_tls(mutated(one_redirect)))
+    expect("M", "redirect-hosts", check_tls(mutated(drop_redirect)))
     expect("M", "np-cross-namespace", check_netpol(mutated(any_namespace), NODE_CIDRS, NS, [], "openstack-gateway", tp))
     expect("M", "np-no-nodes", check_netpol(mutated(drop_nodes), NODE_CIDRS, NS, [], "openstack-gateway", tp))
     expect("M", "np-no-gateway", check_netpol(mutated(drop_gateway), NODE_CIDRS, NS, [], "openstack-gateway", tp))
