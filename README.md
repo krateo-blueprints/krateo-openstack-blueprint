@@ -188,7 +188,7 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
-# What 0.3.84 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the pre-release
+# What 0.3.85 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the pre-release
 # of the same commit, on core-provider 2.13.194, on Kubernetes 1.36 nodes that are containers of one machine with nested
 # virtualization:
 #   - profile: full with the Ceph path and external networks, freshly installed: all 32 components Ready 23 min after the
@@ -198,11 +198,14 @@ kubectl create namespace openstack-system
 #   - 14 further services did one real task each: Barbican, Heat, Designate, Mistral, Zaqar, Gnocchi, Aodh, Watcher, CloudKitty,
 #     Masakari, Tacker, Cyborg, Freezer and Placement. Magnum, Trove and Blazar only answered; they need images or hosts
 #     this machine does not have;
-#   - the way from 0.3.83 to 0.3.84, back and again, with a server running. Each move settled in 8 to 10 minutes. The server
-#     answered all the time and was not rebooted, the databases kept their pods, and the APIs were without an answer for 4
-#     seconds at most. 0.3.82 to 0.3.83 and back: 2026-12-25. 0.3.77 to 0.3.82 and back: 2026-12-24;
-#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed at
-#     0.3.84 or before (#596).
+#   - the way from 0.3.84 to 0.3.85, back and again, with a server running and publicEndpoints off. Each move settled in 8 to
+#     10 minutes. The server answered all the time and was not rebooted, the databases kept their pods, and the APIs were
+#     without an answer for 6 seconds at most. 0.3.83 to 0.3.84 and back: 2026-12-26. 0.3.82 to 0.3.83 and back: 2026-12-25.
+#     0.3.77 to 0.3.82 and back: 2026-12-24;
+#   - publicEndpoints with profile: full-strict, in a new installation of its own: every routed service called from outside the
+#     cluster through its public address (section "Verified on 26 December 2026");
+#   - NOT run at 0.3.85: several physical nodes, OIDC federation, console.requiresAcr, turning publicEndpoints on for an
+#     existing install. publicEndpoints cannot be installed at 0.3.84 or before (#596).
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -346,7 +349,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.84
+BP_VERSION=0.3.85
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -805,7 +808,7 @@ rollout each rolling Deployment adds one surge pod, and each hook Job requests 0
 - `full-strict`: 16 CPU and 24 GiB allocatable in all, over at least 2 nodes, so that an API survives the loss of
   one. That covers the requests, not the use: on 2026-12-25 the whole cluster, with Kubernetes, Krateo and Ceph, used about
   3 to 5 CPU and 32 GiB at rest, and 5 to 7 CPU and 39 GiB with one server and after the checks. An earlier measurement saw
-  about 10 CPU during an install or upgrade. So plan 16 vCPU and 64 GB in all; the tests of 0.3.84 ran on one such
+  about 10 CPU during an install or upgrade. So plan 16 vCPU and 64 GB in all; the tests of 0.3.85 ran on one such
   machine with five kind nodes.
 
 **The figures are OpenStack-Helm's own per-container ones** (mostly 100m CPU and 128 MiB requested, with a 1 GiB memory
@@ -2280,8 +2283,7 @@ How the token and the endpoints are written:
   log in with the old password, and keystone locks the account after five failures. keystone-kog and neutron-kog from 0.6.0
   re-read their Secret.
 
-**The KOG set for 0.3.84.** This is the set release 0.3.84 was tested with (keystone-kog and glance-kog as pre-releases of the
-same code):
+**The KOG set for 0.3.85.** This is the set release 0.3.85 was tested with, the same as for 0.3.84:
 
 | Component | Version | Chart (OCI) |
 |---|---|---|
@@ -2292,7 +2294,7 @@ same code):
 | nova-kog | 0.1.17 | `oci://ghcr.io/krateo-blueprints/charts/openstack-nova-operator-kog` |
 | Cinder KOG | 0.2.1 | `oci://ghcr.io/krateo-blueprints/charts/openstack-cinder-provider-kog` |
 
-Evidence, 2026-12-26, in the run described above ("What 0.3.84 has actually been run through"): a project, network, router,
+Evidence, 2026-12-26, in the run described above ("What 0.3.85 has actually been run through"): a project, network, router,
 server, volume, volume attachment and floating IP were created and deleted through these KOGs. Tags of a Keystone project and
 of a Glance image were set, and restored after someone removed, added or changed one in OpenStack. One known fault: a
 `ComputeQuota` resource of nova-kog 0.1.17 does not finish deleting (krateo-blueprints/openstack-nova-provider-kog#452).
