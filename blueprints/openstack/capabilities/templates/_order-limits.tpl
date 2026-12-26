@@ -1,14 +1,20 @@
 {{- /*
 The CEL of "settings the platform can limit" (templates/order-limits.yaml).
 
-It is written from two trees:
+It is written from three trees:
+  f  the fields of the umbrella's schema (files/order-fields.json): a map for an object with declared properties, else
+     whether `""` and `[]` count as not set there;
   d  the defaults the API server fills in (files/order-defaults.json, generated from the umbrella's schema);
   a  the released fields (orderLimits.allowedFields): true for a released field, a map above one.
 
-Every object of spec that either tree reaches into is a NODE: spec itself, and below it each object that holds a default
-or a released field. A node has two variables, its new and its old value ({} where it is absent), and one condition that
-reads only the node's own keys. CEL has no recursion; this needs none, and the expression grows with the number of fields
+Every object of spec that a tree reaches into is a NODE: spec itself, and below it each object the schema declares
+properties for, or that holds a released field. A node has two variables, its new and its old value ({} where it is
+absent), and one condition that reads only the node's own keys. CEL has no recursion; this needs none, and the expression grows with the number of fields
 and not with their depth.
+
+An empty value counts as not set: `{}` for any field of a node the schema knows, `""` and `[]` where f says so. Absent
+and empty pass for one another; any other value replaced by an empty one is a change. A node checks its own keys, so an
+emptied object is refused when a key it held is not itself empty or the default.
 
 An order is compared key by key and not as one whole spec: which objects the API server creates to hold defaults differs
 between core-provider releases and between served versions of the CRD, and a value left out is never a value set. Every
@@ -40,13 +46,18 @@ refused with the policy's message and not with an evaluation error.
 {{- end -}}
 
 {{- /* The nodes under (and including) the one at `path`, as a JSON array, a parent before its children. Each is
-     {path, released (names), nodes (names), leaves (name -> default)}. Arguments: path (list), d, a. */ -}}
+     {path, known, released (names), nodes (names), empty (names), leaves (name -> default)}. Arguments: path (list), f
+     (absent below a field the schema declares no properties for), d, a. */ -}}
 {{- define "orderLimits.nodes" -}}
 {{- $released := list -}}
 {{- $below := list -}}
 {{- $leaves := dict -}}
+{{- $empty := list -}}
 {{- $found := list -}}
-{{- range $name := concat (keys .d) (keys .a) | uniq | sortAlpha -}}
+{{- $known := kindIs "map" .f -}}
+{{- $fields := ternary .f dict $known -}}
+{{- range $name := concat (keys $fields) (keys .d) (keys .a) | uniq | sortAlpha -}}
+{{- $f := get $fields $name -}}
 {{- $d := get $.d $name -}}
 {{- $a := get $.a $name -}}
 {{- if and (kindIs "map" $a) (hasKey $.d $name) (not (kindIs "map" $d)) -}}
@@ -54,15 +65,20 @@ refused with the policy's message and not with an evaluation error.
 {{- end -}}
 {{- if and (hasKey $.a $name) (not (kindIs "map" $a)) -}}
 {{- $released = append $released $name -}}
-{{- else if or (hasKey $.a $name) (kindIs "map" $d) -}}
+{{- else if or (hasKey $.a $name) (kindIs "map" $f) (kindIs "map" $d) -}}
 {{- $below = append $below $name -}}
-{{- $sub := dict "path" (append $.path $name) "d" (ternary $d dict (kindIs "map" $d)) "a" ($a | default dict) -}}
+{{- $sub := dict "path" (append $.path $name) "f" $f "d" (ternary $d dict (kindIs "map" $d)) "a" ($a | default dict) -}}
 {{- $found = concat $found (include "orderLimits.nodes" $sub | fromJsonArray) -}}
 {{- else -}}
+{{- if hasKey $.d $name -}}
 {{- $_ := set $leaves $name $d -}}
 {{- end -}}
+{{- if and (kindIs "bool" $f) $f -}}
+{{- $empty = append $empty $name -}}
 {{- end -}}
-{{- $node := dict "path" .path "released" $released "nodes" $below "leaves" $leaves -}}
+{{- end -}}
+{{- end -}}
+{{- $node := dict "path" .path "known" $known "released" $released "nodes" $below "empty" $empty "leaves" $leaves -}}
 {{- prepend $found $node | toJson -}}
 {{- end -}}
 
@@ -77,8 +93,8 @@ refused with the policy's message and not with an evaluation error.
 
 {{- /* "Between the old and the new value of this node only released fields changed, apart from what its child nodes
      check". A key that one side lacks passes when the other holds its default: the two say the same. On CREATE every
-     old value is {}, so this reads "only released fields and defaults are set". Arguments: node, new, old (names of
-     variables). */ -}}
+     old value is {}, so this reads "only released fields, defaults and empty values are set". Arguments: node, new, old
+     (names of variables). */ -}}
 {{- define "orderLimits.condition" -}}
 {{- $x := printf "variables.%s" .new -}}
 {{- $o := printf "variables.%s" .old -}}
@@ -88,6 +104,17 @@ refused with the policy's message and not with an evaluation error.
 {{- end -}}
 {{- $new := concat (list (printf "(k in %s && %s[k] == %s[k])" $o $x $o)) $always -}}
 {{- $gone := concat (list (printf "k in %s" $x)) $always -}}
+{{- if .node.known -}}
+{{- $newEmpty := printf "%s[k] == {}" $x -}}
+{{- $oldEmpty := printf "%s[k] == {}" $o -}}
+{{- with .node.empty -}}
+{{- $names := include "orderLimits.names" . -}}
+{{- $newEmpty = printf "%s || k in %s && (%s[k] == \"\" || %s[k] == [])" $newEmpty $names $x $x -}}
+{{- $oldEmpty = printf "%s || k in %s && (%s[k] == \"\" || %s[k] == [])" $oldEmpty $names $o $o -}}
+{{- end -}}
+{{- $new = append $new (printf "(!(k in %s) && (%s))" $o $newEmpty) -}}
+{{- $gone = append $gone (printf "(%s)" $oldEmpty) -}}
+{{- end -}}
 {{- range $name, $default := .node.leaves -}}
 {{- $new = append $new (printf "(k == '%s' && !(k in %s) && %s[k] == %s)" $name $o $x (toJson $default)) -}}
 {{- $gone = append $gone (printf "(k == '%s' && %s[k] == %s)" $name $o (toJson $default)) -}}
@@ -95,10 +122,10 @@ refused with the policy's message and not with an evaluation error.
 {{- printf "(%s == %s || (type(%s) == map && type(%s) == map && %s.all(k, %s) && %s.all(k, %s)))" $x $o $x $o $x (join " || " $new) $o (join " || " $gone) -}}
 {{- end -}}
 
-{{- /* {variables: [{name, expression}], condition} for the released fields `allowed` and the defaults. */ -}}
+{{- /* {variables: [{name, expression}], condition} for the released fields `allowed`, the fields and the defaults. */ -}}
 {{- define "orderLimits.cel" -}}
 {{- $released := include "orderLimits.tree" .allowed | fromJson -}}
-{{- $nodes := include "orderLimits.nodes" (dict "path" list "d" .defaults "a" $released) | fromJsonArray -}}
+{{- $nodes := include "orderLimits.nodes" (dict "path" list "f" .fields "d" .defaults "a" $released) | fromJsonArray -}}
 {{- $variables := list (dict "name" "new0" "expression" "has(object.spec) ? object.spec : dyn({})") (dict "name" "old0" "expression" "oldObject != null && has(oldObject.spec) ? oldObject.spec : dyn({})") -}}
 {{- $conditions := list -}}
 {{- $index := dict -}}

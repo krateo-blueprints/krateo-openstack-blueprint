@@ -3,11 +3,11 @@ SETTINGS THE PLATFORM CAN LIMIT (orderLimits, off by default; off, this file ren
 
 On, a user who may not `update` `ordersettings` in approvals.openstack.krateo.io, for the object's namespace and name,
 sets or changes only the released fields of an Openstack object. The rest of spec may be left out or carry the value
-the API server fills in; an update keeps it as it is. A list of released fields and not of closed ones: componentValues
+the API server fills in, or be empty (_order-limits.tpl); an update keeps it as it is. A list of released fields and not of closed ones: componentValues
 is open ended, and a field a later release adds is closed until it is released.
 
 - On CREATE there is no old spec, so `variables.old` is empty and "only released fields changed" reads "only released
-  fields and defaults are set".
+  fields, defaults and empty values are set".
 - An update that leaves spec alone passes whoever sends it: finalizers, labels, annotations, and a move of the object to
   another served version. Status is its own subresource, which the policy does not match.
 - The right names a resource no API serves, like computetiers (values.yaml, compute-tier-guard).
@@ -23,7 +23,8 @@ remove them.
 {{- $service := .Values.blueprintContract.blueprint.name -}}
 {{- $name := printf "%s-order-settings" $service -}}
 {{- $defaults := .Files.Get "files/order-defaults.json" | mustFromJson -}}
-{{- $cel := include "orderLimits.cel" (dict "allowed" $ol.allowedFields "defaults" $defaults) | fromJson }}
+{{- $fields := .Files.Get "files/order-fields.json" | mustFromJson -}}
+{{- $cel := include "orderLimits.cel" (dict "allowed" $ol.allowedFields "fields" $fields "defaults" $defaults) | fromJson }}
 ---
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy

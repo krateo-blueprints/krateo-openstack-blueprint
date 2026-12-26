@@ -11,9 +11,11 @@
      helm.sh/resource-policy: keep, so turning the option off removes them.
   3. The values schema refuses an empty or malformed list, and the render a path that reaches below a single value.
   4. files/order-defaults.json holds the defaults of the umbrella's spec schema, and the umbrella's values.yaml agrees
-     with each: core-provider writes the values.yaml value into the CRD.
+     with each: core-provider writes the values.yaml value into the CRD. files/order-fields.json holds every field of that
+     schema, and for each whether `""` and `[]` count as not set: its default (the schema's, else values.yaml's) is empty
+     or missing.
   5. The rendered expression decides orders as intended. It is evaluated here by a small evaluator of the CEL it uses,
-     over one case per field of the umbrella's schema. A list of wrong expressions must each fail at least one case.
+     over cases for every field of the umbrella's schema, the empty values included. A list of wrong expressions must each fail at least one case.
      The apiserver's own evaluation is not this one: that is a test on a cluster.
   6. The approval for the compute tier applies to the profiles full and full-strict, and to component lists that include
      Nova. The list of components in the expression is the one derived from the umbrella's components[].deps: those that
@@ -354,7 +356,77 @@ def drop(spec, path):
     return out
 
 
-def cases(schema, released):
+def nodes(node, path=()):
+    """The path of every object of spec with declared properties, componentValues aside."""
+    for name, prop in (node.get("properties") or {}).items():
+        if "properties" in prop and name != "componentValues":
+            yield path + (name,)
+            yield from nodes(prop, path + (name,))
+
+
+def empty_counts(path, prop, umbrella_values):
+    """Whether `""` and `[]` count as not set: the umbrella's default is empty or missing."""
+    if path == ("componentValues",):
+        return False
+    if "default" in prop:
+        return prop["default"] in (None, "", [], {})
+    node = umbrella_values
+    for part in path:
+        node = node.get(part) if isinstance(node, dict) else None
+    return node in (None, "", [], {})
+
+
+def fields_tree(schema, umbrella_values, path=()):
+    return {name: fields_tree(prop, umbrella_values, path + (name,))
+            if "properties" in prop and path + (name,) != ("componentValues",)
+            else empty_counts(path + (name,), prop, umbrella_values)
+            for name, prop in schema["properties"].items()}
+
+
+def empty_cases(schema, umbrella_values, filled, admin, is_free):
+    out = []
+    for path, prop in fields(schema):
+        if is_free(path):
+            continue
+        dotted = ".".join(path)
+        counts = empty_counts(path, prop, umbrella_values)
+        content = other_than_default(prop)
+        for empty, admitted in (({}, True), ("", counts), ([], counts)):
+            with_it = put(filled, path, empty)
+            without = drop(with_it, path)
+            label = f"{dotted} = {json.dumps(empty)}"
+            out += [
+                (f"create with {label}", with_it, None, False, admitted),
+                (f"update from absent to {label}", with_it, without, False, admitted),
+                (f"update from {label} to absent", without, with_it, False, admitted),
+                (f"update that empties a value, {label}", with_it, put(filled, path, content), False, False),
+            ]
+        out.append((f"create with {dotted} = null", put(filled, path, None), None, False, False))
+    for path in nodes(schema):
+        if is_free(path):
+            continue
+        dotted = ".".join(path)
+        out += [
+            (f"create with {dotted} = {{}}", put(filled, path, {}), None, False, True),
+            (f"create with {dotted} = null", put(filled, path, None), None, False, False),
+        ]
+    for label, spec, admitted in (
+        ("storage {}", {"storage": {}}, True),
+        ("ociRepo empty", {"ociRepo": ""}, False),
+        ("tolerations []", {"tolerations": []}, True),
+        ("console url empty", {"console": {"url": ""}}, True),
+        ("external networks []", {"external": {"networks": []}}, True),
+        ("compute virtType empty", {"compute": {"virtType": ""}}, False),
+        ("componentValues {}", {"componentValues": {}}, True),
+        ("an entry under componentValues, {}", {"componentValues": {"nova": {}}}, False),
+    ):
+        out.append((f"create with {label}", spec, None, False, admitted))
+    for name in ("storage", "publicEndpoints", "componentValues"):
+        out.append((f"update that empties {name}", put(admin, (name,), {}), admin, False, False))
+    return out
+
+
+def cases(schema, umbrella_values, released):
     """(label, spec, old or None, granted, admitted)."""
     defaults = defaults_of(schema)
     # What the apiserver stores for an order that says nothing: the objects with `required` are not created.
@@ -417,7 +489,7 @@ def cases(schema, released):
     for name in schema["properties"]:
         if not is_free((name,)):
             out.append((f"create with {name}: null", put(filled, (name,), None), None, False, False))
-    return out
+    return out + empty_cases(schema, umbrella_values, filled, admin, is_free)
 
 
 def failures(policy, all_cases):
@@ -560,6 +632,9 @@ def main() -> int:
     check("files/order-defaults.json holds the umbrella schema's defaults", defaults == defaults_of(schema),
           "run hack/gen-capabilities-chart.py")
     umbrella_values = yaml.safe_load((umbrella / "values.yaml").read_text())
+    check("files/order-fields.json holds the umbrella schema's fields",
+          json.loads((source / "files/order-fields.json").read_text()) == fields_tree(schema, umbrella_values),
+          "run hack/gen-capabilities-chart.py")
     for path, prop in fields(schema):
         if "default" not in prop or path[0] == "componentValues":
             continue
@@ -624,7 +699,7 @@ def main() -> int:
             check(f"{kind} is removed with the option", "helm.sh/resource-policy" not in ann)
 
         expression = policy["validations"][0]["expression"]
-        all_cases = cases(schema, released)
+        all_cases = cases(schema, umbrella_values, released)
         wrong = failures(Policy(policy["variables"], expression), all_cases)
         check(f"the expression decides all {len(all_cases)} cases", not wrong, f"{len(wrong)}: " + " | ".join(wrong[:6]))
 
@@ -634,6 +709,10 @@ def main() -> int:
             "removals are not looked at": (r"variables\.old0\.all\(k, ", "variables.old0.all(k, true || ", 1),
             "another right is asked for": (r"resource\('ordersettings'\)", "resource('computetiers')", 1),
             "a released field is missing": (r"'enabled', 'profile'", "'enabled'", 0),
+            "a value may be replaced by an empty one": (r"\(!\(k in variables\.old\d+\) && \(", "((", 0),
+            "the empty string counts for every field": (r'k in \[[^\]]*\] && \((variables\.new\d+)\[k\] == "" \|\|',
+                                                       r'(\1[k] == "" ||', 0),
+            "the empty object does not count": (r"\[k\] == \{\}", "[k] == 0", 0),
         }
         for label, (pattern, repl, count) in mutants.items():
             mutant, n = re.subn(pattern, repl, expression, count=count)

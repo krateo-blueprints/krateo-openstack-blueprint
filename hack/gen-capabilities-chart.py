@@ -23,6 +23,9 @@ generated from it or from the umbrella:
   capabilities/order-limits.schema.json      hand-written, merged into the schema.
   capabilities/files/order-defaults.json     every `default` of the umbrella's spec schema, which
                                              templates/order-limits.yaml compares an order with.
+  capabilities/files/order-fields.json       every field of the umbrella's spec schema: an object with declared properties
+                                             as a map, any other as true where `""` or `[]` counts as not set (the
+                                             umbrella's default is empty or missing: the schema's, else values.yaml's).
 
 The per-cluster values.yaml is checked against the umbrella's capability schema here, so a hand
 edit that breaks the shape fails before it renders. hack/validate-capability-roles.py runs this
@@ -106,6 +109,24 @@ def schema_defaults(node, path="spec") -> dict:
     return out
 
 
+# Passed through open: what is below belongs to the components, and only `{}` as a whole counts as not set.
+OPEN = "spec.componentValues"
+
+
+def schema_fields(node, values, path="spec") -> dict:
+    out = {}
+    for name, prop in (node.get("properties") or {}).items():
+        value = values.get(name) if isinstance(values, dict) else None
+        if f"{path}.{name}" == OPEN:
+            out[name] = False
+        elif "properties" in prop:
+            out[name] = schema_fields(prop, value, f"{path}.{name}")
+        else:
+            default = prop["default"] if "default" in prop else value
+            out[name] = default in (None, "", [], {})
+    return out
+
+
 def generate(root: Path) -> dict:
     """{path relative to the repo root: content}."""
     umbrella = root / "blueprints" / "openstack" / "chart"
@@ -186,6 +207,9 @@ def generate(root: Path) -> dict:
         "blueprints/openstack/chart/" + COPY: copy,
         "blueprints/openstack/capabilities/files/order-defaults.json":
             json.dumps(schema_defaults(schema_in), indent=2, sort_keys=True) + "\n",
+        "blueprints/openstack/capabilities/files/order-fields.json":
+            json.dumps(schema_fields(schema_in, yaml.safe_load((umbrella / "values.yaml").read_text())),
+                       indent=2, sort_keys=True) + "\n",
         "blueprints/openstack/chart/values.yaml": umbrella_values((umbrella / "values.yaml").read_text(), block),
     }
 

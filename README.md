@@ -1029,12 +1029,16 @@ helm upgrade --install openstack-capabilities \
 ```
 
 With it on, for a user who does not hold the right below:
-- a new object may set the released fields. Every other field of `spec` is left out, or carries the value the API server
-  fills in when it is left out;
+- a new object may set the released fields. Every other field of `spec` is left out, carries the value the API server
+  fills in when it is left out, or is empty as described below;
 - an update may change the released fields. Every other field stays as it is, including one that somebody with the right
   set;
 - an update that leaves `spec` alone always passes: labels, annotations, finalizers, and the move of an object to another
   blueprint version. Status is not looked at.
+
+**An empty value counts as not set.** `{}` does, for any field the schema declares. `""` and `[]` do where the field's
+default is empty or it has none, so `ociRepo: ""` is a change and `console.url: ""` is not. Emptying a value that is set
+is a change, and `null` is not an empty value. Under `componentValues` only `componentValues: {}` itself counts.
 
 A path releases the field and everything below it, so `componentValues.nova` releases all of nova's settings. A path does
 not reach into a list or below a single value. A field that a later release adds is not released until you list it.
