@@ -20,8 +20,12 @@ replaced by this installation's own; see the comment above blueprintContract in 
 {{- /* The public hostname of each component publicEndpoints actually routes (the route table, over the selection). */ -}}
 {{- $hosts := dict -}}
 {{- if and $pe.enabled $pe.baseDomain -}}
-{{- range $r := include "osh.publicRoutes" (list $ (splitList " " (include "osh.selected" (list $)))) | fromJsonArray -}}
+{{- $sel := splitList " " (include "osh.selected" (list $)) -}}
+{{- /* Skyline as the only dashboard, and not public: the descriptor stays as it was. */ -}}
+{{- if not (and (has "skyline" $sel) (not (has "horizon" $sel)) (not ($pe.skyline | default dict).enabled)) -}}
+{{- range $r := include "osh.publicRoutes" (list $ $sel) | fromJsonArray -}}
 {{- if has $r.component (list "horizon" "skyline" "keystone") -}}{{- $_ := set $hosts $r.component $r.fqdn -}}{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- $link := $contract.sso.deepLink -}}

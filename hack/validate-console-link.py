@@ -10,8 +10,8 @@ EXECUTED (jq binary), as the entries are in core-provider, over a Composition's 
   console.url set                                                url is it, urlLabel the label (default "Open the console")
   publicEndpoints on + baseDomain + Horizon managed              url https://horizon.<baseDomain>, the host being the one
                                                                  publicEndpointRoutes gives horizon's dashboard
-  publicEndpoints on, Skyline and no Horizon                     url https://skyline.<baseDomain>, projectId ignored
-  publicEndpoints on, neither / no baseDomain / off              null
+  publicEndpoints on, public Skyline and no Horizon              url https://skyline.<baseDomain>, projectId ignored
+  publicEndpoints on, neither or a Skyline not public / no baseDomain / off   null
   both set                                                       the explicit url wins
   ... + console.projectId, publicEndpoints + Horizon             https://horizon.<baseDomain>/auth/switch/<projectId>/
   ... + console.projectId and console.url                        the explicit url, projectId ignored
@@ -146,6 +146,7 @@ HORIZON = {"apiVersion": "composition.krateo.io/v0-3-55", "resource": "horizons"
 KEYSTONE = dict(HORIZON, resource="keystones", name="keystone")
 SKYLINE = dict(HORIZON, resource="skylines", name="skyline")
 PE = {"enabled": True, "baseDomain": "cloud.test"}
+PE_SKY = dict(PE, skyline={"enabled": True})
 
 
 def doc(spec=None, managed=None):
@@ -176,11 +177,13 @@ def cases(label_default="Open the console"):
         ("console.url set, no label key", doc({"console": {"url": "https://c.test"}}), "https://c.test", L),
         ("publicEndpoints with Horizon", doc({"publicEndpoints": PE}, [KEYSTONE, HORIZON]), "https://horizon.cloud.test", L),
         ("publicEndpoints without Horizon", doc({"publicEndpoints": PE}, [KEYSTONE]), None, None),
-        ("publicEndpoints with Skyline and no Horizon", doc({"publicEndpoints": PE}, [KEYSTONE, SKYLINE]), "https://skyline.cloud.test", L),
-        ("Skyline and no Horizon: projectId ignored", doc({"console": {"projectId": PID}, "publicEndpoints": PE}, [SKYLINE]),
+        ("a Skyline that is not public", doc({"publicEndpoints": PE}, [KEYSTONE, SKYLINE]), None, None),
+        ("skyline.enabled false", doc({"publicEndpoints": dict(PE, skyline={"enabled": False})}, [SKYLINE]), None, None),
+        ("publicEndpoints with Skyline and no Horizon", doc({"publicEndpoints": PE_SKY}, [KEYSTONE, SKYLINE]), "https://skyline.cloud.test", L),
+        ("Skyline and no Horizon: projectId ignored", doc({"console": {"projectId": PID}, "publicEndpoints": PE_SKY}, [SKYLINE]),
          "https://skyline.cloud.test", L),
-        ("Horizon wins over Skyline", doc({"publicEndpoints": PE}, [SKYLINE, HORIZON]), "https://horizon.cloud.test", L),
-        ("publicEndpoints off, Skyline managed", doc({"publicEndpoints": {"enabled": False, "baseDomain": "cloud.test"}}, [SKYLINE]), None, None),
+        ("Horizon wins over Skyline", doc({"publicEndpoints": PE_SKY}, [SKYLINE, HORIZON]), "https://horizon.cloud.test", L),
+        ("publicEndpoints off, Skyline managed", doc({"publicEndpoints": {"enabled": False, "baseDomain": "cloud.test", "skyline": {"enabled": True}}}, [SKYLINE]), None, None),
         ("publicEndpoints with Horizon, no baseDomain", doc({"publicEndpoints": {"enabled": True, "baseDomain": ""}}, [HORIZON]), None, None),
         ("publicEndpoints off, Horizon managed", doc({"publicEndpoints": {"enabled": False, "baseDomain": "cloud.test"}}, [HORIZON]), None, None),
         ("both set: explicit wins", doc({"console": {"url": "https://c.test", "label": "Go"}, "publicEndpoints": PE}, [HORIZON]), "https://c.test", "Go"),

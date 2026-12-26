@@ -110,7 +110,7 @@ scheduling:
 # console: the address of this installation's console, published on the instance as status.url, with status.urlLabel as the text
 # of the button that opens it (the portal shows both). url is empty or a full https URL (no spaces, no braces, no user:password@).
 # Empty (the default): with publicEndpoints enabled and a baseDomain, and Horizon among the managed components, the address is
-# https://horizon.<baseDomain>, or https://skyline.<baseDomain> with Skyline and no Horizon; otherwise there is none and both fields are cleared. An explicit url wins over that. Not part
+# https://horizon.<baseDomain>, or https://skyline.<baseDomain> with a public Skyline and no Horizon; otherwise there is none and both fields are cleared. An explicit url wins over that. Not part
 # of any component's spec: the render is unchanged, only the CompositionDefinition's statusDataTemplate reads it.
 console:
   url: ""
@@ -228,6 +228,11 @@ publicEndpoints:
   # for yours). The proxy pods are selected by gateway.networking.k8s.io/gateway-name=<gateway.name>, the label the
   # Gateway API asks in-cluster implementations to set.
   proxyNamespace: ""
+  # Skyline is made public only on request. It forwards calls to the internal addresses of the APIs, so everyone with a
+  # valid token reaches them through skyline.<baseDomain>, and its session cookies are not marked Secure. Refused when
+  # Skyline is not selected.
+  skyline:
+    enabled: false
 
 # compute.virtType (#303): qemu (software emulation; works on any node, slowly) or kvm (hardware virtualization).
 # kvm sets nova [libvirt] virt_type=kvm and cpu_mode=host-model, and libvirt's virt_type, and libvirt then refuses to
@@ -1810,6 +1815,7 @@ notificationVhosts:
 #   switches: the chart's manifests.* the route needs; with one of them false in componentValues there is no route.
 #   console: the console.console_kind this route belongs to; only the configured kind is routed.
 #   scheme: the public URL's scheme, https when absent.
+#   optIn: the route exists only with publicEndpoints.<optIn>.enabled.
 #   podNetwork: the chart's pod.useHostNetwork key to set false, so the Service does not select a host-network pod.
 publicEndpointRoutes:
   - component: aodh
@@ -2037,6 +2043,7 @@ publicEndpointRoutes:
     backend:
       name: skyline-api
       port: 9999
+    optIn: skyline
     switches:
       - deployment
       - service
@@ -2424,7 +2431,8 @@ nodeLabelPreconditions:
 # `sso` addresses under *.example.com are placeholders. The descriptor replaces them with this
 # installation's own: the deep link with console.url when it is set; otherwise, with publicEndpoints
 # on, Keystone's address with https://keystone.<baseDomain>, and the deep link and the logout with
-# https://horizon.<baseDomain> (without Horizon, the deep link with https://skyline.<baseDomain>).
+# https://horizon.<baseDomain> (without Horizon, the deep link with https://skyline.<baseDomain> when
+# publicEndpoints.skyline.enabled; with Skyline selected, no Horizon and that off, nothing is replaced).
 # An address set here to anything else is published as it is. Without a public address the
 # placeholder remains.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you

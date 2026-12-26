@@ -15,7 +15,7 @@ charts, so they are checked against the charts here, not trusted.
      the publicEndpoints merge.
   2. THE EDGE (umbrella render, profile full, publicEndpoints on):
      a. every catalog service a component chart registers (its job-ks-endpoint*.yaml service types, and keystone's
-        identity) plus Horizon, Skyline and the noVNC proxy has exactly one HTTPRoute, at <host>.<baseDomain>, and there is no
+        identity) plus Horizon, the noVNC proxy and (with publicEndpoints.skyline.enabled) Skyline has exactly one HTTPRoute, at <host>.<baseDomain>, and there is no
         other route;
      b. no route sends to metadata, RabbitMQ, MariaDB or memcached (by Service name or port);
      c. every HTTPS route sets Strict-Transport-Security (max-age > 0) on every response and X-Forwarded-Proto: https on
@@ -46,6 +46,8 @@ charts, so they are checked against the charts here, not trusted.
      selector matches pods off the host network, on a port the Gateway may reach, with nova.conf naming the route (wss
      for serial, which also allows Horizon's origin); a moved port follows, given with -f or --set; a switched-off proxy
      or Skyline Service has no route; an unknown console_kind is refused without repeating it.
+  6. SKYLINE IS OPT-IN: selected and not asked for, it has no route, hostname, certificate name, NetworkPolicy port or
+     public URL; asked for, it has all of them; asked for and not selected, the render is refused.
   M. THE CHECKS SEE WHAT THEY GUARD: each check of 2 and 3e is run again on a mutated copy of the rendered objects
      (a route dropped, a metadata route added, HSTS removed, Horizon given a NodePort, a namespaceSelector peer added,
      the node or gateway rule removed, the internet allowed to every pod, a plain-http catalog URL, an empty `{}`
@@ -87,6 +89,7 @@ ON = {
         "baseDomain": DOMAIN,
         "tls": {"issuerRef": {"name": ISSUER}},
         "networkPolicy": {"nodeCIDRs": NODE_CIDRS},
+        "skyline": {"enabled": True},
     },
 }
 # Public endpoints that are not catalog services: (component, endpoints key).
@@ -545,6 +548,46 @@ def check_consoles(u, bp, tmp, toolkit, span, probe, table, ctable):
     count("5")
 
 
+def check_skyline(u, span, probe):
+    """6: Skyline is public only when asked for."""
+    host = "skyline.%s" % DOMAIN
+    for label, skyline in (("not set", None), ("false", {"enabled": False}), ("true", {"enabled": True})):
+        vals = copy.deepcopy(ON)
+        vals["publicEndpoints"].pop("skyline")
+        if skyline is not None:
+            vals["publicEndpoints"]["skyline"] = skyline
+        rc, out, err = helm_template(u, "openstack-gate", vals, "--show-only", "templates/public-endpoints.yaml")
+        probef = os.path.join(u, "templates", "zz-gate-pe-probe.yaml")
+        open(probef, "w").write(probe % span)
+        rc2, specs, err2 = helm_template(u, "openstack-gate", vals, "--show-only", "templates/zz-gate-pe-probe.yaml")
+        os.unlink(probef)
+        if rc or rc2:
+            fail("6: skyline.enabled %s: the umbrella does not render: %s" % (label, (err or err2).strip()[-300:]))
+            continue
+        spec = next(json.loads(l.split(" ", 3)[3]) for l in specs.splitlines() if l.startswith("# PESPEC skyline "))
+        edge = docs_of(out)
+        ports = [p["port"] for d in edge if d.get("kind") == "NetworkPolicy"
+                 and d["metadata"]["name"] == "openstack-allow-gateway"
+                 for rule in d["spec"]["ingress"] for p in rule["ports"]]
+        got = {"route": any(d.get("kind") == "HTTPRoute" and d["metadata"]["name"] == "openstack-gateway-skyline" for d in edge),
+               "hostname": any(host in (d["spec"].get("hostnames") or []) for d in edge if d.get("kind") == "HTTPRoute"),
+               "certificate name": any(host in d["spec"]["dnsNames"] for d in edge if d.get("kind") == "Certificate"),
+               "NetworkPolicy port": 9999 in ports,
+               "public URL": "skyline" in (spec.get("endpoints") or {})}
+        want = label == "true"
+        wrong = sorted(k for k, v in got.items() if v != want)
+        if wrong:
+            fail("6 [skyline-%s]: skyline.enabled %s: %s %s" % ("missing" if want else "public", label,
+                 "no" if want else "Skyline still has a", ", ".join(wrong)))
+        count("6")
+    vals = dict(copy.deepcopy(ON), enabled=["keystone", "horizon"])
+    vals.pop("profile")
+    rc, _, err = helm_template(u, "openstack-gate", vals)
+    if rc == 0 or "Skyline is not among the selected components" not in err:
+        fail("6 [skyline-refusal]: skyline.enabled without Skyline selected is not refused: %s" % err.strip()[-200:])
+    count("6")
+
+
 # ---------------------------------------------------------------------------------------------------- main
 
 def main():
@@ -805,6 +848,7 @@ def main():
 
         if not only or "nova" in only:
             check_consoles(u, bp, tmp, toolkit, span, probe, table, ctable)
+        check_skyline(u, span, probe)
 
     # ---------------- part 4: the tables against the charts (static)
     routed_eps = {r["endpoint"]: r["component"] for r in table}
@@ -928,7 +972,7 @@ def main():
                 x["data"]["local_settings"] = base64.b64encode(txt.encode()).decode() if x["kind"] == "Secret" else txt
         expect("M", "horizon-settings", check_horizon(hd2))
 
-    for part in ("1", "2a", "2c", "2d", "2e", "2f", "4", "M") + (("5",) if not only or "nova" in only else ()):
+    for part in ("1", "2a", "2c", "2d", "2e", "2f", "4", "6", "M") + (("5",) if not only or "nova" in only else ()):
         if not counts.get(part):
             failures.append("%s: checked nothing" % part)
     if not only:

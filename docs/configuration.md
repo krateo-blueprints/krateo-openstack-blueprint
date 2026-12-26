@@ -38,7 +38,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `messaging.backend` | string (`chart` \| `operator`) | `chart` | `operator` runs RabbitMQ as a RabbitmqCluster `openstack-mq` (krateo-blueprints/rabbitmq-operator-blueprint, which needs cert-manager), for fresh installs only: every client lists its pods and runs quorum queues, and the rabbitmq component refuses a cluster without the operator's CRD or with a chart-mode broker already running. `chart` changes nothing. README "High availability" (#309). |
 | `rerunHooks` | object \| null | `null` | A token per component name (non-empty string; an unknown name is rejected). Setting or changing `rerunHooks.<component>` passes it to that component alone, as its `krateo.rerunHooksToken`, which every component schema declares and no template renders. Its values change, so core-provider runs a helm upgrade and every hook runs again. Use the current time. The recovery for `Ready=False/HooksMayNotHaveRun` (README, #297). |
 | `monitoring` | object | `enabled` unset (off) | The openstack-monitoring component (#312), explicit opt-in. `enabled`: only `true` turns it on, and is refused where alert-provider's `observability.krateo.io/v1alpha1` Alert and Metric CRDs are not served; unset and `false` are off. `otlpEndpoint`: where its collector sends OTLP (default the Krateo node agent's node-local Service). Off, the render is byte-identical; listing `openstack-monitoring` in `enabled` is refused. See below. |
-| `publicEndpoints` | object | `enabled: false` | The APIs, Horizon, Skyline and nova's console proxy over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
+| `publicEndpoints` | object | `enabled: false` | The APIs, Horizon, nova's console proxy and, on request, Skyline over HTTPS from outside the cluster, through one Gateway API Gateway with an HTTPRoute per public endpoint of a selected component, a cert-manager Certificate and an ingress NetworkPolicy (see below, #311). Off changes nothing. |
 | `blueprintContract` | object | chart default | Blueprint integration descriptor, contract v2 (see below). |
 | `contractEmitter` | object | absent | Removed in 0.3.68 (see below). |
 
@@ -59,6 +59,7 @@ refused while their CRDs are absent. The README's "Public endpoints" section has
 | `networkPolicy.enabled` | boolean | `true` | Deny ingress to the install namespace by default; allow the namespace itself, `nodeCIDRs`, the Gateway's proxy pods (to the routed ports), the internet to the proxy pods only, and `allowNamespaces`. A pod labelled `krateo.io/networkpolicy-exempt` is selected by no policy (opt-out). |
 | `networkPolicy.nodeCIDRs` | array of string \| null | `null` | The CIDRs of the nodes' own addresses. Required with the policy on: the host-network data-plane pods reach RabbitMQ and the APIs from them. Include each node's own address in the pod range, if it has one, as a `/32` (README, "nodeCIDRs"). |
 | `networkPolicy.allowNamespaces` | array of string \| null | `null` | Namespaces whose pods may reach the install namespace, e.g. the OpenStack KOG operators'. |
+| `skyline.enabled` | boolean | `false` | Route Skyline at `skyline.<baseDomain>`. It forwards calls to the internal addresses of the APIs, so everyone with a valid token reaches them through this name, and its session cookies are not marked `Secure` (read in upstream's source for 2026.1; HTTPS and HSTS still apply). Refused when Skyline is not selected. |
 | `proxyNamespace` | string | `""` | Where the implementation runs the Gateway's proxy pods (label `gateway.networking.k8s.io/gateway-name`). Empty: the install namespace. |
 
 What each component receives is the table `publicEndpointRoutes` (endpoint, hostname, backend Service) and
@@ -128,7 +129,7 @@ the button; a portal that reads them shows the button. The address is, in order:
 1. `console.url`, when set (empty, or a full `https` URL without spaces, braces or `user:password@`);
 2. otherwise, with `publicEndpoints.enabled` and a `baseDomain`, and Horizon among the managed components,
    `https://horizon.<baseDomain>`, the hostname `publicEndpoints` gives the dashboard;
-3. otherwise, the same with Skyline and no Horizon: `https://skyline.<baseDomain>`;
+3. otherwise, the same with a public Skyline (`publicEndpoints.skyline.enabled`) and no Horizon: `https://skyline.<baseDomain>`;
 4. otherwise none: both fields are cleared (set to null), so a link that no longer applies does not stay behind.
 
 `console.projectId` (empty, or letters, digits, `_` and `-`, up to 64) makes the derived address open Horizon in that project,
@@ -553,8 +554,8 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 **Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own.
 The deep link is `console.url` when it is set. Otherwise, with `publicEndpoints` on, Keystone's address is under
 `https://keystone.<baseDomain>`, and the deep link and the logout are under `https://horizon.<baseDomain>`. Without Horizon,
-the deep link is `https://skyline.<baseDomain>/` when Skyline is routed (it carries no project), and the logout keeps its
-placeholder. An address you set to anything else is published as it is. Without a public address the placeholder remains. Set
+the deep link is `https://skyline.<baseDomain>/` when `publicEndpoints.skyline.enabled` (it carries no project), and the logout
+keeps its placeholder; with Skyline selected and that off, every address keeps its placeholder. An address you set to anything else is published as it is. Without a public address the placeholder remains. Set
 `blueprint.owner`, `identity.keycloak.client.realmRef` and `ticketing.routing.queue` to names that exist where you install.
 
 | Key | Shape | Purpose |

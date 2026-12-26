@@ -1021,8 +1021,8 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   `krateo-selfsigned-ca`) needs clients to trust it: `export OS_CACERT=ca.crt`, or `openstack --os-cacert ca.crt`. An
   ACME issuer must be able to validate every hostname. DNS-01 works; an HTTP-01 solver attached to a different Gateway
   cannot.
-- **One HTTPRoute per public endpoint:** every catalog service a selected chart registers, plus Horizon, Skyline and
-  nova's console proxy (see "Consoles and Skyline" below). Each route sends to that component's ClusterIP Service. Every response carries
+- **One HTTPRoute per public endpoint:** every catalog service a selected chart registers, plus Horizon, nova's
+  console proxy and, on request, Skyline (see "Consoles and Skyline" below). Each route sends to that component's ClusterIP Service. Every response carries
   `Strict-Transport-Security: max-age=31536000`. Every request gets `X-Forwarded-Proto: https`, overwriting what the
   client sent, so the services' proxy-header parsing cannot be lied to.
 - **Never routed:** nova-metadata, RabbitMQ (and its management UI), MariaDB, memcached.
@@ -1098,12 +1098,13 @@ off in `componentValues.nova.manifests` has no route, and another `console_kind`
 leaves the host network while `publicEndpoints` is on. The guest side of spice and serial (libvirt, images) is nova's
 own configuration and is not changed here.
 
-With Skyline selected, `skyline.<baseDomain>` serves its dashboard. Skyline forwards API calls to the services' internal
-addresses, so this one name reaches every API in the catalog, for whoever has a token. Its session cookies are not marked
-`Secure` and Skyline has no setting for that; `Strict-Transport-Security` keeps a browser that has visited on HTTPS.
+Skyline is made public only with `publicEndpoints.skyline.enabled: true` (default `false`; refused when Skyline is not
+selected). Turning it on means that `skyline.<baseDomain>` forwards calls to the internal addresses of the APIs, so everyone
+with a valid token reaches them through this name, and that its session cookies are not marked `Secure` (read in upstream's
+source for 2026.1; HTTPS and HSTS still apply).
 
 **The console link.** The Openstack resource publishes where to open the console as `status.url` (button text `status.urlLabel`): `console.url`, else
-`https://horizon.<baseDomain>` once the routes above exist, or `https://skyline.<baseDomain>` with Skyline and no Horizon. To open it in a project, set its id and the address becomes Horizon's project switch:
+`https://horizon.<baseDomain>` once the routes above exist, or `https://skyline.<baseDomain>` with a public Skyline and no Horizon. To open it in a project, set its id and the address becomes Horizon's project switch:
 
 ```yaml
 spec:

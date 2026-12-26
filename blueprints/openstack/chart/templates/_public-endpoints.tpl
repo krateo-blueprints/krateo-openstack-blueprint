@@ -5,7 +5,8 @@
 
 {{- /* The routes of the SELECTED components, each with its hostname, as a JSON array. Ordered as the table is, so the
        render is deterministic. A route exists only for what the component's chart deploys: a `switches` entry set to
-       false in componentValues.<component>.manifests drops it, and a `console` route (nova's proxies) is kept only for
+       false in componentValues.<component>.manifests drops it, an `optIn` route exists only with
+       publicEndpoints.<optIn>.enabled, and a `console` route (nova's proxies) is kept only for
        the configured console.console_kind, on the port componentValues moves that proxy to. */ -}}
 {{- define "osh.publicRoutes" -}}
 {{- $top := index . 0 -}}
@@ -19,6 +20,9 @@
 {{- range $s := $r.switches | default list -}}
 {{- $manifests := $own.manifests | default dict -}}
 {{- if and (hasKey $manifests $s) (not (index $manifests $s)) -}}{{- $keep = false -}}{{- end -}}
+{{- end -}}
+{{- with $r.optIn -}}
+{{- if not (index $pe . | default dict).enabled -}}{{- $keep = false -}}{{- end -}}
 {{- end -}}
 {{- $route := deepCopy $r -}}
 {{- if $r.console -}}
@@ -149,6 +153,9 @@
 {{- end -}}
 {{- if not ((($pe.tls | default dict).issuerRef | default dict).name) -}}
 {{- fail "\n\npublicEndpoints.enabled is true but publicEndpoints.tls.issuerRef.name is empty. The Gateway's certificate is issued by cert-manager from that issuer (e.g. Krateo's krateo-selfsigned-ca ClusterIssuer, or an ACME issuer): name one.\n" -}}
+{{- end -}}
+{{- if and ($pe.skyline | default dict).enabled (not (has "skyline" (splitList " " (include "osh.selected" (list $top))))) -}}
+{{- fail "\n\npublicEndpoints.skyline.enabled is true but Skyline is not among the selected components, so there is nothing to make public. Select skyline, or leave publicEndpoints.skyline.enabled out.\n" -}}
 {{- end -}}
 {{- $np := $pe.networkPolicy | default dict -}}
 {{- if and $np.enabled (not $np.nodeCIDRs) -}}
