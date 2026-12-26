@@ -218,6 +218,8 @@ publicEndpoints:
     # REQUIRED when enabled: the CIDRs the nodes' own addresses come from. neutron's agents, nova-compute, libvirt and
     # openvswitch run on the host network, so their traffic to RabbitMQ, placement and the APIs arrives from node
     # addresses, which no pod selector matches; without this the compute plane loses its message bus.
+    # Also list the address a node uses towards its own pods, if the network plugin gives it one from the pod range: one
+    # /32 per node, never the whole pod range (README, "nodeCIDRs").
     nodeCIDRs:
     # Namespaces whose pods may reach this namespace's pods, e.g. the one running the OpenStack KOG operators (they
     # call the internal endpoints). Empty: none.

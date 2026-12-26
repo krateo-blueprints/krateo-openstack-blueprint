@@ -994,7 +994,7 @@ spec:
         name: krateo-selfsigned-ca         # any cert-manager ClusterIssuer (or kind: Issuer)
     networkPolicy:
       nodeCIDRs:
-        - 192.168.10.0/24                  # your nodes' address range (example)
+        - 192.168.10.0/24                  # your nodes' address range (example); see "nodeCIDRs" below
       allowNamespaces:
         - krateo-system                    # e.g. where the OpenStack KOG operators run
 ```
@@ -1032,7 +1032,12 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 - **An ingress NetworkPolicy for the install namespace.** It denies everything by default, then allows:
   - this namespace;
   - `nodeCIDRs`. These are required: neutron's agents, nova-compute, libvirt and openvswitch run on the host network,
-    so their traffic arrives from node addresses;
+    so their traffic arrives from node addresses. List every address a node sends from. Many network plugins give each
+    node a second one, from the pod range (often the first address of the node's pod range, on an interface such as
+    `cni0`), and a node uses it to reach the pods it runs itself. If it is missing, the agents on the node that runs
+    RabbitMQ never become Ready (`RabbitMQ sockets not Established`). Add these as single addresses (`10.244.2.1/32`),
+    never the whole pod range: that would let every pod in. To see the address, run `ip route get <pod IP>` on the node
+    that runs the pod and read `src`;
   - the Gateway's proxy pods, to the routed backends' ports;
   - the internet, to the proxy pods only;
   - `allowNamespaces`.
