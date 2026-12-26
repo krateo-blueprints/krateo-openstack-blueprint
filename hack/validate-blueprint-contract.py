@@ -11,7 +11,7 @@ contract's own validator (krateo-platformops/blueprint-contract) is the authorit
   4. an address set by the deployment is published unchanged, and console.url wins for the deep link;
   5. without a public address the descriptor is the stanza, unchanged (the positive control of 3);
   6. without Horizon, Keystone's address is still the installation's, the deep link is Skyline's when it is public, and
-     what only Horizon serves keeps its placeholder; with a Skyline that is not public, nothing is replaced.
+     what only Horizon serves keeps its placeholder; with a Skyline that is not public, only Keystone's address is replaced.
 
 Usage: hack/validate-blueprint-contract.py [repo-root]
 """
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as td:
     check(got == ("https://own.test/{project}", want[1], "https://notexample.com/out"), f"a deployment's own addresses stay: {got}")
     stock = addresses(stanza)
     got = addresses(descriptor(chart, {**PUBLIC, "enabled": ["keystone", "skyline"]}, td))
-    check(got == stock, f"with a Skyline that is not public and no Horizon, nothing is replaced: {got}")
+    check(got == (stock[0], want[1], stock[2]), f"with a Skyline that is not public and no Horizon: {got}")
     public_skyline = {"publicEndpoints": dict(PUBLIC["publicEndpoints"], skyline={"enabled": True})}
     got = addresses(descriptor(chart, {**public_skyline, "enabled": ["keystone", "skyline"]}, td))
     check(got == ("https://skyline.cloud.test/", want[1], stock[2]), f"with Skyline and no Horizon: {got}")

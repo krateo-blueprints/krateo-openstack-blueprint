@@ -2432,7 +2432,7 @@ nodeLabelPreconditions:
 # installation's own: the deep link with console.url when it is set; otherwise, with publicEndpoints
 # on, Keystone's address with https://keystone.<baseDomain>, and the deep link and the logout with
 # https://horizon.<baseDomain> (without Horizon, the deep link with https://skyline.<baseDomain> when
-# publicEndpoints.skyline.enabled; with Skyline selected, no Horizon and that off, nothing is replaced).
+# publicEndpoints.skyline.enabled).
 # An address set here to anything else is published as it is. Without a public address the
 # placeholder remains.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you

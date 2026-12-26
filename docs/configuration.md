@@ -555,7 +555,7 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 The deep link is `console.url` when it is set. Otherwise, with `publicEndpoints` on, Keystone's address is under
 `https://keystone.<baseDomain>`, and the deep link and the logout are under `https://horizon.<baseDomain>`. Without Horizon,
 the deep link is `https://skyline.<baseDomain>/` when `publicEndpoints.skyline.enabled` (it carries no project), and the logout
-keeps its placeholder; with Skyline selected and that off, every address keeps its placeholder. An address you set to anything else is published as it is. Without a public address the placeholder remains. Set
+keeps its placeholder. An address you set to anything else is published as it is. Without a public address the placeholder remains. Set
 `blueprint.owner`, `identity.keycloak.client.realmRef` and `ticketing.routing.queue` to names that exist where you install.
 
 | Key | Shape | Purpose |
