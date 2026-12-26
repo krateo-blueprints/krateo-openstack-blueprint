@@ -126,7 +126,7 @@
                 {
                   "name": "compute-tier-guard",
                   "title": "Provision the compute tier only with approval",
-                  "description": "The full profile (compute tier) must carry the approval annotation, and only a holder of approve-compute-tier may set or change it.",
+                  "description": "The approval for the compute tier applies to the profiles full and full-strict, and to component lists that include Nova. Only a holder of approve-compute-tier may set or change the approval annotation.",
                   "enforcement": "abac",
                   "aggregateTo": [
                     "operator",
@@ -153,14 +153,14 @@
                         "Openstack"
                       ]
                     },
-                    "celExpression": "(!has(object.spec.profile) || object.spec.profile != 'full' || (has(object.metadata.annotations) && 'openstack.krateo.io/compute-approved' in object.metadata.annotations)) && (!has(object.metadata.annotations) || !('openstack.krateo.io/compute-approved' in object.metadata.annotations) || (oldObject != null && has(oldObject.metadata.annotations) && 'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations && oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] == object.metadata.annotations['openstack.krateo.io/compute-approved']) || authorizer.group('approvals.openstack.krateo.io').resource('computetiers') .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())",
-                    "message": "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
+                    "celExpression": "(!((has(object.spec.profile) && object.spec.profile == 'full') || (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ? !object.spec.enabled.all(c, c in [ 'aodh', 'barbican', 'blazar', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance', 'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari', 'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns', 'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) : has(object.spec.profile) && object.spec.profile != 'identity')) || (has(object.metadata.annotations) && 'openstack.krateo.io/compute-approved' in object.metadata.annotations) || (oldObject != null && !(has(object.spec.profile) && object.spec.profile == 'full') && (has(object.spec.profile) ? object.spec.profile : 'identity') == (has(oldObject.spec.profile) ? oldObject.spec.profile : 'identity') && (has(object.spec.enabled) && object.spec.enabled != null ? object.spec.enabled : []) == (has(oldObject.spec.enabled) && oldObject.spec.enabled != null ? oldObject.spec.enabled : []))) && (!has(object.metadata.annotations) || !('openstack.krateo.io/compute-approved' in object.metadata.annotations) || (oldObject != null && has(oldObject.metadata.annotations) && 'openstack.krateo.io/compute-approved' in oldObject.metadata.annotations && oldObject.metadata.annotations['openstack.krateo.io/compute-approved'] == object.metadata.annotations['openstack.krateo.io/compute-approved']) || authorizer.group('approvals.openstack.krateo.io').resource('computetiers') .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())",
+                    "message": "Selecting the compute tier (profile full or full-strict, or a component list that includes Nova) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
                   }
                 },
                 {
                   "name": "approve-compute-tier",
                   "title": "Approve the compute tier",
-                  "description": "Set or change the annotation openstack.krateo.io/compute-approved, which the full profile needs.",
+                  "description": "Set or change the annotation openstack.krateo.io/compute-approved, which selecting the compute tier needs.",
                   "enforcement": "rbac",
                   "aggregateTo": [
                     "org-admin"
@@ -209,6 +209,28 @@
           "items": {
             "type": "string",
             "minLength": 1
+          }
+        }
+      }
+    },
+    "orderLimits": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Settings the platform can limit. With enabled, a user who may not update ordersettings.approvals.openstack.krateo.io sets or changes only the released fields of an Openstack object.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Render the limit. Off by default."
+        },
+        "allowedFields": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The released fields: dotted paths under spec. A path releases the field and everything below it.",
+          "items": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^[A-Za-z0-9_-]+([.][A-Za-z0-9_-]+)*$"
           }
         }
       }

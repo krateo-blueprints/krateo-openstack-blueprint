@@ -55,6 +55,8 @@ Horizon logs in as `admin` with the install's generated password (domain `Defaul
 
 - `profile: full` (or `spec.enabled: [...]`) brings up the compute plane — needs an amd64
   cluster with the OVS kernel module; see the repo-root `quickstart-compute.md`.
+  The profiles `full` and `full-strict`, and component lists that include Nova, need the
+  [compute-tier approval](../../README.md#the-compute-tier-needs-an-approval).
 - Per-component overrides go under `spec.componentValues.<name>` — see
   [../../docs/configuration.md](../../docs/configuration.md).
 - To drive the components individually instead, see [../01-identity.yaml](../01-identity.yaml)

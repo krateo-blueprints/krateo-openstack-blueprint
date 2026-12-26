@@ -1,0 +1,9 @@
+# openstack-capabilities, orderLimits: off renders nothing of it; on renders the policy, its binding and the role; the
+# schema refuses an empty or malformed list; and the rendered expression decides one order per field of the umbrella's
+# schema, with wrong expressions shown to be noticed. The approval for the compute tier applies to the profiles full and
+# full-strict, and to component lists that include Nova: the guard's list is derived from components[].deps.
+name: "Settings the platform can limit, and the approval for the compute tier"
+job: capability-roles
+order: 11
+run: |
+  python3 hack/validate-order-limits.py .
