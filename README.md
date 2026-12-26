@@ -2494,6 +2494,24 @@ From 0.3.72:
 - **manila's bootstrap now waits for keystone, glance, nova and manila-api.** So the umbrella creates manila after
   glance and nova. glance's storage-init and octavia's bootstrap now wait for keystone.
 
+### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
+
+Up to 0.3.83 Horizon's Service took NodePort 31000 of every node by default. From 0.3.84 it is `ClusterIP`, so that way in is gone
+after the upgrade. If you use it, set this on the `Openstack` resource **before** you upgrade:
+
+```yaml
+spec:
+  componentValues:
+    horizon:
+      network:
+        dashboard:
+          service:
+            type: NodePort
+```
+
+A `type` you have already set stays. Without the NodePort, `kubectl -n openstack port-forward svc/horizon-int 8080:80` opens Horizon
+at `http://localhost:8080`.
+
 ### Upgrading to 0.3.75: APIs run two replicas, and every pod requests resources
 
 This upgrade adds pods and starts reserving capacity (#286, #283). See "Cluster size" above for the totals. Check
