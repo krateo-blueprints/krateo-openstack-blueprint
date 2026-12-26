@@ -17,11 +17,11 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 
 ## Summary
 
-- **60 distinct images** across 39 published charts.
-- **By registry:** docker.io 8, ghcr.io 11, quay.io 41.
-- **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 6.
+- **59 distinct images** across 39 published charts.
+- **By registry:** docker.io 7, ghcr.io 11, quay.io 41.
+- **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 3. **Declared in `images.tags`, rendered by neither:** 6.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 42, commit 3, version 14, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 42, commit 3, version 13, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -53,7 +53,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `docker.io/powerdns/pdns-auth-49:4.9.18` | version | PowerDNS | yes | linux/amd64, linux/arm64/v8 | powerdns (d) |
 | `docker.io/prom/mysqld-exporter:v0.12.1` | version | Prometheus project | yes | linux/amd64 | mariadb (x) |
 | `docker.io/rabbitmq:3.13.7-management` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), glance (m), heat (d), ironic (d), keystone (m), magnum (d), manila (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), tacker (d), trove (d), watcher (d) |
-| `docker.io/xrally/xrally-openstack:2.0.0` | version | OpenStack Rally project | yes | linux/amd64 | blazar (m), cinder (m), freezer (x), glance (m), heat (m), keystone (m), mistral (m), neutron (m), nova (m), octavia (x), trove (m), watcher (m), zaqar (x) |
 | `ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | barbican (d) |
 | `ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261223` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | ceilometer (d) |
 | `ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | cloudkitty (d) |
@@ -116,7 +115,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `docker.io/otel/` | OpenTelemetry project | github.com/open-telemetry/opentelemetry-collector-releases (the otelcol-k8s distribution, openstack-monitoring's collector, issue 312) |
 | `docker.io/powerdns/` | PowerDNS | github.com/PowerDNS/pdns |
 | `docker.io/prom/` | Prometheus project | github.com/prometheus/mysqld_exporter |
-| `docker.io/xrally/` | OpenStack Rally project | opendev.org/openstack/rally-openstack |
 | `ghcr.io/krateo-blueprints/images/` | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | hack/image-build.yaml: opendev.org/openstack/openstack-helm-images' Dockerfiles at a pinned commit, with one extra Python package (masakari, cloudkitty, issue 463); OpenStack-Helm's barbican and Kolla's gnocchi builds (gnocchi only, replacing upstream's unpullable images, issues 115 and 117), minus compile-time Debian packages (issue 454) hack/image-mirror.yaml: byte-for-byte copies, by digest, of an upstream image whose tag was re-pushed (redis 7.2.17, Docker Official Images), under a dated tag that is never moved |
 | `ghcr.io/openstack-exporter/` | openstack-exporter project | github.com/openstack-exporter/openstack-exporter (openstack-monitoring, issue 312) |
 | `ghcr.io/vexxhost/` | VEXXHOST | github.com/vexxhost/netoffload |

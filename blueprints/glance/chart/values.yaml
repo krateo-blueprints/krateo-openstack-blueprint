@@ -799,7 +799,6 @@ images:
     ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    test: docker.io/xrally/xrally-openstack:2.0.0
 keep_pvc: true
 labels:
   api:
@@ -833,7 +832,6 @@ manifests:
   job_storage_init: true
   network_policy: false
   pdb_api: true
-  pod_rally_test: false
   pvc_images: true
   secret_db: true
   secret_ingress_tls: false

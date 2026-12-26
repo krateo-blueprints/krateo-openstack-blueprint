@@ -1,0 +1,15 @@
+# The Rally helm test pod is removed (#330): its image is Ubuntu 18.04, past end of support.
+component: watcher
+issue: 330
+reason: >-
+  Upstream declares a Rally helm test on xrally-openstack 2.0.0 (Ubuntu 18.04, past end of support, 11 CRITICAL
+  findings; the newest release has more). Nothing in this repository runs helm test.
+assertions:
+  - file: templates/pod-rally-test.yaml
+    removed: true
+    why: >-
+      A re-vendor that copies the template back brings the pod, which needs images.tags.test and the switch.
+  - file: values.yaml
+    absent: xrally/xrally-openstack
+    why: >-
+      Restoring images.tags.test puts an end-of-support image back into the inventory and the image scan.

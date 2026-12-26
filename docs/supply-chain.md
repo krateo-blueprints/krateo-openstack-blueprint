@@ -64,6 +64,8 @@ Trivy 0.76.1, linux/amd64, run 44188443677.
 
 Since 2026-12-26 ironic's HTTP server runs `docker.io/library/nginx:1.30.6` in place of `nginx:1.13.3` (#329).
 
+Since 2026-12-26 no chart has the Rally test pod or its `xrally-openstack` image (#330).
+
 Since 2026-12-24 every `image_repo_sync` names `docker:29.10.2-cli` instead of the two Docker images above (#331).
 
 Every finding is in `hack/image-cve-allowlist.yaml` with its measured facts and a shared expiry, 2027-02-15. That
