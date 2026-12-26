@@ -13,6 +13,9 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Traffic inside the cluster.** README, "Public endpoints": the blueprint does not encrypt traffic between the services
+  (#311); what to check when the network plugin does it.
+
 - **MariaDB: an answered commit survives a crash of the node.** The chart runs one server but kept OpenStack-Helm's values for three
   (`innodb_flush_log_at_trx_commit=2`, `innodb_doublewrite=0`). In a test 19 of 20 power cuts under load lost answered commits, and a half written
   page kept the server from starting in 4 of 5 cases. With both at 1 nothing was lost in 20 cuts and all 5 pages were repaired. One connection
