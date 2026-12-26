@@ -201,8 +201,8 @@ kubectl create namespace openstack-system
 #   - the way from 0.3.83 to 0.3.84, back and again, with a server running. Each move settled in 8 to 10 minutes. The server
 #     answered all the time and was not rebooted, the databases kept their pods, and the APIs were without an answer for 4
 #     seconds at most. 0.3.82 to 0.3.83 and back: 2026-12-25. 0.3.77 to 0.3.82 and back: 2026-12-24;
-#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed with
-#     more than 16 public services, so not with full-strict or full either (#596).
+#   - NOT run at 0.3.84: several physical nodes, OIDC federation, console.requiresAcr. publicEndpoints cannot be installed at
+#     0.3.84 or before (#596).
 #
 # What 0.3.76 has actually been run through (2026-12-16), stated so you know what is NOT covered. All on zonal GKE
 # clusters of 3 x n2-standard-16 (control plane) and 1 x n2-standard-8 with nested virtualization (compute), node MTU
@@ -1047,9 +1047,9 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
 move to `https://horizon.<baseDomain>`.
 
-**Up to 0.3.84 this works with at most 16 public services only**, so not with `full-strict` or `full`. The Gateway API
-admits 16 hostnames per HTTPRoute; the redirect route names every service, the API server refuses it
-(`spec.hostnames: Too many`), and the first install never succeeds (#596).
+**Up to 0.3.84 this cannot be installed** (#596). The port in each public address becomes the text `%!f(int64=443)`, so
+Keystone refuses the address and the jobs `<component>-ks-endpoints` never complete. With more than 16 public services the
+API server also refuses the route that redirects HTTP to HTTPS (`spec.hostnames: Too many`).
 
 **Not verified on a cluster yet** beyond that. `hack/validate-public-endpoints.py` checks the rendered objects and every
 component chart rendered with the values the orchestrator gives it. A release run still has to show:

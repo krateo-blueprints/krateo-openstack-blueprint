@@ -1,0 +1,7 @@
+# helm reads a chart's own numbers as decimals; a Composition's numbers reach the chart as whole numbers. Every component
+# chart is rendered both ways and must come out the same. With the old port formatting put back, the check must fail (#311).
+name: "Numbers from a Composition render like chart defaults"
+job: capability-roles
+order: 496
+run: |
+  python3 hack/validate-whole-numbers.py .

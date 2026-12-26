@@ -37,5 +37,7 @@ return: |
 {{- $endpointMap := index $context.Values.endpoints $typeYamlSafe }}
 {{- $endpointPortMAP := index $endpointMap.port $port }}
 {{- $endpointPort := index $endpointPortMAP $endpoint | default ( index $endpointPortMAP "default" ) }}
-{{- printf "%1.f" $endpointPort -}}
+{{- /* Krateo (#311): int64, not printf "%1.f". helm reads a chart's own values as float64, but a value set through a
+       Composition reaches the chart as an int64, and "%1.f" of that is the text %!f(int64=443). */ -}}
+{{- printf "%d" (int64 $endpointPort) -}}
 {{- end -}}
