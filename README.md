@@ -413,6 +413,8 @@ kubectl apply -f "$OS"
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
 brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
+["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
 #### `profile: full-strict` — full, minus what needs provisioning you must do yourself
 
@@ -1011,6 +1013,90 @@ so it re-renders them unchanged apart from adding `keep`, and step 1 then takes 
 The ownership decision is in `templates/_capabilities.tpl`. `hack/validate-capability-roles.py`
 checks it against owned, foreign, absent and partly taken-over objects, and checks that the
 umbrella renders none of them on its own.
+
+### The compute tier needs an approval
+
+The approval for the compute tier applies to the profiles `full` and `full-strict`, and to component lists that include
+Nova, directly or through another component (`octavia`, `manila`, `trove` and `cyborg` bring it). Such an `Openstack`
+object carries the annotation `openstack.krateo.io/compute-approved`:
+
+```yaml
+metadata:
+  annotations:
+    openstack.krateo.io/compute-approved: "yes"
+```
+
+Only a user with the capability `approve-compute-tier` may set or change it: `update` on `computetiers` in the API group
+`approvals.openstack.krateo.io`, the ClusterRole `openstack-approve-compute-tier`. A cluster administrator holds it
+already, and it is aggregated into `org-admin`. To grant it to somebody else, next to the role that lets them provision:
+
+```sh
+kubectl -n openstack create rolebinding compute-approver --clusterrole=openstack-approve-compute-tier --user=<who>
+```
+
+A list in `spec.enabled` wins over the profile; `profile: full` asks for the annotation whatever the list holds. With
+`profile: full-strict` or a list, an update that leaves `profile` and `enabled` as they are does not ask for it.
+
+## Settings the platform can limit
+
+`openstack-capabilities` has a new option, off by default. When it is on, users without the additional right can set or
+change only the released fields of an `Openstack` object. Turn it on once per cluster:
+
+```yaml
+# values-limits.yaml
+orderLimits:
+  enabled: true
+  # Dotted paths under spec. These are the chart's default; a list given here replaces it.
+  allowedFields:
+    - profile
+    - enabled
+    - blueprintContract.ticketing.category
+    - blueprintContract.ticketing.subcategory
+    - blueprintContract.ticketing.routing.defaultPriority
+```
+
+```sh
+helm upgrade --install openstack-capabilities \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-capabilities --version ${BP_VERSION} \
+  --namespace openstack-system -f values-limits.yaml
+```
+
+With it on, for a user who does not hold the right below:
+- a new object may set the released fields. Every other field of `spec` is left out, carries the value the API server
+  fills in when it is left out, or is empty as described below;
+- an update may change the released fields. Every other field stays as it is, including one that somebody with the right
+  set;
+- an update that leaves `spec` alone always passes: labels, annotations, finalizers, and the move of an object to another
+  blueprint version. Status is not looked at.
+
+**An empty value counts as not set.** `{}` does, for any field the schema declares. `""` and `[]` do where the field's
+default is empty or it has none, so `ociRepo: ""` is a change and `console.url: ""` is not. Emptying a value that is set
+is a change, and `null` is not an empty value. Under `componentValues` only `componentValues: {}` itself counts.
+
+A path releases the field and everything below it, so `componentValues.nova` releases all of nova's settings. A path does
+not reach into a list or below a single value. A field that a later release adds is not released until you list it.
+The approval for the compute tier (above) applies whether or not the option is on.
+
+**Granting the right.** The option renders the ClusterRole `openstack-order-settings`: `update` on `ordersettings` in the
+API group `approvals.openstack.krateo.io`. No API serves that resource; it exists to be granted. It is aggregated into no
+predefined role. A cluster administrator holds it already; bind it for anybody else, in a namespace or everywhere, next
+to the role that lets them provision:
+
+```sh
+kubectl -n team-a create rolebinding order-settings --clusterrole=openstack-order-settings --group=platform-operators
+```
+
+**What is not covered.**
+- The per-component objects (`keystones`, `novas` and the others) and the `compositiondefinitions`: controllers write
+  them. Who else may write them is decided by your RBAC.
+- Labels and annotations of the `Openstack` object.
+- Deleting an object.
+
+Install `openstack-capabilities` at the version of the blueprint: the values the API server fills in come from the
+blueprint's schema, and an older chart does not know a default that a newer release added.
+
+Turning the option off (`orderLimits.enabled: false`, and upgrade) removes the policy, its binding and the role; they do
+not carry `helm.sh/resource-policy: keep`. So does uninstalling the chart.
 
 ## Public endpoints: the APIs and Horizon over HTTPS (#311)
 
@@ -2593,7 +2679,8 @@ that the cluster has room before you apply it:
 ## Configure
 
 For anything between the profiles, set **`spec.enabled`** to an explicit component list — it
-overrides `profile` and is expanded to its **transitive dependency closure**:
+overrides `profile` and is expanded to its **transitive dependency closure** (a list that includes Nova needs the
+[compute-tier approval](#the-compute-tier-needs-an-approval)):
 
 ```yaml
 apiVersion: composition.krateo.io/v0-3-8   # derived from the chart version (0.3.8 -> v0-3-8)
