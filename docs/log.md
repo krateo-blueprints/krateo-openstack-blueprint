@@ -13,6 +13,11 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **MariaDB: an answered commit survives a crash of the node.** The chart runs one server but kept OpenStack-Helm's values for three
+  (`innodb_flush_log_at_trx_commit=2`, `innodb_doublewrite=0`). In a test 19 of 20 power cuts under load lost answered commits, and a half written
+  page kept the server from starting in 4 of 5 cases. With both at 1 nothing was lost in 20 cuts and all 5 pages were repaired. One connection
+  writes about half as many commits per second, 32 connections about 5 % fewer. The update restarts MariaDB once.
+
 - **README for 0.3.85.** `BP_VERSION` is 0.3.85, with what it was run through on 2026-12-26: a complete new installation, the way from 0.3.84 to 0.3.85,
   back and again, and a new installation with `publicEndpoints`. The KOG set is the one of 0.3.84.
 
