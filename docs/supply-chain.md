@@ -66,6 +66,8 @@ Since 2026-12-26 ironic's HTTP server runs `docker.io/library/nginx:1.30.6` in p
 
 Since 2026-12-26 no chart has the Rally test pod or its `xrally-openstack` image (#330).
 
+Since 2026-12-26 memcached is the official `docker.io/library/memcached:1.6.45` in place of airshipit's 1.6.32 (#333).
+
 Since 2026-12-24 every `image_repo_sync` names `docker:29.10.2-cli` instead of the two Docker images above (#331).
 
 Every finding is in `hack/image-cve-allowlist.yaml` with its measured facts and a shared expiry, 2027-02-15. That

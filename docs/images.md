@@ -18,7 +18,7 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 ## Summary
 
 - **59 distinct images** across 39 published charts.
-- **By registry:** docker.io 7, ghcr.io 11, quay.io 41.
+- **By registry:** docker.io 8, ghcr.io 11, quay.io 40.
 - **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 3. **Declared in `images.tags`, rendered by neither:** 6.
 - **Not pullable anonymously:** 0.
 - **Pinned by tag form:** dated 42, commit 3, version 13, digest 1. **Not pinned, waived:** 0.
@@ -48,6 +48,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | --- | --- | --- | --- | --- | --- |
 | `docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830` | digest | Bitnami (Broadcom) | yes | linux/amd64, linux/arm64 | libvirt (x) |
 | `docker.io/docker:29.10.2-cli` | version | Docker Official Images | yes | linux/amd64, linux/arm/v6, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), gnocchi (x), heat (x), horizon (x), ironic (x), keystone (x), libvirt (x), magnum (x), manila (x), mariadb (x), memcached (x), mistral (x), neutron (x), nova (x), octavia (x), openvswitch (x), placement (x), powerdns (x), rabbitmq (x), redis (x), swift (x), trove (x), watcher (x), zaqar (x) |
+| `docker.io/library/memcached:1.6.45` | version | Docker Official Images | yes | linux/386, linux/amd64, linux/arm/v5, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | memcached (d) |
 | `docker.io/library/nginx:1.30.6` | version | Docker Official Images | yes | linux/386, linux/amd64, linux/arm/v5, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | ironic (d) |
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.18` | version | PowerDNS | yes | linux/amd64, linux/arm64/v8 | powerdns (d) |
@@ -85,7 +86,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/mariadb:11.4.8-noble` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mariadb (x) |
 | `quay.io/airshipit/mariadb:ubuntu_noble-20261030` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mariadb (d), powerdns (d) |
 | `quay.io/airshipit/masakari-monitors:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | masakari (m) |
-| `quay.io/airshipit/memcached:1.6.32` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | memcached (d) |
 | `quay.io/airshipit/mistral:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mistral (d) |
 | `quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | neutron (d) |
 | `quay.io/airshipit/nova:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | nova (d) |
