@@ -48,7 +48,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | --- | --- | --- | --- | --- | --- |
 | `docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830` | digest | Bitnami (Broadcom) | yes | linux/amd64, linux/arm64 | libvirt (x) |
 | `docker.io/docker:29.10.2-cli` | version | Docker Official Images | yes | linux/amd64, linux/arm/v6, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), gnocchi (x), heat (x), horizon (x), ironic (x), keystone (x), libvirt (x), magnum (x), manila (x), mariadb (x), memcached (x), mistral (x), neutron (x), nova (x), octavia (x), openvswitch (x), placement (x), powerdns (x), rabbitmq (x), redis (x), swift (x), trove (x), watcher (x), zaqar (x) |
-| `docker.io/nginx:1.13.3` | version | Docker Official Images | yes | linux/amd64 | ironic (d) |
+| `docker.io/library/nginx:1.30.6` | version | Docker Official Images | yes | linux/386, linux/amd64, linux/arm/v5, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | ironic (d) |
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.18` | version | PowerDNS | yes | linux/amd64, linux/arm64/v8 | powerdns (d) |
 | `docker.io/prom/mysqld-exporter:v0.12.1` | version | Prometheus project | yes | linux/amd64 | mariadb (x) |

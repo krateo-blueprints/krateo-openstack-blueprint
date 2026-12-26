@@ -210,10 +210,10 @@ images:
     - linux/riscv64
     - linux/s390x
     digest: sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
-- image: docker.io/nginx:1.13.3
+- image: docker.io/library/nginx:1.30.6
   registry: docker.io
   repository: library/nginx
-  tag: 1.13.3
+  tag: 1.30.6
   tag_form: version
   used_by:
   - chart: ironic
@@ -221,12 +221,19 @@ images:
     keys:
     - ironic_pxe_http
   registry_facts:
-    observed: '2026-12-01'
+    observed: '2026-12-26'
     anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
+    media_type: application/vnd.oci.image.index.v1+json
     platforms:
+    - linux/386
     - linux/amd64
-    digest: sha256:788fa27763db6d69ad3444e8ba72f947df9e7e163bad7c1f5614f8fd27a311c3
+    - linux/arm/v5
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    - linux/riscv64
+    - linux/s390x
+    digest: sha256:42c68eab6f7e22611786a9fe1d1c019e275c50185bd54b8f75dc2b9184322703
 - image: docker.io/otel/opentelemetry-collector-k8s:0.165.0
   registry: docker.io
   repository: otel/opentelemetry-collector-k8s
