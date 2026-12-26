@@ -1051,6 +1051,18 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   The policies select every pod that lacks the label `krateo.io/networkpolicy-exempt`. A pod given that label is
   selected by none of them and is left unrestricted: an explicit, visible opt-out.
 
+**Traffic inside the cluster is not encrypted by the blueprint.** HTTPS ends at the Gateway. From there, and between the
+services, MariaDB, RabbitMQ and Memcached, traffic is plain. The NetworkPolicy above limits who can connect; it encrypts
+nothing. If your network between the nodes is not trusted, use the encryption of your network plugin (several offer
+WireGuard). Check three things in its documentation first:
+- whether it covers pods on the host network and the nodes' own traffic. neutron's agents, nova-compute, libvirt and
+  openvswitch run there, and so do the VXLAN packets of the servers' networks;
+- that traffic between two pods on the same node usually stays plain;
+- the MTU: encryption takes bytes from each packet. When it covers the VXLAN packets, set `network.underlayMTU` to what
+  is left.
+
+We have not tested an installation with such encryption.
+
 **Turning it on for an existing install** changes the values of every component it touches once, so each runs a helm
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
 move to `https://horizon.<baseDomain>`.
