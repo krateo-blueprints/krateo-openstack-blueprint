@@ -682,6 +682,15 @@ for label, extra in SELECTIONS:
             if needle not in msg:
                 problems.append(f"{label}: the failure for a missing {withheld} does not "
                                 f"contain {needle!r} -- {why}. Got: {msg.strip()[:300]}")
+        # Both ways out within the first 600 bytes after "node labels missing": the reader gets the message as a
+        # Kubernetes event, cut at 1024 bytes behind about 300 bytes of the controllers' own prefix (measured
+        # 2026-12-27: the setting was cut off and the install inside a virtual cluster waited 30 min).
+        start = msg.find("node labels missing")
+        head = msg[start:start + 600].encode()[:600].decode("utf-8", "ignore") if start >= 0 else ""
+        for needle in ["kubectl label"] + (["controlPlaneNodeLabel"] if withheld == "openstack-control-plane=enabled" else []):
+            if needle not in head:
+                problems.append(f"{label}: the failure for a missing {withheld} does not carry {needle!r} within "
+                                "its first 600 bytes, so an event (cut at 1024 bytes) loses it")
         # The way out for nodes that cannot be labelled exists for the control-plane label only, so
         # the message names it there and nowhere else (it would send the reader the wrong way).
         hint = "controlPlaneNodeLabel" in msg
