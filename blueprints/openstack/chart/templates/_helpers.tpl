@@ -1299,7 +1299,21 @@ true
 {{- define "osh.nodeLabelMessage" -}}
 {{- $top := index . 0 -}}{{- $sel := index . 1 -}}{{- $missing := index . 2 -}}{{- $nodes := index . 3 | default list -}}
 {{- $tokens := splitList " " $missing | compact -}}
-{{- $lines := list "" (printf "node labels missing: none of the %d node(s) this release can see carries %d label(s) that the selected OpenStack components schedule their pods on." (len $nodes) (len $tokens)) "" -}}
+{{- /* The ways out come FIRST, the list of components and the reasons after: the message reaches the
+     reader as a Kubernetes event, cut at 1024 bytes, behind about 300 bytes the controllers put in
+     front. Measured 2026-12-27 inside a virtual cluster whose nodes carry only kubernetes.io/* labels:
+     the event ended after the kubectl line, and the setting that was the only way out was cut off.
+     hack/validate-node-label-preconditions.py keeps both ways out within the first 600 bytes. */ -}}
+{{- $lines := list "" (printf "node labels missing: none of the %d node(s) this release can see carries %d label(s) that the selected OpenStack components schedule their pods on: %s." (len $nodes) (len $tokens) (join " " $tokens)) "" -}}
+{{- $lines = append $lines "Label the nodes that should run them (the render then proceeds by itself on the next reconcile):" -}}
+{{- $lines = append $lines (printf "    kubectl label --overwrite nodes --all %s" (join " " $tokens)) -}}
+{{- /* Only when the CONTROL-PLANE label is among the missing ones: the other labels (compute, openvswitch, network node) have no such setting. */ -}}
+{{- $cpl := dig "scheduling" "controlPlaneNodeLabel" dict ($top.Values | default dict | toJson | fromJson) -}}
+{{- $cpt := printf "%s=%s" (get $cpl "key" | toString) (get $cpl "value" | toString) -}}
+{{- if has $cpt $tokens -}}
+{{- $lines = append $lines (printf "Or, if the nodes cannot be labelled (generated nodes that carry only kubernetes.io/* labels), choose a label they carry instead of %s on this object: spec.scheduling.controlPlaneNodeLabel, key and value, e.g. kubernetes.io/os and linux (the control plane then runs on every node with that label)." $cpt) -}}
+{{- end -}}
+{{- $lines = append $lines "" -}}
 {{- range $t := $tokens -}}
 {{- $who := list -}}
 {{- range $p := (include "osh.nodeLabelTable" $top | fromJsonArray) -}}
@@ -1312,23 +1326,8 @@ true
 {{- $lines = append $lines (printf "    %s  <- wanted by: %s" $t (join ", " ($who | sortAlpha))) -}}
 {{- end -}}
 {{- $lines = append $lines "" -}}
-{{- $lines = append $lines "Label the nodes that should run those components and this render proceeds by itself on the next reconcile, with nothing to re-run:" -}}
-{{- $lines = append $lines "" -}}
-{{- $lines = append $lines (printf "    kubectl label --overwrite nodes --all %s" (join " " $tokens)) -}}
-{{- $lines = append $lines "" -}}
 {{- $lines = append $lines "Label individual nodes instead if only some of them should run OpenStack, or deselect the components listed above through spec.enabled / spec.profile." -}}
 {{- $lines = append $lines "" -}}
-{{- /* Only when the CONTROL-PLANE label is among the missing ones: the other labels (compute, openvswitch, network node) have no such setting. */ -}}
-{{- $cpl := dig "scheduling" "controlPlaneNodeLabel" dict ($top.Values | default dict | toJson | fromJson) -}}
-{{- $cpt := printf "%s=%s" (get $cpl "key" | toString) (get $cpl "value" | toString) -}}
-{{- if has $cpt $tokens -}}
-{{- $lines = append $lines (printf "If these nodes cannot be labelled, choose a label they already carry instead of %s, by setting both fields on this object:" $cpt) -}}
-{{- $lines = append $lines "" -}}
-{{- $lines = append $lines "    spec:\n      scheduling:\n        controlPlaneNodeLabel:\n          key: kubernetes.io/os\n          value: linux" -}}
-{{- $lines = append $lines "" -}}
-{{- $lines = append $lines "The OpenStack control plane then runs on every node that carries that label (kubernetes.io/os=linux: every Linux node)." -}}
-{{- $lines = append $lines "" -}}
-{{- end -}}
 {{- $lines = append $lines "Nothing in the charts creates these labels. This render is refused rather than allowed to proceed because the resulting symptom is not reliably visible: a Deployment, StatefulSet or Job leaves a Pending pod saying \"node(s) didn't match Pod's node affinity/selector\", which names neither the label nor the chart, while a DaemonSet creates NO POD AT ALL -- desiredNumberScheduled=0, no Pending pod, no event. A 4-node profile=full install whose nodes carried only openstack-control-plane ran 227 pods and had no nova-compute, no libvirt and no openvswitch, with nothing anywhere reporting a problem." -}}
 {{- $lines | join "\n" -}}
 {{- end -}}
