@@ -2222,7 +2222,6 @@ images:
     nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
     nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:
   archive_deleted_rows:
     cron: 0 */1 * * *
@@ -2322,7 +2321,6 @@ manifests:
   pdb_metadata: true
   pdb_osapi: true
   pdb_novncproxy: true
-  pod_rally_test: false
   secret_db: true
   secret_db_api: true
   secret_db_cell0: true

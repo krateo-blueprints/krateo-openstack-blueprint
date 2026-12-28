@@ -37,7 +37,6 @@ labels:
 
 images:
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
     bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     heat_db_sync: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
@@ -1272,7 +1271,6 @@ manifests:
   job_rabbit_init: true
   pdb_api: true
   pdb_cfn: true
-  pod_rally_test: false
   network_policy: false
   secret_db: true
   secret_ingress_tls: false

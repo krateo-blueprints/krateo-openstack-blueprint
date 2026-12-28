@@ -31,9 +31,6 @@ sources:
   - prefix: docker.io/otel/
     publisher: OpenTelemetry project
     source: github.com/open-telemetry/opentelemetry-collector-releases (the otelcol-k8s distribution, openstack-monitoring's collector, issue 312)
-  - prefix: docker.io/xrally/
-    publisher: OpenStack Rally project
-    source: opendev.org/openstack/rally-openstack
   - prefix: ghcr.io/krateo-blueprints/images/
     publisher: this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies)
     source: >-

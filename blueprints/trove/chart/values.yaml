@@ -37,7 +37,6 @@ release_group: null
 
 images:
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
     db_init: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
     trove_db_sync: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261117
     db_drop: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
@@ -861,7 +860,6 @@ manifests:
   job_rabbit_init: true
   network_policy: false
   pdb_api: true
-  pod_rally_test: false
   secret_db: true
   secret_ingress_tls: false
   secret_keystone: true

@@ -12,7 +12,7 @@
 
 ---
 apiVersion: v2
-appVersion: "1.6.32"
+appVersion: "1.6.45"
 description: OpenStack-Helm Memcached
 name: memcached
 type: application

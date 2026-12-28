@@ -42,7 +42,6 @@ release_group: null
 
 images:
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     cinder_db_sync: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261117
     db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
@@ -1623,7 +1622,6 @@ manifests:
   job_ks_user: true
   job_storage_init: true
   pdb_api: true
-  pod_rally_test: false
   pvc_backup: false
   pvc_conversion: false
   network_policy: false

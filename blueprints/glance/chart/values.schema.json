@@ -111,7 +111,11 @@
           "type": "boolean"
         },
         "pod_rally_test": {
-          "type": "boolean"
+          "type": "boolean",
+          "enum": [
+            false
+          ],
+          "description": "Removed (#330): the Rally helm test pod and its image are gone. false is accepted for older Compositions; true is refused."
         },
         "pvc_images": {
           "type": "boolean"

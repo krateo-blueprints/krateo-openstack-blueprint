@@ -90,7 +90,7 @@ images:
   tags:
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
-    memcached: quay.io/airshipit/memcached:1.6.32
+    memcached: docker.io/library/memcached:1.6.45
 labels:
   server:
     node_selector_key: openstack-control-plane

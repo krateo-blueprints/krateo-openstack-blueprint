@@ -17,7 +17,7 @@ capabilities chart) is rendered twice: at its defaults, and with every `manifest
 on (each one alone when all of them together do not render, e.g. two backends that exclude each other). Every
 container, init container and ephemeral container image those renders contain is recorded, with the condition that
 renders it. Then each chart's `images.tags` is added: an image a chart declares but neither render reaches (an
-image_repo_sync job behind images.local_registry.active, a rally test) is still one an override can start, so it is
+image_repo_sync job behind images.local_registry.active) is still one an override can start, so it is
 recorded as `declared-only`. The union is the population; a render alone would miss the declared ones, and the
 declarations alone would miss an image a template writes literally.
 

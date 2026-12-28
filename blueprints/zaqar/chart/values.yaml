@@ -26,7 +26,6 @@ release_group: null
 
 images:
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
     bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
     db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
@@ -721,7 +720,6 @@ manifests:
   job_ks_service: true
   job_ks_user: true
   pdb_api: true
-  pod_rally_test: false
   secret_db: true
   secret_keystone: true
   secret_ks_etc: true
