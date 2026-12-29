@@ -17,6 +17,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   today, bind `openstack-privileged-fields` for them. Images from other registries need the setting
   `krateo-system/openstack-platform-limits`. During a version change, list the running version under
   `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
-  an empty text or an empty list at one of these fields is refused when it is rendered; remove the key.
+  an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
+  `True`/`False` settings take `"True"` or `"False"` in quotes; a bare `true` is refused. `conf.libvirt` is set only
+  by the platform.
 - **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
   the orders of earlier versions. Not yet tried inside a customer's own platform (a virtual cluster per customer).
