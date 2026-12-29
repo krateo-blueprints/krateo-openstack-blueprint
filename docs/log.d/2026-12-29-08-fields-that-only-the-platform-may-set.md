@@ -5,7 +5,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 ---
 - **Now:** some fields of an order belong to the platform, for example images and the chart repository. Only the
   umbrella's own controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them.
-  This is on by default in `openstack-capabilities`. README, "Fields that only the platform may set", lists the fields
+  Roles that allow every action on every resource, such as `cluster-admin`, hold the right as well. This is on by
+  default in `openstack-capabilities` and applies only where `openstack-capabilities` is installed. README, "Fields that only the platform may set", lists the fields
   and who may set each.
 - **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
 - Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
@@ -25,8 +26,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
   an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
   `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. An interface name
-  or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is set only by the
-  platform.
+  or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is one of these
+  fields.
   After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
   before any order is created. In our test on kind the policy refused 2 seconds after the first install and at once
   after an update or going back; wait for the refusal rather than a number of seconds.

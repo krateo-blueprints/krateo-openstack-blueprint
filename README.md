@@ -1107,8 +1107,9 @@ not carry `helm.sh/resource-policy: keep`. So does uninstalling the chart.
 ## Fields that only the platform may set
 
 Some fields of an order belong to the platform, for example images and the chart repository. Only the umbrella's own
-controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them. This is on by
-default in `openstack-capabilities`.
+controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them. Roles that allow
+every action on every resource, such as `cluster-admin`, hold the right as well. This is on by default in
+`openstack-capabilities` and applies only where `openstack-capabilities` is installed.
 
 Text fields are checked and quoted. A one-line value with a line break is refused.
 
@@ -1122,7 +1123,7 @@ these fields is refused when it is rendered; remove the key. Horizon's `True`/`F
 `"True"`/`"False"`, in any case, or a number, and are written as `True` or `False`; any other value is refused.
 neutron's `network.interface.tunnel`, libvirt's listen fields and `storage.ceph.sourceNamespace` refuse a value that no
 interface, address or namespace could have (a space, more than 15 signs for an interface, a capital for a namespace);
-empty stays valid. `conf.libvirt` is set only by the platform. After installing or updating
+empty stays valid. `conf.libvirt` is one of these fields. After installing or updating
 `openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
 before any order is created: the API server takes the policy up some seconds after it is installed. In our test on
 kind the policy refused 2 seconds after the first install and at once after an update or going back; wait for the
@@ -1353,7 +1354,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `Nova` and the others), that sets or changes a field of the platform, unless the sender may `update`
 `privilegedfields` in the API group `approvals.openstack.krateo.io` for that object. The ClusterRole
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
-`org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. An update that leaves a
+`org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
+action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
 field as it is passes, and so does removing one: the chart's default then applies. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
 field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
