@@ -13,6 +13,10 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Now:** chart scripts turn command tracing off around every command that carries a credential, as ks-user.sh
+  already did.
+- **Also:** hack/validate-no-traced-secrets.py, a check in CI, keeps it that way.
+
 - **What happened:** the images this repository builds used upstream's 2026-11-17 builder, whose constraints had
   keystonemiddleware 12.1.0 (the masakari and cloudkitty build logs show `keystonemiddleware==12.1.0`); barbican is
   upstream's 2026-11-17 build minus its compiler packages. OSSA-2026-052 affects keystonemiddleware before 12.1.1 (#617).
