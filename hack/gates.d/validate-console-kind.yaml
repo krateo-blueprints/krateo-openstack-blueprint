@@ -1,0 +1,8 @@
+# console_kind spice is refused while libvirt runs this blueprint's own image, whose QEMU has no SPICE support: nova
+# would fail every new server and a hard reboot would put existing ones in ERROR (measured 29 Dec 2026). The guard is
+# a template, so it holds without the schema and without publicEndpoints; an image of one's own lifts it.
+name: "SPICE consoles are refused while libvirt's image cannot run them"
+job: job-hooks
+order: 151
+run: |
+  bash hack/validate-console-kind.sh .

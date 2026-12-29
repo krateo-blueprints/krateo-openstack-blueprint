@@ -1,0 +1,21 @@
+{{- /*
+componentValues.nova.console.console_kind: spice is refused while libvirt runs this blueprint's own libvirt image.
+
+Measured on 29 Dec 2026 (0.3.86-dev.g765dca6, nova and libvirt 2026.1): the libvirt image this blueprint pins carries
+no SPICE support in QEMU (no spice or qxl module under /usr/lib/x86_64-linux-gnu/qemu/). With spice, nova-compute
+fails every new server ("unsupported configuration: spice graphics are not supported with this QEMU"), and a hard
+reboot of a server built under another console kind puts that server in ERROR, because nova writes its domain again
+with spice graphics. A refusal here costs one rendering; accepting it costs servers.
+
+A libvirt image of your own (componentValues.libvirt.images.tags.libvirt) lifts the refusal: whoever sets it vouches
+for its QEMU. Without publicEndpoints too, since nova and libvirt are affected either way.
+
+values.schema.json cannot relate two components' values, so this template is the guard, with or without the schema.
+hack/validate-console-kind.sh renders every case.
+*/ -}}
+{{- $cv := .Values.componentValues | default dict -}}
+{{- $kind := toString ((((index $cv "nova") | default dict).console | default dict).console_kind | default "") -}}
+{{- $image := toString (((((index $cv "libvirt") | default dict).images | default dict).tags | default dict).libvirt | default "") -}}
+{{- if and (eq $kind "spice") (eq $image "") -}}
+{{- fail "\n\ncomponentValues.nova.console.console_kind is spice, but the libvirt image this blueprint ships has no SPICE support in QEMU: nova-compute would fail every new server, and a hard reboot would put existing servers in ERROR.\n\nUse novnc (the default) or serial. Or set componentValues.libvirt.images.tags.libvirt to an image whose QEMU supports SPICE.\n" -}}
+{{- end -}}

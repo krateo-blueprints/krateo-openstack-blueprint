@@ -2989,6 +2989,8 @@ pod:
     # networking: it listens on 0.0.0.0 and reaches compute VNC servers at node IPs, which pods
     # route to. hack/validate-hostnetwork-services.py refuses any Service selecting a hostNetwork pod.
     novncproxy: false
+    # true keeps upstream's host network. publicEndpoints sets it to false, for the reason above.
+    spiceproxy: true
   use_fqdn:
     # The agent host is the node FQDN, else the Kubernetes node name when the FQDN
     # is empty (helm-toolkit.scripts.agent_host).

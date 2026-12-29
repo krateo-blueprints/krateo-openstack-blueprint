@@ -1,0 +1,17 @@
+component: nova
+issue: 327
+reason: >-
+  Upstream's serialproxy Service selects application "noa", so it has no endpoints and the serial
+  console cannot be reached. Upstream's spiceproxy Deployment is always on the host network, which
+  behind a Service gives the node's address a second reverse DNS name (#200); publicEndpoints
+  switches it to the pod network.
+assertions:
+  - file: templates/service-serialproxy.yaml
+    present: 'tuple $envAll "nova" "serial-proxy"'
+    why: >-
+      The selector must match the serialproxy pods, or the route to the Service answers nothing.
+  - file: templates/deployment-spiceproxy.yaml
+    present: ".Values.pod.useHostNetwork.spiceproxy"
+    why: >-
+      The switch publicEndpoints sets. A re-vendor that hard-codes the host network puts the node
+      back behind the Service.
