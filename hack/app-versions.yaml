@@ -46,9 +46,9 @@ charts:
   blueprints/libvirt/chart:
     source: measured
     image: libvirt
-    tag: 2026.1-ubuntu_noble-20261117
+    tag: 2026.1-ubuntu_noble-20261228
     version: "10.0.0"
-    how: "Trivy package list of that exact image, linux/amd64 (CI run 44192027861, 2026-11-17): libvirt-daemon, libvirt0 and libvirt-clients 10.0.0. Earlier, on the 2026-11-15 build of the series tag: libvirtd --version -> libvirtd (libvirt) 10.0.0 (GKE, 0.3.64)"
+    how: "docker run of that exact image, linux/amd64, digest sha256:6fb833ee361af0f44794f2e87c9d9cc92934cbce41a9ed76dee62761dcdd7da7 (OVH, 2026-12-29, #617): libvirtd --version -> libvirtd (libvirt) 10.0.0; dpkg: libvirt-daemon, libvirt0 and libvirt-clients 10.0.0-2ubuntu8.20. Earlier, the 20261117 build: Trivy package list (CI run 44192027861), 10.0.0"
   blueprints/magnum/chart:
     source: series
   blueprints/manila/chart:
@@ -56,9 +56,9 @@ charts:
   blueprints/mariadb/chart:
     source: measured
     image: mariadb
-    tag: ubuntu_noble-20261030
+    tag: ubuntu_noble-20261228
     version: "11.4.8"
-    how: "exec in the running pod of that exact image (GKE, blueprint 0.3.64 cold install, 2026-11-15): mariadbd --version -> Ver 11.4.8-MariaDB-ubu2404"
+    how: "docker run of that exact image, linux/amd64, digest sha256:d22f19c6e53d6353795c13a68529c460553442202e5f42a59a2902750ab0e2aa (OVH, 2026-12-29, #617): mariadbd --version -> Ver 11.4.8-MariaDB-ubu2404. Upstream's Dockerfile pins MARIADB_VERSION 1:11.4.8+maria~ubu2404, so the rebuild did not move it"
   blueprints/masakari/chart:
     source: series
   blueprints/memcached/chart:
@@ -92,9 +92,9 @@ charts:
   blueprints/openvswitch/chart:
     source: measured
     image: openvswitch_vswitchd
-    tag: ubuntu_noble-20261030
+    tag: ubuntu_noble-20261228
     version: "3.3.9"
-    how: "exec in the running pod of that exact image (GKE, blueprint 0.3.64 cold install, 2026-11-15): ovs-vswitchd --version -> ovs-vswitchd (Open vSwitch) 3.3.9"
+    how: "docker run of that exact image, linux/amd64, digest sha256:5797a3581539ef53ec3cca78640358b4976b4bbe0bf85e451b7f3653bba281b0 (OVH, 2026-12-29, #617): ovs-vswitchd --version -> ovs-vswitchd (Open vSwitch) 3.3.9"
   blueprints/placement/chart:
     source: series
   blueprints/powerdns/chart:

@@ -29,19 +29,19 @@ labels:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    test: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
+    bootstrap: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    test: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    swift_proxy: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_account: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_container: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_object: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_storage: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_storage_init: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    swift_ring_builder: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261117
-    ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
-    ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
-    ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261117
+    swift_proxy: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_account: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_container: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_object: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_storage: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_storage_init: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    swift_ring_builder: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
+    ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
+    ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
     image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: IfNotPresent
   local_registry:
