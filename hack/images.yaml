@@ -461,10 +461,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:32e9ee3edd2900b10efed209f8f9443ab2a6774fe2515c3ada8c269e946ff05d
-- image: ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261124
+- image: ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/barbican
-  tag: 2026.1-ubuntu_noble-20261124
+  tag: 2026.1-ubuntu_noble-20261229
   tag_form: dated
   used_by:
   - chart: barbican
@@ -478,11 +478,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:601224789dabd9d307ba90ea66b7de646de60138b98a85e06b302a6c3b49cb9c
-- image: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261223
+    digest: sha256:98b76bbc393732a875408d8af0e9005097611ddb4be968084ec2257bade95017
+- image: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/ceilometer
-  tag: 2026.1-ubuntu_noble-20261223
+  tag: 2026.1-ubuntu_noble-20261229
   tag_form: dated
   used_by:
   - chart: ceilometer
@@ -499,11 +499,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:20cdfd9af8af980249155d0edafdb1b5c3a638ffe4a7cd1361990ac2abee7b40
-- image: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124
+    digest: sha256:8c58505b0f5002043dc3d5ffaee00e282a26851d8e0f5903abc1b2cd6654ec66
+- image: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/cloudkitty
-  tag: 2026.1-ubuntu_noble-20261124
+  tag: 2026.1-ubuntu_noble-20261229
   tag_form: dated
   used_by:
   - chart: cloudkitty
@@ -519,11 +519,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:2aaf522e60db79d4fcd57cffcb94af15c162098824e81e9447a0302088d3d0c0
-- image: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261124
+    digest: sha256:435ae50104340faf15a0b1d9ba226fb5d5da99a9352aedc44df906430eade6f1
+- image: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-api
-  tag: 2026.1-ubuntu-noble-20261124
+  tag: 2026.1-ubuntu-noble-20261229
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -539,11 +539,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:a947fa494c3e8eb4a052d0f89a3d4dad2a1f138ef6fcab6ca9a217d926c963e9
-- image: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261124
+    digest: sha256:f312aed670602fffd9c29ce27d003e6b36d18c7c221de5d367dee14e21f178bb
+- image: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-base
-  tag: 2026.1-ubuntu-noble-20261124
+  tag: 2026.1-ubuntu-noble-20261229
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -556,11 +556,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:2ba58c8cdd38433a5931678e007d173fff02eb824d942a2d536dfc6b2e507822
-- image: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261124
+    digest: sha256:46fd8e1debe9c2701a0073b5e3d1cc4b73f95a1aa87b9bd80e1af4461ad44b70
+- image: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-metricd
-  tag: 2026.1-ubuntu-noble-20261124
+  tag: 2026.1-ubuntu-noble-20261229
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -573,11 +573,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:6b698e76d5f4652007948ba72cdda761713d7a4ba9279d51d3b1e18235d1c4aa
-- image: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261124
+    digest: sha256:990e332561d9b19e94d13adba417275dbedef75b9d608f29484df9e391b402ba
+- image: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-statsd
-  tag: 2026.1-ubuntu-noble-20261124
+  tag: 2026.1-ubuntu-noble-20261229
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -590,11 +590,11 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:8adb5cfc184e4e2a2d40d1cb3cd1b8619da53e40f8dd982a784f976e51b1621a
-- image: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261124
+    digest: sha256:3c7e70765466213d7e871727d23cf84417a8d6decf06a19ac91a7e03921db8f0
+- image: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261229
   registry: ghcr.io
   repository: krateo-blueprints/images/masakari
-  tag: 2026.1-ubuntu_noble-20261124
+  tag: 2026.1-ubuntu_noble-20261229
   tag_form: dated
   used_by:
   - chart: masakari
@@ -609,7 +609,7 @@ images:
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:b758fee7d50de5dac0643cf82b36d0d23c9c5f318ef64cc43793ccd9569776ef
+    digest: sha256:7b3a9e2778f07ea794907531c26d6bbaac067d3d9423e02d86979198c02c2db4
 - image: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
   registry: ghcr.io
   repository: krateo-blueprints/images/redis
