@@ -25,7 +25,39 @@
       "type": "object",
       "title": "OpenStack-Helm conf overrides",
       "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
-      "x-kubernetes-preserve-unknown-fields": true
+      "x-kubernetes-preserve-unknown-fields": true,
+      "properties": {
+        "dynamic_options": {
+          "type": "object",
+          "x-kubernetes-preserve-unknown-fields": true,
+          "properties": {
+            "libvirt": {
+              "type": "object",
+              "x-kubernetes-preserve-unknown-fields": true,
+              "properties": {
+                "listen_address": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Listen address",
+                  "description": "The address libvirtd listens on when listen_interface is empty: an IPv4 or IPv6 address.",
+                  "pattern": "^[0-9A-Fa-f.:]{1,45}$"
+                },
+                "listen_interface": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "title": "Listen interface",
+                  "description": "The network interface whose first address libvirtd listens on. Empty uses listen_address.",
+                  "pattern": "^[A-Za-z0-9_.:-]{1,15}$"
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "pod": {
       "type": "object",

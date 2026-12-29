@@ -1,0 +1,2 @@
+{{- /* Fields that only the platform may set: charts/helm-toolkit/templates/snippets/_platform_limits.tpl. */ -}}
+{{- include "helm-toolkit.snippets.platform_limits" . -}}

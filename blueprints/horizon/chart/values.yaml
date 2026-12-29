@@ -175,8 +175,7 @@ conf:
         \ is running in production (DEBUG is False), set this\n# with the list of\
         \ host/domain names that the application can serve.\n# For more information\
         \ see:\n# https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts\n\
-        ALLOWED_HOSTS = [{{ include \"helm-toolkit.utils.joinListWithCommaAndSingleQuotes\"\
-        \ .Values.conf.horizon.local_settings.config.allowed_hosts }},'%s' % (os.environ.get(\"\
+        ALLOWED_HOSTS = {{ .Values.conf.horizon.local_settings.config.allowed_hosts | default list | toJson }} + ['%s' % (os.environ.get(\"\
         MY_POD_IP\"))]\n\n# Set SSL proxy settings:\n# For Django 1.4+ pass this header\
         \ from the proxy after terminating the SSL,\n# and don't forget to strip it\
         \ from the client's request.\n# For more information see:\n# https://docs.djangoproject.com/en/1.4/ref/settings/#secure-proxy-ssl-header\n\
@@ -191,8 +190,7 @@ conf:
         \ }}\nSESSION_COOKIE_SECURE = {{ .Values.conf.horizon.local_settings.config.session_cookie_secure\
         \ }}\n\nSESSION_COOKIE_HTTPONLY = {{ .Values.conf.horizon.local_settings.config.session_cookie_httponly\
         \ }}\n\n# https://docs.djangoproject.com/en/dev/ref/settings/#csrf-trusted-origins\n\
-        CSRF_TRUSTED_ORIGINS = [{{ include \"helm-toolkit.utils.joinListWithCommaAndSingleQuotes\"\
-        \ .Values.conf.horizon.local_settings.config.csrf_trusted_origins }}]\n\n\
+        CSRF_TRUSTED_ORIGINS = {{ .Values.conf.horizon.local_settings.config.csrf_trusted_origins | default list | toJson }}\n\n\
         # Overrides for OpenStack API versions. Use this setting to force the\n# OpenStack\
         \ dashboard to use a specific API version for a given service API.\n# Versions\
         \ specified here should be integers or floats, not strings.\n# NOTE: The version\
@@ -201,19 +199,17 @@ conf:
         \ point, so valid options would be 2.0 or 3.\n#OPENSTACK_API_VERSIONS = {\n\
         #    \"data-processing\": 1.1,\n#    \"identity\": 3,\n#    \"volume\": 2,\n\
         #}\n\nOPENSTACK_API_VERSIONS = {\n    \"identity\": 3,\n    \"container-infra\"\
-        : \"{{ .Values.conf.horizon.local_settings.config.openstack_api_versions.container_infra\
-        \ }}\"\n}\n\n# Set this to True if running on multi-domain model. When this\
+        : {{ .Values.conf.horizon.local_settings.config.openstack_api_versions.container_infra | toJson }}\n}\n\n# Set this to True if running on multi-domain model. When this\
         \ is enabled, it\n# will require user to enter the Domain name in addition\
         \ to username for login.\nOPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_support\
         \ }}\nOPENSTACK_KEYSTONE_DOMAIN_DROPDOWN = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown\
         \ }}\n{{- $multiDomainDropdown := eq (lower .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown)\
         \ \"true\" }}\n{{- if $multiDomainDropdown }}\nOPENSTACK_KEYSTONE_DOMAIN_CHOICES\
         \ = (\n{{- range $key, $label := .Values.conf.horizon.local_settings.config.keystone_domains\
-        \ }}\n    ('{{ $key }}', _('{{ $label }}')),\n{{- end }}\n)\n{{- end }}\n\n\
+        \ }}\n    ({{ $key | toJson }}, _({{ $label | toJson }})),\n{{- end }}\n)\n{{- end }}\n\n\
         # Overrides the default domain used when running on single-domain model\n\
         # with Keystone V3. All entities will be created in the default domain.\n\
-        OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = '{{ .Values.conf.horizon.local_settings.config.keystone_default_domain\
-        \ }}'\n\n# Set Console type:\n# valid options are \"AUTO\"(default), \"VNC\"\
+        OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = {{ .Values.conf.horizon.local_settings.config.keystone_default_domain | toJson }}\n\n# Set Console type:\n# valid options are \"AUTO\"(default), \"VNC\"\
         , \"SPICE\", \"RDP\", \"SERIAL\" or None\n# Set to None explicitly if you\
         \ want to deactivate the console.\n#CONSOLE_TYPE = \"AUTO\"\n\n# Default OpenStack\
         \ Dashboard configuration.\nHORIZON_CONFIG = {\n    'user_home': 'openstack_dashboard.views.get_user_home',\n\
@@ -225,14 +221,12 @@ conf:
         \ exceptions.UNAUTHORIZED},\n    'modal_backdrop': 'static',\n    'angular_modules':\
         \ [],\n    'js_files': [],\n    'js_spec_files': [],\n}\n\n{{- if .Values.conf.horizon.local_settings.config.enable_pwd_validator\
         \ }}\n# Specify a regular expression to validate user passwords.\nHORIZON_CONFIG[\"\
-        password_validator\"] = {\n    \"regex\": '{{ .Values.conf.horizon.local_settings.config.pwd_validator_regex\
-        \ }}',\n    \"help_text\": {{ .Values.conf.horizon.local_settings.config.pwd_validator_help_text\
+        password_validator\"] = {\n    \"regex\": {{ .Values.conf.horizon.local_settings.config.pwd_validator_regex | toJson }},\n    \"help_text\": {{ .Values.conf.horizon.local_settings.config.pwd_validator_help_text\
         \ }},\n}\n{{- end }}\n\n# Disable simplified floating IP address management\
         \ for deployments with\n# multiple floating IP pools or complex network requirements.\n\
         #HORIZON_CONFIG[\"simple_ip_management\"] = False\n\n# Turn off browser autocompletion\
         \ for forms including the login form and\n# the database creation workflow\
-        \ if so desired.\nHORIZON_CONFIG[\"password_autocomplete\"] = '{{ .Values.conf.horizon.local_settings.config.password_autocomplete\
-        \ }}'\n\n# Setting this to True will disable the reveal button for password\
+        \ if so desired.\nHORIZON_CONFIG[\"password_autocomplete\"] = {{ .Values.conf.horizon.local_settings.config.password_autocomplete | toJson }}\n\n# Setting this to True will disable the reveal button for password\
         \ fields,\n# including on the login form.\nHORIZON_CONFIG[\"disable_password_reveal\"\
         ] = {{ .Values.conf.horizon.local_settings.config.disable_password_reveal\
         \ }}\n\nLOCAL_PATH = '/tmp'\n\n# Set custom secret key:\n# You can either\
@@ -243,23 +237,14 @@ conf:
         \ multiple dashboard instances are distributed on different machines\n# (usually\
         \ behind a load-balancer). Either you have to make sure that a session\n#\
         \ gets all requests routed to the same dashboard instance or you set the same\n\
-        # SECRET_KEY for all of them.\nSECRET_KEY='{{ .Values.conf.horizon.local_settings.config.horizon_secret_key\
-        \ }}'\n\nCACHES = {\n    'default': {\n        'BACKEND': '{{ .Values.conf.horizon.local_settings.config.cache_backend\
-        \ }}',\n        'LOCATION': '{{ tuple \"oslo_cache\" \"internal\" \"memcache\"\
-        \ . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\"\
-        \ }}',\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
-        \ here\n        'ENGINE': 'django.db.backends.mysql',\n        'NAME': '{{\
-        \ .Values.endpoints.oslo_db.path | base }}',\n        'USER': '{{ .Values.endpoints.oslo_db.auth.horizon.username\
-        \ }}',\n        'PASSWORD': '{{ .Values.endpoints.oslo_db.auth.horizon.password\
-        \ }}',\n        'HOST': '{{ tuple \"oslo_db\" \"internal\" . | include \"\
-        helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup\" }}',\n        'default-character-set':\
+        # SECRET_KEY for all of them.\nSECRET_KEY={{ .Values.conf.horizon.local_settings.config.horizon_secret_key | toString | toJson }}\n\nCACHES = {\n    'default': {\n        'BACKEND': {{ .Values.conf.horizon.local_settings.config.cache_backend | toJson }},\n        'LOCATION': {{ tuple \"oslo_cache\" \"internal\" \"memcache\" . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\" | toJson }},\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
+        \ here\n        'ENGINE': 'django.db.backends.mysql',\n        'NAME': {{ .Values.endpoints.oslo_db.path | base | toJson }},\n        'USER': {{ .Values.endpoints.oslo_db.auth.horizon.username | toJson }},\n        'PASSWORD': {{ .Values.endpoints.oslo_db.auth.horizon.password | toString | toJson }},\n        'HOST': {{ tuple \"oslo_db\" \"internal\" . | include \"helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup\" | toJson }},\n        'default-character-set':\
         \ 'utf8',\n        {{- if .Values.manifests.certificates }}\n        'OPTIONS':{\n\
         \            'ssl': {\n                'ca': '/etc/mysql/certs/ca.crt',\n\
         \                'cert': '/etc/mysql/certs/tls.crt',\n                'key':\
         \ '/etc/mysql/certs/tls.key'\n            }\n        },\n        {{- end }}\n\
-        \        'PORT': '{{ tuple \"oslo_db\" \"internal\" \"mysql\" . | include\
-        \ \"helm-toolkit.endpoints.endpoint_port_lookup\" }}'\n    }\n}\nSESSION_ENGINE\
-        \ = '{{ .Values.conf.horizon.local_settings.config.session_engine }}'\n\n\
+        \        'PORT': {{ tuple \"oslo_db\" \"internal\" \"mysql\" . | include \"helm-toolkit.endpoints.endpoint_port_lookup\" | toJson }}\n    }\n}\nSESSION_ENGINE\
+        \ = {{ .Values.conf.horizon.local_settings.config.session_engine | toJson }}\n\n\
         # Send email to the console by default\nEMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'\n\
         # Or send them to /dev/null\n#EMAIL_BACKEND = 'django.core.mail.backends.dummy.EmailBackend'\n\
         \n# Configure these for your outgoing email host\n#EMAIL_HOST = 'smtp.my-company.com'\n\
@@ -267,8 +252,7 @@ conf:
         \ = 'top-secret!'\n\n# For multiple regions uncomment this configuration,\
         \ and add (endpoint, title).\n#AVAILABLE_REGIONS = [\n#    ('http://cluster1.example.com:5000/v2.0',\
         \ 'cluster1'),\n#    ('http://cluster2.example.com:5000/v2.0', 'cluster2'),\n\
-        #]\n\nOPENSTACK_KEYSTONE_URL = \"{{ tuple \"identity\" \"internal\" \"api\"\
-        \ . | include \"helm-toolkit.endpoints.keystone_endpoint_uri_lookup\" }}\"\
+        #]\n\nOPENSTACK_KEYSTONE_URL = {{ tuple \"identity\" \"internal\" \"api\" . | include \"helm-toolkit.endpoints.keystone_endpoint_uri_lookup\" | toJson }}\
         \nOPENSTACK_KEYSTONE_DEFAULT_ROLE = \"member\"\n\n# This setting specifies\
         \ the name of the header with remote IP address. If not present,\n# then REMOTE_ADDR\
         \ header is used. The commom value for this setting is HTTP_X_REAL_IP\n# or\
@@ -276,11 +260,9 @@ conf:
         \n{{- if .Values.conf.horizon.local_settings.config.auth.sso.enabled }}\n\
         # Enables keystone web single-sign-on if set to True.\nWEBSSO_ENABLED = True\n\
         \n# Determines which authentication choice to show as default.\nWEBSSO_INITIAL_CHOICE\
-        \ = \"{{ .Values.conf.horizon.local_settings.config.auth.sso.initial_choice\
-        \ }}\"\n\n{{- if .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
+        \ = {{ .Values.conf.horizon.local_settings.config.auth.sso.initial_choice | toJson }}\n\n{{- if .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
         \ }}\n# The full auth URL for the Keystone endpoint used for web single-sign-on\
-        \ authentication.\nWEBSSO_KEYSTONE_URL = \"{{ .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
-        \ }}\"\n{{- end }}\n\n# The list of authentication mechanisms\n# which include\
+        \ authentication.\nWEBSSO_KEYSTONE_URL = {{ .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url | toJson }}\n{{- end }}\n\n# The list of authentication mechanisms\n# which include\
         \ keystone federation protocols.\n# Current supported protocol IDs are 'saml2'\
         \ and 'oidc'\n# which represent SAML 2.0, OpenID Connect respectively.\n#\
         \ Do not remove the mandatory credentials mechanism.\nWEBSSO_CHOICES = (\n\
@@ -368,12 +350,10 @@ conf:
         \ to allow users to upload images to glance via\n# Horizon server. When enabled,\
         \ a file form field will appear on the create\n# image form. If set to 'off',\
         \ there will be no file form field on the create\n# image form. See documentation\
-        \ for deployment considerations.\nHORIZON_IMAGES_UPLOAD_MODE = '{{ .Values.conf.horizon.local_settings.config.horizon_images_upload_mode\
-        \ }}'\n\n# OPENSTACK_ENDPOINT_TYPE specifies the endpoint type to use for\
+        \ for deployment considerations.\nHORIZON_IMAGES_UPLOAD_MODE = {{ .Values.conf.horizon.local_settings.config.horizon_images_upload_mode | toJson }}\n\n# OPENSTACK_ENDPOINT_TYPE specifies the endpoint type to use for\
         \ the endpoints\n# in the Keystone service catalog. Use this setting when\
         \ Horizon is running\n# external to the OpenStack environment. The default\
-        \ is 'publicURL'.\nOPENSTACK_ENDPOINT_TYPE = \"{{ .Values.conf.horizon.local_settings.config.endpoint_type\
-        \ }}\"\n\n# SECONDARY_ENDPOINT_TYPE specifies the fallback endpoint type to\
+        \ is 'publicURL'.\nOPENSTACK_ENDPOINT_TYPE = {{ .Values.conf.horizon.local_settings.config.endpoint_type | toJson }}\n\n# SECONDARY_ENDPOINT_TYPE specifies the fallback endpoint type to\
         \ use in the\n# case that OPENSTACK_ENDPOINT_TYPE is not present in the endpoints\n\
         # in the Keystone service catalog. Use this setting when Horizon is running\n\
         # external to the OpenStack environment. The default is None.  This\n# value\
@@ -428,30 +408,18 @@ conf:
         \ ['null'],\n            'propagate': False,\n        },\n        'requests':\
         \ {\n            'handlers': ['null'],\n            'propagate': False,\n\
         \        },\n        'horizon': {\n            'handlers': ['console'],\n\
-        \            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'openstack_dashboard':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'novaclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'cinderclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'glanceclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'neutronclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'heatclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'troveclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'swiftclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'openstack_auth':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'nose.plugins.manager':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'django': {\n\
-        \            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'iso8601': {\n\
+        \            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'openstack_dashboard':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'novaclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'cinderclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'glanceclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'neutronclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'heatclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'troveclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'swiftclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'openstack_auth':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'nose.plugins.manager':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'django': {\n\
+        \            'handlers': ['console'],\n            'level': {{ .Values.conf.horizon.local_settings.config.log_level | toJson }},\n            'propagate': False,\n        },\n        'iso8601': {\n\
         \            'handlers': ['null'],\n            'propagate': False,\n    \
         \    },\n        'scss': {\n            'handlers': ['null'],\n          \
         \  'propagate': False,\n        },\n    }\n}\n\n# 'direction' should not be\

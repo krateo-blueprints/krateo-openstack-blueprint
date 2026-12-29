@@ -33,9 +33,9 @@ Rotating it signs everyone out once: sessions signed with the old key are reject
 {{/* local_settings without its SECRET_KEY line (with the reference). */}}
 {{- define "horizon.local_settings_without_secret_key" -}}
 {{- $t := include "horizon.local_settings_text" . -}}
-{{- $line := printf "SECRET_KEY='%s'\n" (.Values.conf.horizon.local_settings.config.horizon_secret_key | toString) -}}
+{{- $line := printf "SECRET_KEY=%s\n" (.Values.conf.horizon.local_settings.config.horizon_secret_key | toString | toJson) -}}
 {{- if ne (len (splitList $line $t)) 2 }}
-{{- fail (printf "cannot remove SECRET_KEY from local_settings: expected exactly one %q line" "SECRET_KEY='<value>'") }}
+{{- fail (printf "cannot remove SECRET_KEY from local_settings: expected exactly one %q line" "SECRET_KEY=<the value, written with toJson>") }}
 {{- end }}
 {{- replace $line (printf "%s\n" (include "horizon.secret_key_line" .)) $t -}}
 {{- end -}}

@@ -222,6 +222,210 @@
                       "type": "string",
                       "title": "Session engine",
                       "description": "Django session engine. django.contrib.sessions.backends.db (the default) keeps sessions in Horizon's MariaDB, which the back-channel logout receiver requires. Changing it logs every Horizon user out once."
+                    },
+                    "csrf_cookie_httponly": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "csrf_cookie_secure": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "debug": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "disable_password_reveal": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "disallow_iframe_embed": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "enforce_password_check": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "keystone_multidomain_dropdown": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "keystone_multidomain_support": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "openstack_enable_password_retrieve": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "session_cookie_httponly": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "session_cookie_secure": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "show_openrc_file": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "ssl_no_verify": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "use_ssl": {
+                      "type": "string",
+                      "enum": [
+                        "True",
+                        "False"
+                      ],
+                      "description": "A Python boolean written as it is into local_settings: True or False."
+                    },
+                    "openstack_cinder_features": {
+                      "type": "object",
+                      "x-kubernetes-preserve-unknown-fields": true,
+                      "properties": {
+                        "enable_backup": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        }
+                      }
+                    },
+                    "openstack_neutron_network": {
+                      "type": "object",
+                      "x-kubernetes-preserve-unknown-fields": true,
+                      "properties": {
+                        "enable_distributed_router": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_fip_topology_check": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_firewall": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_ha_router": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_ipv6": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_lb": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_quotas": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_router": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        },
+                        "enable_vpn": {
+                          "type": "string",
+                          "enum": [
+                            "True",
+                            "False"
+                          ],
+                          "description": "A Python boolean written as it is into local_settings: True or False."
+                        }
+                      }
                     }
                   },
                   "x-kubernetes-preserve-unknown-fields": true
