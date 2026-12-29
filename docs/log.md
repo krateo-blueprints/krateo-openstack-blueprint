@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.88.** The install installs 0.3.88, and the README says what it was run through.
+
 - **Before:** the charts ran the openstack-helm images of 2026-11-17 (2026.1) and 2026-10-30 (MariaDB, Open vSwitch,
   Selenium), built before the 2026.1 constraints moved keystonemiddleware to 12.1.1 (OSSA-2026-052) and before the
   stable/2026.1 fixes for OSSA-2026-055 to -059 and -061. Our own builds (barbican, cloudkitty, masakari, ceilometer,
