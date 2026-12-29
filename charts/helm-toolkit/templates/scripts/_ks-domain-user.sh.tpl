@@ -39,17 +39,15 @@ SERVICE_OS_DOMAIN_ID=$(openstack domain create --or-show --enable -f value -c id
 # Display domain
 openstack domain show "${SERVICE_OS_DOMAIN_ID}"
 
-# Manage user. No --password here: this script runs under set -x, which prints every command with its arguments
-# expanded, so the password went to the Job log on every run (upstream 7e6928dd9; #617). `create --or-show` does not
-# change an existing user's password anyway; the `user set` below sets it, with tracing off.
+# Manage user. The password is set by `user set` below, with tracing off (hack/validate-no-traced-secrets.py);
+# `create --or-show` does not change an existing user's password anyway.
 SERVICE_OS_USERID=$(openstack user create --or-show --enable -f value -c id \
     --domain="${SERVICE_OS_DOMAIN_ID}" \
     --description "Service User for ${SERVICE_OS_REGION_NAME}/${SERVICE_OS_DOMAIN_NAME}" \
     "${SERVICE_OS_USERNAME}")
 
 {{ if not (and (kindIs "map" .) (index . "krateoRotate")) -}}
-# Manage user password (we do this to ensure the password is updated if required). Tracing off around it, as
-# ks-user.sh does: set -x would print the password.
+# Manage user password (we do this to ensure the password is updated if required). Tracing off, as ks-user.sh does.
 set +x
 echo "Setting user password via: openstack user set --password=xxxxxxx ${SERVICE_OS_USERID}"
 openstack user set --password="${SERVICE_OS_PASSWORD}" "${SERVICE_OS_USERID}"
@@ -83,8 +81,7 @@ openstack role assignment list \
 openstack user set --ignore-lockout-failure-attempts "${SERVICE_OS_USERID}"
 
 # The password changes LAST, after the domain, user and role assignment exist: every reader still holding the
-# previous value fails from here until it restarts, after this Job completes (measured, 0.3.65). Tracing off: set -x
-# would print the password.
+# previous value fails from here until it restarts, after this Job completes (measured, 0.3.65). Tracing off.
 set +x
 echo "Setting user password via: openstack user set --password=xxxxxxx ${SERVICE_OS_USERID}"
 openstack user set --password="${SERVICE_OS_PASSWORD}" "${SERVICE_OS_USERID}"

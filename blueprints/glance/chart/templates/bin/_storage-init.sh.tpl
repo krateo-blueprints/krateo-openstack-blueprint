@@ -34,7 +34,7 @@ if [ "x$STORAGE_BACKEND" == "xpvc" ]; then
   echo "No action required."
 elif [ "x$STORAGE_BACKEND" == "xswift" ]; then
   : ${OS_INTERFACE:="internal"}
-  # Krateo (#617): tracing off while the token and the temp-URL key are on command lines (set -x printed both).
+  # Krateo: no command tracing while credentials are handled (hack/validate-no-traced-secrets.py).
   set +x
   OS_TOKEN="$(openstack token issue -f value -c id)"
   OS_PROJECT_ID="$(openstack project show service -f value -c id)"
@@ -106,7 +106,7 @@ elif [ "x${STORAGE_BACKEND}" == "xradosgw" ]; then
     --subuser="${RADOSGW_USERNAME}:swift" \
     --access=full
 
-  # Krateo (#617): tracing off, set -x printed the swift secret and the temp-URL key.
+  # Krateo: no command tracing while credentials are handled (hack/validate-no-traced-secrets.py).
   set +x
   radosgw-admin key create \
     --subuser="${RADOSGW_USERNAME}:swift" \

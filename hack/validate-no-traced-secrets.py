@@ -4,11 +4,8 @@
     hack/validate-no-traced-secrets.py [repo-root]
     hack/validate-no-traced-secrets.py --self-test
 
-`set -x` makes bash print every command it runs, with its arguments EXPANDED, to the container's log. A password on
-the command line of a traced command is therefore in the Job's or pod's log, readable by anyone who can read pod
-logs, on every run. helm-toolkit's ks-domain-user.sh did exactly that with the heat, magnum and gnocchi domain users'
-passwords (upstream openstack-helm 7e6928dd9 fixed one of its three lines); glance's storage-init.sh did it with a
-token, the radosgw swift secret and the temp-URL key, and libvirt.sh with the Ceph cinder key.
+`set -x` makes bash print every command it runs, with its arguments expanded, to the container's log. So a command
+that carries a credential must run with tracing off.
 
 Scanned: every shell script a chart ships, charts/helm-toolkit/templates/scripts/* and blueprints/*/chart/templates/
 bin/*. Each file is read top to bottom, tracking whether tracing is on (`set -...x...` turns it on, `set +...x...`
