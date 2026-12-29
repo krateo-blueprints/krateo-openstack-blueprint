@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Horizon logs why a sign-in failed.** openstack_auth dropped the Keystone error behind a failed sign-in: "Unable to retrieve authorized domains." kept no cause, and a failed WebSSO sign-in logged nothing at all. Horizon now writes one WARNING line per failed sign-in with the flow (websso or password) and the chain of causes, for example a connection Keystone closed. Token-shaped text is replaced; the password and the user name are never logged. Nothing else changes: the same exception reaches the login page, nothing is retried, no request is added.
+
 - **The label refusal names its ways out first.** When nodes lack a label the selected components need, the refusal now starts with the `kubectl label` command and, for the control-plane label, the setting `spec.scheduling.controlPlaneNodeLabel`; the list of components and the reasons follow. The message reaches the reader as a Kubernetes event cut at 1024 bytes, and the setting used to fall behind the cut.
 
 - **README for 0.3.87.** The install installs 0.3.87, and the README says what it was run through.
