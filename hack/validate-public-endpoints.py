@@ -486,7 +486,12 @@ def check_consoles(u, bp, tmp, toolkit, span, probe, table, ctable):
                 for rule in d["spec"]["rules"] for b in rule.get("backendRefs") or []}
 
     for kind, endpoint in sorted(CONSOLES.items()):
-        edge, spec, err = render({"nova": {"console": {"console_kind": kind}}})
+        extra = {"nova": {"console": {"console_kind": kind}}}
+        if kind == "spice":
+            # templates/console-kind.yaml refuses spice with the libvirt image this blueprint ships (no SPICE in its
+            # QEMU); hack/validate-console-kind.sh checks that. The route is checked with an image of one's own.
+            extra["libvirt"] = {"images": {"tags": {"libvirt": "registry.example.test/libvirt-spice:1"}}}
+        edge, spec, err = render(extra)
         if edge is None:
             fail("5: %s: the umbrella does not render: %s" % (kind, err.strip()[-300:]))
             continue

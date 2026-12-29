@@ -1088,7 +1088,7 @@ nova runs one console proxy, the one `componentValues.nova.console.console_kind`
 | `console_kind` | route | nova's public URL |
 | --- | --- | --- |
 | `novnc` (default) | `novncproxy.<baseDomain>` | `https://novncproxy.<baseDomain>/vnc_auto.html` |
-| `spice` | `spiceproxy.<baseDomain>` | `https://spiceproxy.<baseDomain>/spice_auto.html` |
+| `spice` (only with a libvirt image of your own, see below) | `spiceproxy.<baseDomain>` | `https://spiceproxy.<baseDomain>/spice_auto.html` |
 | `serial` | `serialproxy.<baseDomain>` | `wss://serialproxy.<baseDomain>:443/serial_auto.html` |
 
 All three use websockets, so the Gateway API implementation must pass the upgrade and must not cut long connections.
@@ -1097,6 +1097,11 @@ horizon.<baseDomain>`. Any other web page that opens a serial console needs its 
 off in `componentValues.nova.manifests` has no route, and another `console_kind` is refused. With `spice`, the proxy
 leaves the host network while `publicEndpoints` is on. The guest side of spice and serial (libvirt, images) is nova's
 own configuration and is not changed here.
+
+**`spice` is refused with the libvirt image this blueprint ships**, with or without `publicEndpoints`: its QEMU has no
+SPICE support, so nova-compute fails every new server ("spice graphics are not supported with this QEMU") and a hard
+reboot puts a server built under another kind in ERROR (measured 29 Dec 2026). Setting
+`componentValues.libvirt.images.tags.libvirt` to an image whose QEMU supports SPICE lifts the refusal.
 
 Skyline is made public only with `publicEndpoints.skyline.enabled: true` (default `false`; refused when Skyline is not
 selected). Turning it on means that `skyline.<baseDomain>` forwards calls to the internal addresses of the APIs, so everyone
