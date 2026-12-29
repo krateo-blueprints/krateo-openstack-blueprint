@@ -443,7 +443,16 @@ for crd in ExternalSecret:externalsecrets:external-secrets.io SecretStore:secret
   IFS=: read -r kind plural group <<<"$crd"
   stub_crd "$kind" "$plural" "$group"
 done
+# The umbrella's node-label check (templates/compositions.yaml) wants the labels the selected components schedule on,
+# which no node of this cluster carries: label the nodes as its message says, for this case only, and remove the labels
+# after. A render that fails for another reason labels nothing and the row shows its error.
+hn_out="$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 || true)"
+hn_labels="$(awk '/kubectl label --overwrite nodes --all /{sub(/.*kubectl label --overwrite nodes --all /, ""); print; exit}' \
+  <<<"$hn_out")"
+for l in $hn_labels; do k label --overwrite nodes --all "$l" >/dev/null; done
+measure "the node labels the umbrella's check asked for" "${hn_labels:-none}"
 row "render: the umbrella with pod.useHostNetwork allowed by the platform's ConfigMap" allowed "$(urender -f "$W/hn-values.yaml")"
+for l in $hn_labels; do k label nodes --all "${l%%=*}-" >/dev/null; done
 
 # Through core-provider, where it serves the umbrella: the order's status when its render is refused. The holder passes
 # admission; the render refuses. Only measured: core-provider shows a chart's message only for a chart it is told to.
