@@ -22,7 +22,10 @@ Neither object carries `helm.sh/resource-policy: keep`: turning the option off h
 */ -}}
 {{- $pf := .Values.privilegedFields | default dict -}}
 {{- if $pf.enabled -}}
-{{- $service := .Values.blueprintContract.blueprint.name -}}
+{{- $service := ((.Values.blueprintContract | default dict).blueprint | default dict).name -}}
+{{- if not $service -}}
+{{- fail "blueprintContract.blueprint.name is empty: the privileged-fields policy is named after it" -}}
+{{- end -}}
 {{- $name := printf "%s-privileged-fields" $service -}}
 {{- $defaults := .Files.Get "files/order-defaults.json" | mustFromJson -}}
 {{- /* The fields the charts' scripts write as they are and the fields of many lines of text: generated, added to the
