@@ -13,7 +13,7 @@ True); the text None (False). Anything else is refused with the setting's name.
 {{- else if or (kindIs "int" $v) (kindIs "int64" $v) (kindIs "float64" $v) -}}
 {{- $on = ternary "0" "1" (eq (float64 $v) 0.0) -}}
 {{- else if kindIs "string" $v -}}
-{{- $s := trim $v -}}
+{{- $s := trim (toString $v) -}}
 {{- if eq (lower $s) "true" -}}
 {{- $on = "1" -}}
 {{- else if or (eq (lower $s) "false") (eq $s "None") -}}
