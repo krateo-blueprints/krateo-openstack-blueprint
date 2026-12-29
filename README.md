@@ -1452,7 +1452,7 @@ never holds; the umbrella and the check when the order is placed cover the rest.
   is not yet measured on a cluster.
 - The orders of earlier versions (`hack/fixtures/privileged-fields`: 0.4.1, 0.4.2, 0.5.5), refused without the right
   and accepted with it.
-- 533 insertions in helper templates are not scanned (the gate prints the number).
+- 531 insertions in helper templates are not scanned (the gate prints the number).
 - A `null` in `componentValues` is kept by the API server as sent; whether it reaches the component object is not
   measured.
 - Not measured: the refusal through core-provider's own render; inside a customer's own platform (a virtual cluster per

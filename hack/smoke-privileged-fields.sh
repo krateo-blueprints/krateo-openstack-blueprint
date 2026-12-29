@@ -508,7 +508,10 @@ else
   printf 'apiVersion: pfsmoke.krateo.io/%s\nkind: Openstack\nmetadata:\n  name: os-undeclared\n  namespace: %s\nspec:\n  profile: identity\n  credentials:\n    store: x\n  components:\n    - name: x\n  componentValues:\n    keystone:\n      pod:\n        security_context: null\n' \
     "$pv" "$NS" > "$W/os-undeclared.yaml"
   kept="$(k create --dry-run=server -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}{"|"}{.spec.componentValues.keystone.pod}' 2>&1 || true)"
-  measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD)" "${kept:-nothing}"
+  measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD, kubectl's strict field check)" "${kept:-nothing}"
+  # a client without kubectl's strict field check (for example a controller) gets what the API server prunes
+  kept="$(k create --dry-run=server --validate=false -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}{"|"}{.spec.componentValues.keystone.pod}' 2>&1 || true)"
+  measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD, no field check)" "${kept:-nothing}"
 fi
 
 k delete clusterrolebinding pf-smoke-every-composition-verb pf-smoke-holder --ignore-not-found >/dev/null
