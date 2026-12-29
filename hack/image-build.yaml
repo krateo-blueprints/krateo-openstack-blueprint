@@ -215,3 +215,85 @@ builds:
     replaces: quay.io/openstack.kolla/gnocchi-statsd:2026.1-ubuntu-noble
     target: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261124
     issue: 454
+  - name: masakari
+    dockerfiles:
+      repository: https://opendev.org/openstack/openstack-helm-images
+      commit: d85475216b243a50cad3bb77043be0e24a069fa0
+    dockerfile: masakari/Dockerfile
+    base:
+      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8175b0b9c73d42b4f7cd0f3745fa35841f89966e1fb227d9e16cfccd896f0b9a
+      BASE_RUNTIME: quay.io/airshipit/base@sha256:d6b521a2ab521d757d4f136301527d8c03b2b20b251c1ba1e3a6e1df0bfd04a0
+    source:
+      repository_arg: MASAKARI_REPO
+      repository: https://opendev.org/openstack/masakari
+      branch_arg: MASAKARI_REF
+      branch: stable/2026.1
+      commit: 4e6dd2e645d71439eb289a1523a5d04c402e90bb
+    packages:
+      - keystonemiddleware[memcache_encryption]
+    provides:
+      - cryptography
+    replaces: quay.io/airshipit/masakari:2026.1-ubuntu_noble-20261228
+    target: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261229
+    issue: 617
+  - name: cloudkitty
+    dockerfiles:
+      repository: https://opendev.org/openstack/openstack-helm-images
+      commit: d85475216b243a50cad3bb77043be0e24a069fa0
+    dockerfile: cloudkitty/Dockerfile
+    base:
+      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8175b0b9c73d42b4f7cd0f3745fa35841f89966e1fb227d9e16cfccd896f0b9a
+      BASE_RUNTIME: quay.io/airshipit/base@sha256:d6b521a2ab521d757d4f136301527d8c03b2b20b251c1ba1e3a6e1df0bfd04a0
+    source:
+      repository_arg: CLOUDKITTY_REPO
+      repository: https://opendev.org/openstack/cloudkitty
+      branch_arg: CLOUDKITTY_REF
+      branch: stable/2026.1
+      commit: 3e1102ead9551bbc8a68567fa19a6adc572b58ac
+    packages:
+      - keystonemiddleware[memcache_encryption]
+    provides:
+      - cryptography
+    replaces: quay.io/airshipit/cloudkitty:2026.1-ubuntu_noble-20261228
+    target: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
+    issue: 617
+  - name: ceilometer
+    dockerfiles:
+      repository: https://opendev.org/openstack/openstack-helm-images
+      commit: d85475216b243a50cad3bb77043be0e24a069fa0
+    dockerfile: ceilometer/Dockerfile
+    base:
+      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8175b0b9c73d42b4f7cd0f3745fa35841f89966e1fb227d9e16cfccd896f0b9a
+      BASE_RUNTIME: quay.io/airshipit/base@sha256:d6b521a2ab521d757d4f136301527d8c03b2b20b251c1ba1e3a6e1df0bfd04a0
+    source:
+      repository_arg: CEILOMETER_REPO
+      repository: https://opendev.org/openstack/ceilometer
+      branch_arg: CEILOMETER_REF
+      branch: stable/2026.1
+      commit: ce4aeb7de4f0063bcc6ed40b1140d48c632d0ff0
+    packages:
+      - libvirt-python
+    system_packages:
+      - libvirt0
+    provides:
+      - libvirt
+    replaces: quay.io/airshipit/ceilometer:2026.1-ubuntu_noble-20261228
+    target: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    issue: 617
+  - name: barbican
+    from: quay.io/airshipit/barbican@sha256:80c470dca7150494144d7080905877a7638125621178289d00148efdd6c5a3e8
+    removes:
+      - libc6-dev
+      - libexpat1-dev
+      - libpython3-dev
+      - libpython3.12-dev
+      - linux-libc-dev
+      - python3-dev
+      - python3.12-dev
+      - zlib1g-dev
+    python: /var/lib/openstack/bin/python3
+    provides:
+      - barbican
+    replaces: quay.io/airshipit/barbican:2026.1-ubuntu_noble-20261228
+    target: ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261229
+    issue: 617
