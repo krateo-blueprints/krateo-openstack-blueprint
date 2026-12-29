@@ -1,0 +1,22 @@
+---
+type: Log
+title: Fields that only the platform may set
+description: Log entry, rendered into docs/log.md by hack/render-log.py.
+---
+- **Now:** some fields of an order belong to the platform, for example images and the chart repository. Only the
+  umbrella's own controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them.
+  This is on by default in `openstack-capabilities`. README, "Fields that only the platform may set", lists the fields
+  and who may set each.
+- **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
+- Horizon's `True`/`False` settings take only `"True"` or `"False"`; a key of
+  `conf.horizon.local_settings.config.raw` is a name in capitals, and its value may span lines. libvirt's
+  `conf.dynamic_options.libvirt.listen_address` takes an address and `listen_interface` an interface name.
+- An order that is accepted today can be refused after the update if it sets or changes one of these fields without
+  the right.
+- **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields
+  today, bind `openstack-privileged-fields` for them. Images from other registries need the setting
+  `krateo-system/openstack-platform-limits`. During a version change, list the running version under
+  `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
+  an empty text or an empty list at one of these fields is refused when it is rendered; remove the key.
+- **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
+  the orders of earlier versions. Not yet tried inside a customer's own platform (a virtual cluster per customer).
