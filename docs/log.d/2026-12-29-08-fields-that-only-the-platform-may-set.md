@@ -28,6 +28,11 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is set only by the
   platform.
   After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
-  before any order is created (TODO-MEASURED: the seconds).
-- **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
-  the orders of earlier versions. Not yet tried inside a customer's own platform (a virtual cluster per customer).
+  before any order is created. In our test on kind the policy refused 2 seconds after the first install and at once
+  after an update or going back; wait for the refusal, not a fixed time.
+- **Tested with:** kind (Kubernetes 1.36, one node), where core-provider does not serve the umbrella: the admission
+  check, accepted by the API server with no type-check warnings, about 60–70 ms for admission plus a server dry run of
+  a whole order; two updates of the policy, during which a refusal asked throughout never passed; the render-time check
+  and its ConfigMap in the component charts, and the umbrella's refusal; the orders of earlier versions. A `null` in
+  `componentValues` is kept by the API server as sent. Not measured: the refusal through core-provider's own render;
+  inside a customer's own platform (a virtual cluster per customer).

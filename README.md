@@ -1124,8 +1124,9 @@ neutron's `network.interface.tunnel`, libvirt's listen fields and `storage.ceph.
 interface, address or namespace could have (a space, more than 15 signs for an interface, a capital for a namespace);
 empty stays valid. `conf.libvirt` is set only by the platform. After installing or updating
 `openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
-before any order is created: the API server takes the policy up some seconds after it is installed (TODO-MEASURED: the
-seconds).
+before any order is created: the API server takes the policy up some seconds after it is installed. In our test on
+kind the policy refused 2 seconds after the first install and at once after an update or going back; wait for the
+refusal, not a fixed time.
 
 ```sh
 kubectl -n team-a create rolebinding privileged-fields --clusterrole=openstack-privileged-fields \
@@ -1440,17 +1441,22 @@ install `openstack-capabilities`.
 render-time check of a component chart sees its values with the chart's defaults, so it refuses only what a default
 never holds; the umbrella and the check when the order is placed cover the rest.
 
-**Tested with:**
-- TODO-MEASURED: the admission check on a real API server (Kubernetes version, the policy's validations accepted, each
-  field refused without the right and accepted with it, the controller's account by exact name, both sides of a version
-  change).
-- TODO-MEASURED: the render-time check and its ConfigMap on a real cluster (component charts and the umbrella).
-- TODO-MEASURED: the orders of earlier versions (`hack/fixtures/privileged-fields`), refused without the right and
-  accepted with it.
-- Not yet tried inside a customer's own platform (a virtual cluster per customer).
-- TODO-MEASURED: N insertions in helper templates are not scanned (the gate prints N).
-- TODO-MEASURED: whether a `null` in `componentValues` reaches the component object.
-- Not yet tried: through core-provider, the refusal as an order's status shows it (TODO-MEASURED if the run covers it).
+**Tested with** kind (Kubernetes 1.36, one node), where core-provider does not serve the umbrella:
+- The admission check: the API server accepts the policy (198 validations) with no type-check warnings; each field
+  tried is refused without the right and accepted with it; the controller's account is matched by its exact name (an
+  account of the same name in another namespace is refused); a version change binds the controllers of both versions.
+  Admission plus a server dry run of a whole order takes about 60–70 ms.
+- During two updates of the policy, a refusal asked throughout never passed.
+- The render-time check and its ConfigMap in the component charts: refused without the ConfigMap, allowed with it,
+  refused to an identity that may not read it. The umbrella's refusal; the umbrella with a field the ConfigMap allows
+  is not yet measured on a cluster.
+- The orders of earlier versions (`hack/fixtures/privileged-fields`: 0.4.1, 0.4.2, 0.5.5), refused without the right
+  and accepted with it.
+- 533 insertions in helper templates are not scanned (the gate prints the number).
+- A `null` in `componentValues` is kept by the API server as sent; whether it reaches the component object is not
+  measured.
+- Not measured: the refusal through core-provider's own render; inside a customer's own platform (a virtual cluster per
+  customer).
 
 ## Public endpoints: the APIs and Horizon over HTTPS (#311)
 
