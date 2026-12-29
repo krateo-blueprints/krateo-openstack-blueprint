@@ -11,7 +11,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
   written as `True` or `False`; a key of `conf.horizon.local_settings.config.raw` is a Python name, alone or with
   an index such as `["key"]`, and its value may span lines. libvirt's
-  `conf.dynamic_options.libvirt.listen_address` takes an address and `listen_interface` an interface name.
+  `conf.dynamic_options.libvirt.listen_address` takes an address or a host name and `listen_interface` an interface
+  name; either may be empty.
 - An order that is accepted today can be refused after the update if it sets or changes one of these fields without
   the right.
 - **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields

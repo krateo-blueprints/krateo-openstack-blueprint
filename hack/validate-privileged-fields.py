@@ -1104,8 +1104,10 @@ try:
               err[-400:])
     lv = stage(ROOT / "blueprints/libvirt/chart", tmp / "lv-listen")
     for field, value, ok in (("listen_interface", "br-ex", True), ("listen_address", "192.0.2.1", True),
-                             ("listen_address", "::1", True), ("listen_interface", "eth0;x", False),
-                             ("listen_interface", "eth0 x", False), ("listen_address", "$(x)", False)):
+                             ("listen_address", "::1", True), ("listen_address", "compute-0.example", True),
+                             ("listen_interface", "", True), ("listen_address", "", True),
+                             ("listen_interface", "eth0;x", False), ("listen_interface", "eth0 x", False),
+                             ("listen_interface", "a" * 16, False), ("listen_address", "$(x)", False)):
         rc, _, err = helm(lv, {"conf": {"dynamic_options": {"libvirt": {field: value}}}})
         check(f"7 libvirt {'renders' if ok else 'refuses'} {field} {value!r}",
               (rc == 0) if ok else (rc != 0 and field in err), err[-400:])

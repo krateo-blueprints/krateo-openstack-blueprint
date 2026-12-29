@@ -41,8 +41,8 @@
                     "null"
                   ],
                   "title": "Listen address",
-                  "description": "The address libvirtd listens on when listen_interface is empty: an IPv4 or IPv6 address.",
-                  "pattern": "^[0-9A-Fa-f.:]{1,45}$"
+                  "description": "The address libvirtd listens on when listen_interface is empty: an IPv4 or IPv6 address or a host name (letters, digits, _ . : -).",
+                  "pattern": "^[A-Za-z0-9_.:-]{0,253}$"
                 },
                 "listen_interface": {
                   "type": [
@@ -50,8 +50,8 @@
                     "null"
                   ],
                   "title": "Listen interface",
-                  "description": "The network interface whose first address libvirtd listens on. Empty uses listen_address.",
-                  "pattern": "^[A-Za-z0-9_.:-]{1,15}$"
+                  "description": "The network interface whose first address libvirtd listens on (letters, digits, _ . : -, at most 15). Empty uses listen_address.",
+                  "pattern": "^[A-Za-z0-9_.:-]{0,15}$"
                 }
               }
             }
