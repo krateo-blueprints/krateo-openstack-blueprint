@@ -13,6 +13,17 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What happened:** the images this repository builds used upstream's 2026-11-17 builder, whose constraints had
+  keystonemiddleware 12.1.0 (the masakari and cloudkitty build logs show `keystonemiddleware==12.1.0`); barbican is
+  upstream's 2026-11-17 build minus its compiler packages. OSSA-2026-052 affects keystonemiddleware before 12.1.1 (#617).
+- **Now:** `hack/image-build.yaml` adds a rebuild of each on upstream's 2026-12-28 venv_builder and base (constraints of
+  2026-12-17, keystonemiddleware 12.1.1) and openstack-helm-images d8547521, at the same source commits; barbican is
+  upstream's 2026-12-28 build minus the same packages. The targets are dated 20261229. The charts move to them in a
+  change of their own, which also removes the entries they supersede.
+- **Also:** `hack/image-build.py --check` accepts an entry whose target is a new build of a repository the charts already
+  run (a rebuild waiting for its publish), with self-test cases for it. gnocchi waits for a measurement of Kolla's
+  current build.
+
 - **Horizon logs why a sign-in failed.** openstack_auth dropped the Keystone error behind a failed sign-in: "Unable to retrieve authorized domains." kept no cause, and a failed WebSSO sign-in logged nothing at all. Horizon now writes one WARNING line per failed sign-in with the flow (websso or password) and the chain of causes, for example a connection Keystone closed. Token-shaped text is replaced; the password and the user name are never logged. Nothing else changes: the same exception reaches the login page, nothing is retried, no request is added.
 
 - **The label refusal names its ways out first.** When nodes lack a label the selected components need, the refusal now starts with the `kubectl label` command and, for the control-plane label, the setting `spec.scheduling.controlPlaneNodeLabel`; the list of components and the reasons follow. The message reaches the reader as a Kubernetes event cut at 1024 bytes, and the setting used to fall behind the cut.
