@@ -2639,6 +2639,26 @@ From 0.3.72:
 - **manila's bootstrap now waits for keystone, glance, nova and manila-api.** So the umbrella creates manila after
   glance and nova. glance's storage-init and octavia's bootstrap now wait for keystone.
 
+### Upgrading from 0.3.78 or earlier: approve the compute tier, and give the console its address
+
+Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or later, besides the NodePort below (0.3.84):
+
+- **The compute-tier approval.** From 0.3.79 only a holder of `approve-compute-tier` may set
+  `openstack.krateo.io/compute-approved` (see "The compute tier needs an approval"), and `profile: full` asks for it on every
+  update of the object. From 0.3.87 the same applies to `full-strict` and to component lists that include Nova. An
+  `Openstack` object without it, for example one created where `openstack-capabilities` was not installed, has its next
+  change refused. Have an approver (a cluster administrator holds the right) set it first:
+
+  ```sh
+  kubectl -n <namespace> annotate openstack <name> openstack.krateo.io/compute-approved=yes
+  ```
+
+- **The console and deep-link addresses.** From 0.3.80 the descriptor replaces the `*.example.com` placeholders with the
+  installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>` and
+  `https://keystone.<baseDomain>` when `publicEndpoints` is on and Horizon is selected. With neither, the placeholders stay
+  and the platform's link does not open anything. Note that `console.url` is what the link opens, so a console address
+  there opens the console, not a project.
+
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
 
 Up to 0.3.83 Horizon's Service took NodePort 31000 of every node by default. From 0.3.84 it is `ClusterIP`, so that way in is gone
