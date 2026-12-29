@@ -12,7 +12,7 @@
       }
     },
     "tagging": {
-      "remediation": true
+      "remediation": false
     },
     "ticketing": {
       "routing": {

@@ -25,6 +25,17 @@ Curated history; release notes live in GitHub Releases.
 - **Left out:** OSSA-2026-060 (glance_store) has no 2026.1 release yet; the default glance store is not affected.
   RabbitMQ 3.10.18 is out of support (#618).
 
+- **Before:** `blueprintContract` declared more than the chart and its companions do: CMP roles mapped to `admin`,
+  which sign-in never gives; reader roles without their condition; a realm (`org-realm`) nothing creates;
+  `tagging.remediation: true` with no template writing tags; usage dimensions (`flavor`, `volume_type`) and three
+  capacity metrics the usage collector does not send (the capacity calls are admin-only under the default policies,
+  which no chart here overrides). Reported by the CMP integration, read from source.
+- **Now:** `tenant-admin` and `org-admin` map to `member`; the reader roles say they apply only where a reader group is
+  configured for sign-in; `realmRef` is unset (the organisation's realm); `remediation: false` (here and in the order
+  defaults); the dimensions and the capacity metrics are gone.
+- **Still to do:** setting an instance's tags on the resources and carrying changes, and the back-channel logout switch,
+  as issues of their own; the two dimensions belong to the collector.
+
 - **Now:** chart scripts turn command tracing off around every command that carries a credential, as ks-user.sh
   already did.
 - **Also:** hack/validate-no-traced-secrets.py, a check in CI, keeps it that way.
