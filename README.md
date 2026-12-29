@@ -1118,8 +1118,9 @@ right.
 **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields today,
 bind `openstack-privileged-fields` for them. Images from other registries need the setting
 `krateo-system/openstack-platform-limits`. An existing order that holds null, an empty text or an empty list at one of
-these fields is refused when it is rendered; remove the key. Horizon's `True`/`False` settings take `"True"` or `"False"`
-in quotes; a bare `true` is refused. `conf.libvirt` is set only by the platform. After installing or updating
+these fields is refused when it is rendered; remove the key. Horizon's `True`/`False` settings take `true`/`false` or
+`"True"`/`"False"`, in any case, or a number, and are written as `True` or `False`; any other value is refused.
+`conf.libvirt` is set only by the platform. After installing or updating
 `openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
 before any order is created: the API server takes the policy up some seconds after it is installed (TODO-MEASURED: the
 seconds).
@@ -1395,8 +1396,9 @@ when its values hold:
 - values that `toYaml` cannot write.
 
 Values that a chart writes into a setting, a script or a configuration file of its own default text are written with
-`toJson`, held by the chart's schema to plain words (for example Horizon's `True`/`False` settings, libvirt's
-`conf.dynamic_options.libvirt.listen_address` and `listen_interface`), or in the table above.
+`toJson`, held by the chart's schema to plain words (for example libvirt's
+`conf.dynamic_options.libvirt.listen_address` and `listen_interface`), written by a helper of the chart as one of its
+own words (Horizon's `True`/`False` settings: `True` or `False`), or in the table above.
 
 The umbrella sees only what an order sets, so it also refuses, when an order sets them at all (`null`, `""` and `[]`
 included, and a value above them that is not a map), the other fields of the table above with "platform" (except `conf.software.apache2` and `conf.wsgi_keystone`, which the admission check alone

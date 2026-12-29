@@ -164,7 +164,7 @@ conf:
         ssl_no_verify: 'True'
         use_ssl: 'False'
       template: "import os\n\nfrom django.utils.translation import gettext_lazy as\
-        \ _\n\nfrom openstack_dashboard import exceptions\n\nDEBUG = {{ .Values.conf.horizon.local_settings.config.debug\
+        \ _\n\nfrom openstack_dashboard import exceptions\n\nDEBUG = {{ include \"horizon.pybool\" (list \"debug\" .Values.conf.horizon.local_settings.config.debug)\
         \ }}\nTEMPLATE_DEBUG = DEBUG\n\nCOMPRESS_OFFLINE = True\nCOMPRESS_CSS_HASHING_METHOD\
         \ = \"hash\"\n\n# WEBROOT is the location relative to Webserver root\n# should\
         \ end with a slash.\nWEBROOT = '/'\n# LOGIN_URL = WEBROOT + 'auth/login/'\n\
@@ -184,11 +184,11 @@ conf:
         \ }}\nSECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n{{- end\
         \ }}\n\n# If Horizon is being served through SSL, then uncomment the following\
         \ two\n# settings to better secure the cookies from security exploits\nUSE_SSL\
-        \ = {{ .Values.conf.horizon.local_settings.config.use_ssl }}\nCSRF_COOKIE_SECURE\
-        \ = {{ .Values.conf.horizon.local_settings.config.csrf_cookie_secure }}\n\
-        CSRF_COOKIE_HTTPONLY = {{ .Values.conf.horizon.local_settings.config.csrf_cookie_httponly\
-        \ }}\nSESSION_COOKIE_SECURE = {{ .Values.conf.horizon.local_settings.config.session_cookie_secure\
-        \ }}\n\nSESSION_COOKIE_HTTPONLY = {{ .Values.conf.horizon.local_settings.config.session_cookie_httponly\
+        \ = {{ include \"horizon.pybool\" (list \"use_ssl\" .Values.conf.horizon.local_settings.config.use_ssl) }}\nCSRF_COOKIE_SECURE\
+        \ = {{ include \"horizon.pybool\" (list \"csrf_cookie_secure\" .Values.conf.horizon.local_settings.config.csrf_cookie_secure) }}\n\
+        CSRF_COOKIE_HTTPONLY = {{ include \"horizon.pybool\" (list \"csrf_cookie_httponly\" .Values.conf.horizon.local_settings.config.csrf_cookie_httponly)\
+        \ }}\nSESSION_COOKIE_SECURE = {{ include \"horizon.pybool\" (list \"session_cookie_secure\" .Values.conf.horizon.local_settings.config.session_cookie_secure)\
+        \ }}\n\nSESSION_COOKIE_HTTPONLY = {{ include \"horizon.pybool\" (list \"session_cookie_httponly\" .Values.conf.horizon.local_settings.config.session_cookie_httponly)\
         \ }}\n\n# https://docs.djangoproject.com/en/dev/ref/settings/#csrf-trusted-origins\n\
         CSRF_TRUSTED_ORIGINS = {{ .Values.conf.horizon.local_settings.config.csrf_trusted_origins | default list | toJson }}\n\n\
         # Overrides for OpenStack API versions. Use this setting to force the\n# OpenStack\
@@ -201,8 +201,8 @@ conf:
         #}\n\nOPENSTACK_API_VERSIONS = {\n    \"identity\": 3,\n    \"container-infra\"\
         : {{ .Values.conf.horizon.local_settings.config.openstack_api_versions.container_infra | toJson }}\n}\n\n# Set this to True if running on multi-domain model. When this\
         \ is enabled, it\n# will require user to enter the Domain name in addition\
-        \ to username for login.\nOPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_support\
-        \ }}\nOPENSTACK_KEYSTONE_DOMAIN_DROPDOWN = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown\
+        \ to username for login.\nOPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = {{ include \"horizon.pybool\" (list \"keystone_multidomain_support\" .Values.conf.horizon.local_settings.config.keystone_multidomain_support)\
+        \ }}\nOPENSTACK_KEYSTONE_DOMAIN_DROPDOWN = {{ include \"horizon.pybool\" (list \"keystone_multidomain_dropdown\" .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown)\
         \ }}\n{{- $multiDomainDropdown := eq (lower .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown)\
         \ \"true\" }}\n{{- if $multiDomainDropdown }}\nOPENSTACK_KEYSTONE_DOMAIN_CHOICES\
         \ = (\n{{- range $key, $label := .Values.conf.horizon.local_settings.config.keystone_domains\
@@ -228,7 +228,7 @@ conf:
         \ for forms including the login form and\n# the database creation workflow\
         \ if so desired.\nHORIZON_CONFIG[\"password_autocomplete\"] = {{ .Values.conf.horizon.local_settings.config.password_autocomplete | toJson }}\n\n# Setting this to True will disable the reveal button for password\
         \ fields,\n# including on the login form.\nHORIZON_CONFIG[\"disable_password_reveal\"\
-        ] = {{ .Values.conf.horizon.local_settings.config.disable_password_reveal\
+        ] = {{ include \"horizon.pybool\" (list \"disable_password_reveal\" .Values.conf.horizon.local_settings.config.disable_password_reveal)\
         \ }}\n\nLOCAL_PATH = '/tmp'\n\n# Set custom secret key:\n# You can either\
         \ set it to a specific value or you can let horizon generate a\n# default\
         \ secret key that is unique on this machine, e.i. regardless of the\n# amount\
@@ -273,7 +273,7 @@ conf:
         \ }}\n    {{ $sso.name | quote}}: ({{ $sso.idp | quote }}, {{ $sso.protocol\
         \ | quote }}),\n  {{- end }}\n}\n\n{{- end }}\n\n# Disable SSL certificate\
         \ checks (useful for self-signed certificates):\nOPENSTACK_SSL_NO_VERIFY =\
-        \ {{ .Values.conf.horizon.local_settings.config.ssl_no_verify }}\n\n{{- if\
+        \ {{ include \"horizon.pybool\" (list \"ssl_no_verify\" .Values.conf.horizon.local_settings.config.ssl_no_verify) }}\n\n{{- if\
         \ .Values.manifests.certificates }}\n# The CA certificate to use to verify\
         \ SSL connections\nOPENSTACK_SSL_CACERT = '/etc/openstack-dashboard/certs/ca.crt'\n\
         {{- end }}\n\n# The OPENSTACK_KEYSTONE_BACKEND settings can be used to identify\
@@ -285,9 +285,9 @@ conf:
         \    'can_edit_project': True,\n    'can_edit_domain': True,\n    'can_edit_role':\
         \ True,\n}\n\n# Setting this to True, will add a new \"Retrieve Password\"\
         \ action on instance,\n# allowing Admin session password retrieval/decryption.\n\
-        OPENSTACK_ENABLE_PASSWORD_RETRIEVE = {{ .Values.conf.horizon.local_settings.config.openstack_enable_password_retrieve\
+        OPENSTACK_ENABLE_PASSWORD_RETRIEVE = {{ include \"horizon.pybool\" (list \"openstack_enable_password_retrieve\" .Values.conf.horizon.local_settings.config.openstack_enable_password_retrieve)\
         \ }}\n# Controls whether the keystone openrc file is accessible from the user\
-        \ menu and the api access panel.\nSHOW_OPENRC_FILE = {{ .Values.conf.horizon.local_settings.config.show_openrc_file\
+        \ menu and the api access panel.\nSHOW_OPENRC_FILE = {{ include \"horizon.pybool\" (list \"show_openrc_file\" .Values.conf.horizon.local_settings.config.show_openrc_file)\
         \ }}\n# The Launch Instance user experience has been significantly enhanced.\n\
         # You can choose whether to enable the new launch instance experience,\n#\
         \ the legacy experience, or both. The legacy experience will be removed\n\
@@ -304,19 +304,19 @@ conf:
         \ = {\n    'can_set_mount_point': False,\n    'can_set_password': False,\n\
         }\n\n# The OPENSTACK_CINDER_FEATURES settings can be used to enable optional\n\
         # services provided by cinder that is not exposed by its extension API.\n\
-        OPENSTACK_CINDER_FEATURES = {\n    'enable_backup': {{ .Values.conf.horizon.local_settings.config.openstack_cinder_features.enable_backup\
+        OPENSTACK_CINDER_FEATURES = {\n    'enable_backup': {{ include \"horizon.pybool\" (list \"openstack_cinder_features.enable_backup\" .Values.conf.horizon.local_settings.config.openstack_cinder_features.enable_backup)\
         \ }},\n}\n\n# The OPENSTACK_NEUTRON_NETWORK settings can be used to enable\
         \ optional\n# services provided by neutron. Options currently available are\
         \ load\n# balancer service, security groups, quotas, VPN service.\nOPENSTACK_NEUTRON_NETWORK\
-        \ = {\n    'enable_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_router\
-        \ }},\n    'enable_quotas': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_quotas\
-        \ }},\n    'enable_ipv6': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ipv6\
-        \ }},\n    'enable_distributed_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_distributed_router\
-        \ }},\n    'enable_ha_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ha_router\
-        \ }},\n    'enable_lb': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_lb\
-        \ }},\n    'enable_firewall': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_firewall\
-        \ }},\n    'enable_vpn': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_vpn\
-        \ }},\n    'enable_fip_topology_check': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_fip_topology_check\
+        \ = {\n    'enable_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_router)\
+        \ }},\n    'enable_quotas': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_quotas\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_quotas)\
+        \ }},\n    'enable_ipv6': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_ipv6\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ipv6)\
+        \ }},\n    'enable_distributed_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_distributed_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_distributed_router)\
+        \ }},\n    'enable_ha_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_ha_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ha_router)\
+        \ }},\n    'enable_lb': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_lb\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_lb)\
+        \ }},\n    'enable_firewall': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_firewall\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_firewall)\
+        \ }},\n    'enable_vpn': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_vpn\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_vpn)\
+        \ }},\n    'enable_fip_topology_check': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_fip_topology_check\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_fip_topology_check)\
         \ }},\n\n    # The profile_support option is used to detect if an external\
         \ router can be\n    # configured via the dashboard. When using specific plugins\
         \ the\n    # profile_support can be turned on if needed.\n    'profile_support':\
@@ -375,7 +375,7 @@ conf:
         \ my_awesome_callback_method,\n#    'reverse': False,\n#}\n\n# Set this to\
         \ True to display an 'Admin Password' field on the Change Password\n# form\
         \ to verify that it is indeed the admin logged-in who wants to change\n# the\
-        \ password.\nENFORCE_PASSWORD_CHECK = {{ .Values.conf.horizon.local_settings.config.enforce_password_check\
+        \ password.\nENFORCE_PASSWORD_CHECK = {{ include \"horizon.pybool\" (list \"enforce_password_check\" .Values.conf.horizon.local_settings.config.enforce_password_check)\
         \ }}\n\n# Modules that provide /auth routes that can be used to handle different\
         \ types\n# of user authentication. Add auth plugins that require extra route\
         \ handling to\n# this list.\n#AUTHENTICATION_URLS = [\n#    'openstack_auth.urls',\n\
@@ -491,7 +491,7 @@ conf:
         \ Cross-Frame\n# Scripting (XFS) vulnerability, so this option allows extra\
         \ security hardening\n# where iframes are not used in deployment. Default\
         \ setting is True.\n# For more information see:\n# http://tinyurl.com/anticlickjack\n\
-        DISALLOW_IFRAME_EMBED = {{ .Values.conf.horizon.local_settings.config.disallow_iframe_embed\
+        DISALLOW_IFRAME_EMBED = {{ include \"horizon.pybool\" (list \"disallow_iframe_embed\" .Values.conf.horizon.local_settings.config.disallow_iframe_embed)\
         \ }}\n\nSTATIC_ROOT = '/var/www/html/horizon'\n\n{{- range $option, $value\
         \ := .Values.conf.horizon.local_settings.config.raw }}\n{{ $option }} = __import__('json').loads({{\
         \ $value | toJson | toJson }})\n{{- end }}\n"

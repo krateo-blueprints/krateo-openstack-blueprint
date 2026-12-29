@@ -1064,13 +1064,24 @@ try:
         rc, _, err = helm(um, {"storage": {"ceph": {"sourceNamespace": value}}})
         check(f"7 the umbrella {'renders' if ok else 'refuses'} storage.ceph.sourceNamespace {value!r}",
               (rc == 0) if ok else (rc != 0 and "sourceNamespace" in err), err[-400:])
-    # Values the charts' default texts write as they are, held to plain words by the chart's schema.
-    for value in ("True", "False"):
+    # Horizon's True/False settings: each value an earlier release took (a YAML boolean, the text true or false in any
+    # case, a number, the text None) is written as True or False; any other value is refused by name.
+    for value, want in (("True", "True"), ("False", "False"), (True, "True"), (False, "False"), ("true", "True"),
+                        ("FALSE", "False"), (" True ", "True"), (1, "True"), (0, "False"), (2.5, "True"),
+                        ("0", "False"), ("1", "True"), ("-1.5e2", "True"), ("0.0", "False"), ("None", "False")):
+        rc, out_, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {
+            "use_ssl": value, "openstack_neutron_network": {"enable_router": value}}}}}})
+        settings_ = [base64.b64decode(d["data"]["local_settings"]).decode()
+                     for d in yaml.safe_load_all(out_ if rc == 0 else "")
+                     if isinstance(d, dict) and d.get("kind") == "Secret" and "local_settings" in (d.get("data") or {})]
+        got = [x.strip() for t_ in settings_ for x in t_.splitlines()
+               if x.startswith("USE_SSL = ") or x.strip().startswith("'enable_router': ")]
+        check(f"7 horizon writes use_ssl and enable_router {value!r} as {want}",
+              rc == 0 and got == [f"USE_SSL = {want}", f"'enable_router': {want},"], got or err[-400:])
+    for value in ("True or 1", "yes", "none", "", "__import__('os')", [True], {"a": True}):
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"use_ssl": value}}}}})
-        check(f"7 horizon renders use_ssl {value!r}", rc == 0, err[-400:])
-    for value in ("True or 1", True, "true"):
-        rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"use_ssl": value}}}}})
-        check(f"7 horizon refuses use_ssl {value!r} (True or False only)", rc != 0 and "use_ssl" in err, err[-400:])
+        check(f"7 horizon refuses use_ssl {value!r}", rc != 0 and "config.use_ssl takes true or false" in err,
+              err[-400:])
     lv = stage(ROOT / "blueprints/libvirt/chart", tmp / "lv-listen")
     for field, value, ok in (("listen_interface", "br-ex", True), ("listen_address", "192.0.2.1", True),
                              ("listen_address", "::1", True), ("listen_interface", "eth0;x", False),

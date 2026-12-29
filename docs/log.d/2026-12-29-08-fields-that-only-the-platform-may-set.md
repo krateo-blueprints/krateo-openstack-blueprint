@@ -8,7 +8,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   This is on by default in `openstack-capabilities`. README, "Fields that only the platform may set", lists the fields
   and who may set each.
 - **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
-- Horizon's `True`/`False` settings take only `"True"` or `"False"`; a key of
+- Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
+  written as `True` or `False`; a key of
   `conf.horizon.local_settings.config.raw` is a name in capitals, and its value may span lines. libvirt's
   `conf.dynamic_options.libvirt.listen_address` takes an address and `listen_interface` an interface name.
 - An order that is accepted today can be refused after the update if it sets or changes one of these fields without
@@ -18,8 +19,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `krateo-system/openstack-platform-limits`. During a version change, list the running version under
   `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
   an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
-  `True`/`False` settings take `"True"` or `"False"` in quotes; a bare `true` is refused. `conf.libvirt` is set only
-  by the platform.
+  `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. `conf.libvirt` is set
+  only by the platform.
   After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
   before any order is created (TODO-MEASURED: the seconds).
 - **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
