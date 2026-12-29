@@ -1390,9 +1390,9 @@ when its values hold:
 - `images.local_registry.active`, `volume.use_local_path.enabled` or
   `volume.use_local_path_for_single_pod_cluster.enabled` set to `true`;
 - an image in `images.tags` from a repository that no default image of the charts comes from (the list is exact);
-- a line break or another control character (C0, DEL, C1), U+2028, U+2029, U+FFFE or U+FFFF, in a one-line value or in
-  a key (in a field of many lines of text, and in a value of `conf.horizon.local_settings.config.raw`, tab, line feed
-  and carriage return pass); in a field a chart's manifest writes as it is, also a YAML sign first, `-` or `?` alone,
+- a line break or another control character (C0, DEL, C1), U+2028, U+2029, U+FEFF, U+FFFE or U+FFFF, in a one-line
+  value or in a key (in a field of many lines of text, and in a value of `conf.horizon.local_settings.config.raw`, tab,
+  line feed and a carriage return before a line feed pass); in a field a chart's manifest writes as it is, also a YAML sign first, `-` or `?` alone,
   `:` last, `: ` or ` #`;
 - a key of `conf.horizon.local_settings.config.raw` that is not a Python name, alone or with an index of plain words or
   digits (`NAME`, `NAME["key"]`, `NAME['key'][0]`);

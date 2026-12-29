@@ -623,10 +623,23 @@ BAD_START = tuple("{[]},#&*!|>%@`'\"")
 
 
 # A character a one-line value may not hold: every control character (C0, DEL and C1, U+0085 among them), U+2028 and
-# U+2029, which YAML also reads as line breaks, and U+FFFE and U+FFFF (helm-toolkit.platform_limits.badChars). In a field of many lines of text, the same except tab,
-# line feed and carriage return.
-BAD_CHARS = re.compile("[\x00-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
-BAD_TEXT_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
+# U+2029, which YAML also reads as line breaks, and U+FEFF, U+FFFE and U+FFFF. In a field of many lines of text, the
+# same except tab, line feed and a carriage return followed by a line feed. The two expressions are written as
+# helm-toolkit.platform_limits.badChars writes them (RE2); hack/validate-privileged-fields.py checks that they are its.
+BAD_CHARS_RE2 = r"[\x00-\x1f\x{7f}-\x{9f}\x{2028}\x{2029}\x{feff}\x{fffe}\x{ffff}]"
+BAD_TEXT_CHARS_RE2 = r"[\x00-\x08\x0b\x0c\x0e-\x1f\x{7f}-\x{9f}\x{2028}\x{2029}\x{feff}\x{fffe}\x{ffff}]|\x0d([^\x0a]|$)"
+
+
+def re2_to_python(expr):
+    """An RE2 expression of the forms above as a Python one: \\x{HHHH} as \\uHHHH, and $ (end of text in RE2) as \\Z
+    (Python's $ also matches before a final line feed)."""
+    out = re.sub(r"\\x\{([0-9a-f]{2})\}", r"\\x\1", expr)
+    out = re.sub(r"\\x\{([0-9a-f]{4})\}", r"\\u\1", out)
+    return out.replace("$", r"\Z")
+
+
+BAD_CHARS = re.compile(re2_to_python(BAD_CHARS_RE2))
+BAD_TEXT_CHARS = re.compile(re2_to_python(BAD_TEXT_CHARS_RE2))
 # A line break, as YAML reads one.
 LINE_BREAK = re.compile("[\n\r\x85\u2028\u2029]")
 

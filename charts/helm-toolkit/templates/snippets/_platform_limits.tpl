@@ -16,11 +16,11 @@ A component chart refuses to render when its values hold one of these, unless th
   - a string of `singleLine` (generated: the fields the charts' manifests write as they are) that is not one line of
     plain text: a character of badChars, a YAML sign first ({ [ ] } , # & * ! | > % @ ` ' " "- " "? "), "-" or "?"
     alone, ":" last, ": ", ":<tab>", " #" or "<tab>#" in it;
-  - a line break or another control character (C0, DEL, C1), U+2028, U+2029, U+FFFE or U+FFFF in any string of the
+  - a line break or another control character (C0, DEL, C1), U+2028, U+2029, U+FEFF, U+FFFE or U+FFFF in any string of the
     values outside the fields that hold text of many lines (`multiLine`, generated: the fields whose default does;
     `text`, fields meant for such text whose default is empty; and `textOpen`, fields anybody may set that a chart
     writes with toJson), and in any key; in those fields the same except
-    tab, line feed and carriage return. Text fields are checked and quoted. A one-line value with a line break is
+    tab, line feed and a carriage return followed by a line feed. Text fields are checked and quoted. A one-line value with a line break is
     refused;
   - values that toYaml returns nothing for;
   - a key of a map of `keyPatterns` that its pattern does not match (the keys are written as they are).
@@ -236,13 +236,15 @@ Registries limit where an image comes from, not which image of an allowed reposi
 
 {{- /* Whether string `s` holds a character a one-line value may not hold: "true" or "". With `text` false that is
      every control character (C0 with tab, line feed and carriage return, DEL, and C1 with U+0085), U+2028 and
-     U+2029, which YAML also reads as line breaks, and U+FFFE and U+FFFF; with `text` true (a field of many lines of text) the same except tab, line feed and
-     carriage return. */ -}}
+     U+2029, which YAML also reads as line breaks, and U+FEFF, U+FFFE and U+FFFF; with `text` true (a field of many
+     lines of text) the same except tab, line feed and a carriage return followed by a line feed.
+     hack/privileged_fields_scan.py holds the same two expressions (BAD_CHARS_RE2, BAD_TEXT_CHARS_RE2);
+     hack/validate-privileged-fields.py keeps them equal. */ -}}
 {{- define "helm-toolkit.platform_limits.badChars" -}}
 {{- if .text -}}
-{{- if regexMatch "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{fffe}\\x{ffff}]" .s -}}true{{- end -}}
+{{- if regexMatch "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{feff}\\x{fffe}\\x{ffff}]|\\x0d([^\\x0a]|$)" .s -}}true{{- end -}}
 {{- else -}}
-{{- if regexMatch "[\\x00-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{fffe}\\x{ffff}]" .s -}}true{{- end -}}
+{{- if regexMatch "[\\x00-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{feff}\\x{fffe}\\x{ffff}]" .s -}}true{{- end -}}
 {{- end -}}
 {{- end -}}
 
@@ -286,7 +288,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
 {{- $pat := $k -}}
 {{- if $.rel -}}{{- $rel = printf "%s.%s" $.rel $k -}}{{- $pat = printf "%s.%s" $.pat $k -}}{{- end -}}
 {{- if include "helm-toolkit.platform_limits.badChars" (dict "s" $k "text" false) -}}
-{{- $out = append $out (dict "path" (printf "%s (a key)" (regexReplaceAll "[\\x00-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{fffe}\\x{ffff}]" $rel "?")) "key" true) -}}
+{{- $out = append $out (dict "path" (printf "%s (a key)" (regexReplaceAll "[\\x00-\\x1f\\x{7f}-\\x{9f}\\x{2028}\\x{2029}\\x{feff}\\x{fffe}\\x{ffff}]" $rel "?")) "key" true) -}}
 {{- else -}}
 {{- $out = concat $out (include "helm-toolkit.platform_limits.lineBreaks" (dict "node" $v "rel" $rel "pat" $pat "skip" $.skip) | fromJsonArray) -}}
 {{- end -}}
