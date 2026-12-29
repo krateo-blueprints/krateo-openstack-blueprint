@@ -20,5 +20,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
   `True`/`False` settings take `"True"` or `"False"` in quotes; a bare `true` is refused. `conf.libvirt` is set only
   by the platform.
+  After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
+  before any order is created (TODO-MEASURED: the seconds).
 - **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
   the orders of earlier versions. Not yet tried inside a customer's own platform (a virtual cluster per customer).

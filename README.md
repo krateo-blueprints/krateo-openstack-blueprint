@@ -1119,7 +1119,10 @@ right.
 bind `openstack-privileged-fields` for them. Images from other registries need the setting
 `krateo-system/openstack-platform-limits`. An existing order that holds null, an empty text or an empty list at one of
 these fields is refused when it is rendered; remove the key. Horizon's `True`/`False` settings take `"True"` or `"False"`
-in quotes; a bare `true` is refused. `conf.libvirt` is set only by the platform.
+in quotes; a bare `true` is refused. `conf.libvirt` is set only by the platform. After installing or updating
+`openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
+before any order is created: the API server takes the policy up some seconds after it is installed (TODO-MEASURED: the
+seconds).
 
 ```sh
 kubectl -n team-a create rolebinding privileged-fields --clusterrole=openstack-privileged-fields \
