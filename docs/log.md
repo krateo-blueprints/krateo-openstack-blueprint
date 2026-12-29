@@ -13,6 +13,16 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Now:** chart scripts turn command tracing off around every command that carries a credential, as ks-user.sh
+  already did.
+- **Also:** hack/validate-no-traced-secrets.py, a check in CI, keeps it that way.
+
+- **What happened:** our gnocchi images (Kolla's builds minus compile-time packages, 2026-11-24) carry keystonemiddleware
+  12.1.0 (measured 2026-12-29 in gnocchi-api: `importlib.metadata`), which OSSA-2026-052 affects (#617).
+- **Now:** `hack/image-build.yaml` rebuilds gnocchi-api, -metricd, -statsd and -base from Kolla's builds of 2026-12-29,
+  pinned by digest (keystonemiddleware 12.1.1, gnocchi 4.7.0 measured in each), minus the same packages. The targets are
+  dated 20261229; the charts move to them in the change that moves the rest of #617.
+
 - **What happened:** the images this repository builds used upstream's 2026-11-17 builder, whose constraints had
   keystonemiddleware 12.1.0 (the masakari and cloudkitty build logs show `keystonemiddleware==12.1.0`); barbican is
   upstream's 2026-11-17 build minus its compiler packages. OSSA-2026-052 affects keystonemiddleware before 12.1.1 (#617).
