@@ -129,6 +129,9 @@
       "nodeCIDRs": true
     },
     "proxyNamespace": true,
+    "skyline": {
+      "enabled": false
+    },
     "tls": {
       "issuerRef": {
         "group": false,

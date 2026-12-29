@@ -50,6 +50,9 @@
       "enabled": true
     },
     "proxyNamespace": "",
+    "skyline": {
+      "enabled": false
+    },
     "tls": {
       "issuerRef": {
         "group": "cert-manager.io",

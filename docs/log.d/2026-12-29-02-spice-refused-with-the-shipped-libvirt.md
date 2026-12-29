@@ -1,5 +1,8 @@
-# 2026-12-29: SPICE consoles refused with the shipped libvirt image
-
+---
+type: Log
+title: SPICE consoles are refused with the libvirt image this blueprint ships
+description: Log entry, rendered into docs/log.md by hack/render-log.py.
+---
 The consoles run on 0.3.86-dev.g765dca6 measured noVNC and serial end to end (route, session, bad token, bad
 origin, browser, idle cut). SPICE did not start: the libvirt image's QEMU has no SPICE or QXL module, so nova-compute
 failed the server with "spice graphics are not supported with this QEMU". A server built under noVNC went to ERROR on
