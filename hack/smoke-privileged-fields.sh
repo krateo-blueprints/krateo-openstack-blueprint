@@ -266,10 +266,11 @@ wait_enforced() { # <when>
   row "the policy refuses within 180 s ($1)" refused "not after 180 s"
   exit 1
 }
-# Through a change of the policy: the certain refusal, asked once a second while helm runs and until the API server has
-# observed the new generation, must never pass. <label> <helm upgrade arguments...>
+# Through a change of the policy: the certain refusal, asked once a second while helm runs, until the API server has
+# observed the new generation, and 20 s more (observedGeneration comes from the type checker, not from the part that
+# refuses), must never pass. <label> <helm upgrade arguments...>
 during_update() {
-  local label="$1" start=$SECONDS passes=0 asked=0 when="" pid r
+  local label="$1" start=$SECONDS passes=0 asked=0 when="" pid r seen
   shift
   helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait "$@" >"$W/upgrade.log" 2>&1 &
   pid=$!
@@ -281,7 +282,15 @@ during_update() {
     sleep 1
   done
   wait "$pid" || { row "$label: helm upgrade" done "failed: $(head -c 300 "$W/upgrade.log")"; return; }
-  measure "$label: seconds until the new generation is observed" "$((SECONDS - start))"
+  seen=$((SECONDS - start))
+  measure "$label: seconds until the new generation is observed" "$seen"
+  while [ $((SECONDS - start - seen)) -lt 20 ]; do
+    r="$(probe)"
+    asked=$((asked + 1))
+    if [ "$r" != refused ]; then passes=$((passes + 1)); when="$when $((SECONDS - start))s:$r"; fi
+    sleep 1
+  done
+  measure "$label: seconds the certain refusal was asked" "$((SECONDS - start))"
   row "$label: the certain refusal never passes ($asked asked)" "0 passes" "$passes passes${when:+ at$when}"
 }
 wait_enforced "after install"
