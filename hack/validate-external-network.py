@@ -904,7 +904,7 @@ def part_mutants(tmp, rr):
     cr_vals["external"]["networks"] = [NET]
     mut_tpl("router:external is dropped", "templates/external-networks.yaml", '    "router:external": true\n', "", cr_vals, crs_broken("router:external"))
     mut_tpl("the provider type is dropped", "templates/external-networks.yaml", '    "provider:network_type": {{ $n.type }}\n', "", cr_vals, crs_broken("provider:network_type"))
-    mut_tpl("the physnet is dropped", "templates/external-networks.yaml", '    "provider:physical_network": {{ $n.physnet }}\n', "", cr_vals, crs_broken("provider:physical_network"))
+    mut_tpl("the physnet is dropped", "templates/external-networks.yaml", '    "provider:physical_network": {{ $n.physnet | quote }}\n', "", cr_vals, crs_broken("provider:physical_network"))
     mut_tpl("the gateway is dropped", "templates/external-networks.yaml", "    gateway_ip: {{ $n.gateway }}\n", "", cr_vals, crs_broken("gateway_ip"))
     mut_tpl("the pools are dropped", "templates/external-networks.yaml", "    allocation_pools:\n", "    zz_pools:\n", cr_vals, crs_broken("allocation_pools"))
     vcr = ext(uplinks={"default": "eth1"})

@@ -864,7 +864,7 @@ try:
     def mutant(fn):
         d = copy.deepcopy(vap)
         fn(d["spec"])
-        return Policy(d)
+        return Policy(d), d != vap
 
     def strip(spec_, pattern, repl=""):
         for v in spec_["validations"]:
@@ -880,15 +880,19 @@ try:
         "a removed key counts as a change": lambda s: strip(
             s, r" \|\| \(type\(n\d+\) == map && type\(p\d+\) == map && n\d+\.all\(k\d+, k\d+ in p\d+ && [^)]*\)\)", ""),
         "an empty value counts as set": lambda s: strip(s, r" \|\| n\d+ == \[\]"),
-        "a value of another shape passes": lambda s: strip(
-            s, r"\((n\d+|variables\.newSpec) == (p\d+|variables\.oldSpec) \|\| \1 == null \|\| \1 == '' \|\| \1 == \[\]\)",
-            "(true)"),
+        # The branch for a value that is not a map, after a literal step and after a "*" step.
+        "a value of another shape passes": lambda s: (
+            strip(s, r": \((n\d+|variables\.newSpec) == (p\d+|variables\.oldSpec)\)\)", ": (true))"),
+            strip(s, r"(n\d+) == (p\d+) \|\| !\(\1 == null \|\| \1 == '' \|\| \1 == \[\]\)", "true")),
         "a probe's keys take any value": lambda s: strip(s, r"type\(n\d+\[k\d+\]\) == int", "true"),
         "a switch may be turned on": lambda s: strip(s, r"\|\| n\d+\[k\d+\] == false", "|| true"),
     }
     for label, fn in mutants.items():
-        got = cases(mutant(fn))
-        check(f"6 a wrong policy fails a case: {label}", not all(ok for _, ok, _ in got))
+        policy_, changed = mutant(fn)
+        # A mutant that changes nothing has lost its pattern: that is a broken check, not a caught mutant.
+        check(f"6 the wrong policy is made: {label}", changed)
+        got = cases(policy_)
+        check(f"6 a wrong policy fails a case: {label}", changed and not all(ok for _, ok, _ in got))
 
     # ---- 7: the render-time check ------------------------------------------------------------------------------------
 

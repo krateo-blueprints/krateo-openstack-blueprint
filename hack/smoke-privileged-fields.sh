@@ -13,8 +13,12 @@
 #   holder   the same, and the ClusterRole openstack-privileged-fields
 #   the umbrella's controller, system:serviceaccount:krateo-system:openstacks-v<version>, and an account of the same
 #   name in another namespace, both with the rights of plain.
+# A policy is enforced some time after it is created or changed, and `helm --wait` does not wait for that: after every
+# install and upgrade the run asks one certain refusal once a second until it is refused (at most 180 s) before any
+# case, and while the policy itself is updated it asks throughout: the refusal must never pass.
 # Prints one row per case (case, expected, got) and exits 1 on any difference. It also MEASURES, in rows that start
 # with "measure" and decide nothing:
+#   - the seconds until the policy refuses, after install, after an upgrade and after going back;
 #   - that the API server accepts the policy (its CEL cost estimate), how many validations it holds, and the type
 #     checker's warnings;
 #   - the full text of a refusal as the user sees it from kubectl, and, where core-provider serves the umbrella, as the
@@ -23,8 +27,9 @@
 #     the umbrella, the name of the account it really uses beside the name the chart derives for that version.
 #   - whether a null in componentValues is stored as the order holds it, and, where core-provider serves the umbrella,
 #     whether it reaches the component object.
-#   - where core-provider serves the umbrella, whether keys its schema does not declare (credentials, components) are
-#     kept in an order.
+#   - whether keys the umbrella's schema does not declare (credentials, components) are kept in an order, through the
+#     Openstack CRD as core-provider's generator makes it (needs go: hack/umbrella-crd-size).
+# Needs kubectl, helm, go, and python3 with PyYAML.
 set -euo pipefail
 CTX="${1:?usage: $0 <kube-context> [repo-root]}"
 ROOT="$(cd "${2:-.}" && pwd)"
@@ -57,6 +62,7 @@ cleanup() {
   for ns in ${created:-}; do
     case "$ns" in "$NS"|pf-smoke-other) ;; *) k delete namespace "$ns" --ignore-not-found --wait=false >/dev/null 2>&1 || true ;; esac
   done
+  for crd in ${stubbed:-}; do k delete crd "$crd" --ignore-not-found --wait=false >/dev/null 2>&1 || true; done
   rm -rf "${W:?}"
 }
 trap cleanup EXIT
@@ -100,6 +106,34 @@ spec:
               x-kubernetes-preserve-unknown-fields: true
 EOF
 }
+# A CRD of another group that this run serves for itself, removed at the end.
+stubbed=""
+stub_crd() { # <kind> <plural> <group>
+  k get crd "$2.$3" >/dev/null 2>&1 && return
+  cat <<EOF | k apply -f - >/dev/null
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: $2.$3
+spec:
+  group: $3
+  scope: Namespaced
+  names:
+    kind: $1
+    plural: $2
+    singular: $(echo "$1" | tr '[:upper:]' '[:lower:]')
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          x-kubernetes-preserve-unknown-fields: true
+EOF
+  stubbed="$stubbed $2.$3"
+  k wait --for condition=Established "crd/$2.$3" --timeout=60s >/dev/null
+}
 standin Openstack openstacks
 standin Keystone keystones
 standin Otherkind otherkinds
@@ -129,7 +163,24 @@ else
   exit 1
 fi
 measure "validations in the policy" "$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.spec.validations}' | grep -o '"expression"' | wc -l | tr -d ' ')"
-measure "type checker warnings" "$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.typeChecking.expressionWarnings}' | head -c 2000)"
+# The type checker's result belongs to the generation it reports: read it once the API server has observed the
+# policy as it is now.
+observed() { # <timeout s>: 0 once status.observedGeneration equals metadata.generation
+  local start=$SECONDS g o
+  while [ $((SECONDS - start)) -lt "$1" ]; do
+    g="$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.metadata.generation}' 2>/dev/null || true)"
+    o="$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.observedGeneration}' 2>/dev/null || true)"
+    [ -n "$g" ] && [ "$g" = "$o" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+if observed 120; then
+  warn="$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.typeChecking.expressionWarnings}' | head -c 2000)"
+  row "the type checker has no warnings for the policy" none "${warn:-none}"
+else
+  row "the API server observes the policy's generation within 120 s" observed "not observed"
+fi
 row "controller binding names the pre-release version's account exactly" "krateo-system/$CONTROLLER" \
   "$(k get clusterrolebinding openstack-privileged-fields-controller -o jsonpath='{.subjects[0].namespace}/{.subjects[0].name}')"
 # Where core-provider runs the umbrella: the account it really uses, against the name the chart derives for its version.
@@ -194,6 +245,46 @@ obj() { # <file> <apiVersion> <kind> <name> <spec as YAML, indented 2>
   { printf 'apiVersion: composition.krateo.io/%s\nkind: %s\nmetadata:\n  name: %s\n  namespace: %s\nspec:\n' "$2" "$3" "$4" "$NS"
     printf '%s\n' "$5" | sed 's/^/  /'; } > "$1"
 }
+
+# A policy is enforced some time after it is created or changed (the API server compiles it), and `helm --wait` does
+# not wait for that. Before any case: one certain refusal, asked once a second, at most 180 s.
+obj "$W/probe.yaml" "$OS_V" Openstack pf-probe "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: x')"
+probe() { # refused|allowed|error: the certain refusal, as plain, server dry run
+  local out
+  if out="$(k create --dry-run=server --as plain -f "$W/probe.yaml" 2>&1)"; then echo allowed; return; fi
+  case "$out" in *"Only the platform may set"*) echo refused ;; *) echo error ;; esac
+}
+wait_enforced() { # <when>
+  local start=$SECONDS
+  while [ $((SECONDS - start)) -lt 180 ]; do
+    if [ "$(probe)" = refused ]; then
+      measure "seconds until the policy refuses ($1)" "$((SECONDS - start))"
+      return 0
+    fi
+    sleep 1
+  done
+  row "the policy refuses within 180 s ($1)" refused "not after 180 s"
+  exit 1
+}
+# Through a change of the policy: the certain refusal, asked once a second while helm runs and until the API server has
+# observed the new generation, must never pass. <label> <helm upgrade arguments...>
+during_update() {
+  local label="$1" start=$SECONDS passes=0 asked=0 when="" pid r
+  shift
+  helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait "$@" >"$W/upgrade.log" 2>&1 &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null || ! observed 1; do
+    r="$(probe)"
+    asked=$((asked + 1))
+    if [ "$r" != refused ]; then passes=$((passes + 1)); when="$when $((SECONDS - start))s:$r"; fi
+    [ $((SECONDS - start)) -lt 300 ] || break
+    sleep 1
+  done
+  wait "$pid" || { row "$label: helm upgrade" done "failed: $(head -c 300 "$W/upgrade.log")"; return; }
+  measure "$label: seconds until the new generation is observed" "$((SECONDS - start))"
+  row "$label: the certain refusal never passes ($asked asked)" "0 passes" "$passes passes${when:+ at$when}"
+}
+wait_enforced "after install"
 
 # ---- the policy -------------------------------------------------------------------------------------------------------
 obj "$W/os-empty.yaml" "$OS_V" Openstack os "profile: identity"
@@ -267,7 +358,8 @@ upd() { # <file> <spec>
   obj "$1" "$OS_V" Openstack os "$2"
   sed -i.bak "s/^  name: os$/  name: os\n  resourceVersion: \"$(rv)\"/" "$1"
 }
-upd "$W/u-same.yaml" "$(printf 'profile: full\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: x')"
+# The other field is one no admission rule decides (profile is decided by openstack-compute-tier-guard).
+upd "$W/u-same.yaml" "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      replicas:\n        api: 2\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: x')"
 row "plain changes another field, the listed one unchanged" allowed "$(try plain replace "$W/u-same.yaml")"
 upd "$W/u-changed.yaml" "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: y')"
 row "plain changes the listed field" denied "$(try plain replace "$W/u-changed.yaml")"
@@ -286,9 +378,18 @@ done
 
 # Both sides of a version change: the next version's controller is bound beside the running one, by exact name.
 helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait --set-json 'privilegedFields.controller.versions=["0.0.1-next"]' >/dev/null
+wait_enforced "after an upgrade"
 row "a version change binds both controllers" "krateo-system/$CONTROLLER krateo-system/openstacks-v0-0-1-next" \
   "$(k get clusterrolebinding openstack-privileged-fields-controller -o jsonpath='{range .subjects[*]}{.namespace}/{.name} {end}' | sed 's/ $//')"
 helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait --reset-values >/dev/null
+wait_enforced "after going back"
+# An update that changes the policy itself (one more field, then back): no gap while the API server takes it up.
+extra="$(helm show values "$W/caps" | python3 -c 'import json, sys, yaml
+f = yaml.safe_load(sys.stdin)["privilegedFields"]["openstackFields"]
+print(json.dumps(f + ["pfSmokeExtra"]))')"
+during_update "an update that adds a field to the policy" --set-json "privilegedFields.openstackFields=$extra"
+during_update "an update back to the chart's values" --reset-values
+wait_enforced "after the policy's updates"
 
 # ---- the render-time check's opt-in -----------------------------------------------------------------------------------
 cp -R "$ROOT/blueprints/memcached/chart" "$W/memcached"
@@ -326,6 +427,13 @@ row "render: the umbrella refuses componentValues.keystone.pod.useHostNetwork" r
 measure "the umbrella's refusal as helm shows it" "$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 | grep -o 'Only the platform may set.*' | head -1)"
 k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.useHostNetwork \
   --dry-run=client -o yaml | k apply -f - >/dev/null
+# Past the check, the umbrella renders on: where core-provider runs, it requires External Secrets Operator's kinds.
+# Where they are not served, this run serves stand-ins for the render (and removes them at the end).
+for crd in ExternalSecret:externalsecrets:external-secrets.io SecretStore:secretstores:external-secrets.io \
+           Password:passwords:generators.external-secrets.io SSHKey:sshkeys:generators.external-secrets.io; do
+  IFS=: read -r kind plural group <<<"$crd"
+  stub_crd "$kind" "$plural" "$group"
+done
 row "render: the umbrella with pod.useHostNetwork allowed by the platform's ConfigMap" allowed "$(urender -f "$W/hn-values.yaml")"
 
 # Through core-provider, where it serves the umbrella: the order's status when its render is refused. The holder passes
@@ -342,11 +450,6 @@ if k get crd compositiondefinitions.core.krateo.io >/dev/null 2>&1 && [ "$(apiv 
   done
   measure "the umbrella's refusal as the order's status shows it (core-provider)" "${msg:-no condition after 300 s}"
   k -n "$NS" delete openstack os-hn --wait=false >/dev/null 2>&1 || true
-  # Whether a key the umbrella's schema does not declare is kept in an order (credentials, components: written as they
-  # are by the umbrella's templates): a server-side dry run as the holder, read back.
-  obj "$W/os-undeclared.yaml" "$OS_V" Openstack os-undeclared "$(printf 'profile: identity\ncredentials:\n  store: x\ncomponents:\n  - name: x')"
-  kept="$(k create --dry-run=server --as holder -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}' 2>&1 || true)"
-  measure "spec.credentials|spec.components of an order as the API server keeps them" "${kept:-nothing}"
   # Whether a null in componentValues reaches the component object: the platform allows the field, the holder orders.
   k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.security_context >/dev/null
   obj "$W/os-null.yaml" "$OS_V" Openstack os-null "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      security_context: null')"
@@ -366,6 +469,26 @@ if k get crd compositiondefinitions.core.krateo.io >/dev/null 2>&1 && [ "$(apiv 
   k -n krateo-system delete configmap openstack-platform-limits --ignore-not-found >/dev/null
 else
   measure "the umbrella's refusal through core-provider" "not measured: core-provider does not serve the umbrella here"
+fi
+
+# Whether keys the umbrella's schema does not declare are kept in an order (credentials, components: written as they
+# are by the umbrella's templates). Through the Openstack CRD exactly as core-provider generates it from the schema
+# (hack/umbrella-crd-size: the same generator, at the core-provider release it names), served in a group of this
+# run's own so that nothing else matches it; a server-side dry run, read back.
+if ! command -v go >/dev/null 2>&1; then
+  row "the pruning measurement can generate the umbrella's CRD" "go installed" "go not found"
+elif ! (cd "$ROOT/hack/umbrella-crd-size" && go run . -emit "$W/umbrella-crd.yaml" -group pfsmoke.krateo.io \
+          "$ROOT/blueprints/openstack/chart/values.schema.json") >"$W/crdgen.log" 2>&1; then
+  row "the pruning measurement can generate the umbrella's CRD" generated "failed: $(tail -c 300 "$W/crdgen.log")"
+else
+  k apply -f "$W/umbrella-crd.yaml" >/dev/null
+  stubbed="$stubbed openstacks.pfsmoke.krateo.io"
+  k wait --for condition=Established crd/openstacks.pfsmoke.krateo.io --timeout=60s >/dev/null
+  pv="$(k get crd openstacks.pfsmoke.krateo.io -o jsonpath='{.spec.versions[?(@.storage==true)].name}')"
+  printf 'apiVersion: pfsmoke.krateo.io/%s\nkind: Openstack\nmetadata:\n  name: os-undeclared\n  namespace: %s\nspec:\n  profile: identity\n  credentials:\n    store: x\n  components:\n    - name: x\n  componentValues:\n    keystone:\n      pod:\n        security_context: null\n' \
+    "$pv" "$NS" > "$W/os-undeclared.yaml"
+  kept="$(k create --dry-run=server -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}{"|"}{.spec.componentValues.keystone.pod}' 2>&1 || true)"
+  measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD)" "${kept:-nothing}"
 fi
 
 k delete clusterrolebinding pf-smoke-every-composition-verb pf-smoke-holder --ignore-not-found >/dev/null

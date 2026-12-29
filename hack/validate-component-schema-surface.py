@@ -28,6 +28,7 @@ It fails when it finds no component chart, so it cannot pass by measuring nothin
 Usage: hack/validate-component-schema-surface.py [repo-root]
 """
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -110,6 +111,22 @@ def check_chart(chart, name):
     return problems
 
 
+def check_source_namespace(schema):
+    """storage.ceph.sourceNamespace is written into a manifest: a string, empty or a namespace name."""
+    node = schema
+    for k in ("storage", "ceph", "sourceNamespace"):
+        node = ((node or {}).get("properties") or {}).get(k)
+    if not node:
+        return ["umbrella: storage.ceph.sourceNamespace is not in values.schema.json: nothing to check"]
+    rx = node.get("pattern")
+    if node.get("type") != "string" or not rx:
+        return [f"umbrella: storage.ceph.sourceNamespace must be a string with a pattern, has {node}"]
+    wrong = [v for v, ok in (("", True), ("rook-ceph", True), ("a" * 63, True), ("a" * 64, False), ("Bad_NS", False),
+                             ("-a", False), ("a-", False), ('a"b', False), ("a: b", False), ("a\nb", False))
+             if bool(re.search(rx, v)) != ok]
+    return [f"umbrella: storage.ceph.sourceNamespace's pattern {rx!r} decides {wrong} wrongly"] if wrong else []
+
+
 def check_umbrella(root):
     """Regenerate componentValues in a scratch copy and compare bytes with the committed file."""
     rel = os.path.join("blueprints", "openstack", "chart", "values.schema.json")
@@ -128,7 +145,7 @@ def check_umbrella(root):
         if want != have:
             return ["umbrella: values.schema.json is not what hack/gen-componentvalues-schema.py produces from "
                     "the component schemas in this tree; re-run it and commit the result"]
-        return []
+        return check_source_namespace(json.loads(have))
     finally:
         shutil.rmtree(tmp)
 
