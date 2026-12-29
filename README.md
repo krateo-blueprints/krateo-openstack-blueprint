@@ -188,6 +188,13 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.88 has actually been run through (2026-12-29), stated so you know what is NOT covered. It is 0.3.87 plus scripts
+# that handle credentials with command tracing off, Horizon logging why a sign-in failed, and our own images rebuilt:
+#   - a new installation through the blueprint path on kind with core-provider 2.13.194, on a test machine: 56 checks pass,
+#     among them the Keystone user setup's log (the masked command, and no password) and a wrong Horizon password refused
+#     and logged with its reason;
+#   - NOT run at 0.3.88: the 36-component profile full, an update from 0.3.87, and inside a customer's own platform.
+#
 # What 0.3.87 has actually been run through (2026-12-26), stated so you know what is NOT covered. It is 0.3.86 plus the option
 # orderLimits of openstack-capabilities (off by default) and the approval for the compute tier for full, full-strict and lists with Nova:
 #   - on a real Kubernetes API server with core-provider 2.13.194: the option off and on, users with and without the additional right,
@@ -367,7 +374,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.87
+BP_VERSION=0.3.88
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -2994,6 +3001,26 @@ From 0.3.72:
   service type).
 - **manila's bootstrap now waits for keystone, glance, nova and manila-api.** So the umbrella creates manila after
   glance and nova. glance's storage-init and octavia's bootstrap now wait for keystone.
+
+### Upgrading from 0.3.78 or earlier: approve the compute tier, and give the console its address
+
+Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or later, besides the NodePort below (0.3.84):
+
+- **The compute-tier approval.** In 0.3.79 and later releases only a holder of `approve-compute-tier` may set
+  `openstack.krateo.io/compute-approved` (see "The compute tier needs an approval"), and `profile: full` asks for it on every
+  update of the object. In 0.3.87 and later the same applies to `full-strict` and to component lists that include Nova. An
+  `Openstack` object without it, for example one created where `openstack-capabilities` was not installed, has its next
+  change refused. Have an approver (a cluster administrator holds the right) set it first:
+
+  ```sh
+  kubectl -n <namespace> annotate openstack <name> openstack.krateo.io/compute-approved=yes
+  ```
+
+- **The console and deep-link addresses.** From 0.3.80 the descriptor replaces the `*.example.com` placeholders with the
+  installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>` and
+  `https://keystone.<baseDomain>` when `publicEndpoints` is on and Horizon is selected. With neither, the placeholders stay
+  and the platform's link does not open anything. Note that `console.url` is what the link opens, so a console address
+  there opens the console, not a project.
 
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
 

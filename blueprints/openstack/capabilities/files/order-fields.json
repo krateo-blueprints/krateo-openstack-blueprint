@@ -19,7 +19,7 @@
         "client": {
           "clientId": false,
           "protocol": false,
-          "realmRef": false
+          "realmRef": true
         },
         "groupsMapper": {
           "claim": false,
