@@ -29,7 +29,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   platform.
   After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
   before any order is created. In our test on kind the policy refused 2 seconds after the first install and at once
-  after an update or going back; wait for the refusal, not a fixed time.
+  after an update or going back; wait for the refusal rather than a number of seconds.
 - **Tested with:** kind (Kubernetes 1.36, one node), where core-provider does not serve the umbrella: the admission
   check, accepted by the API server with no type-check warnings, about 60–70 ms for admission plus a server dry run of
   a whole order; two updates of the policy, during which a refusal asked throughout never passed; the render-time check

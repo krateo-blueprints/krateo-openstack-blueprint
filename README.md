@@ -1126,7 +1126,7 @@ empty stays valid. `conf.libvirt` is set only by the platform. After installing 
 `openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
 before any order is created: the API server takes the policy up some seconds after it is installed. In our test on
 kind the policy refused 2 seconds after the first install and at once after an update or going back; wait for the
-refusal, not a fixed time.
+refusal rather than a number of seconds.
 
 ```sh
 kubectl -n team-a create rolebinding privileged-fields --clusterrole=openstack-privileged-fields \
