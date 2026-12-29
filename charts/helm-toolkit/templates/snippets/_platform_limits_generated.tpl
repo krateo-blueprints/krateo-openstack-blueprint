@@ -459,7 +459,6 @@
     "jobs.service_cleaner.sleep_time",
     "mysqld_exporter.port",
     "network.interface.sriov",
-    "network.interface.tunnel",
     "network.interface.tunnel_network_cidr",
     "network.port",
     "network.ssh.from_subnet",

@@ -1303,7 +1303,6 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `network.*.ingress.annotations` | platform |
 | `network.*.service.annotations` | platform |
 | `network.interface.sriov` | platform |
-| `network.interface.tunnel` | platform |
 | `network.interface.tunnel_network_cidr` | platform |
 | `network.port` | platform |
 | `network.ssh.from_subnet` | platform |
