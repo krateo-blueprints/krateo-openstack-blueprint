@@ -57,7 +57,8 @@ def ceph_schema():
         "additionalProperties": False,
         "properties": {
             "sourceNamespace": s("Where the client-key and mon_host Secrets live; empty: this release's namespace. For "
-                                 "ceph-rook, the CephCluster's namespace (its owner grants the copy store read access)."),
+                                 "ceph-rook, the CephCluster's namespace (its owner grants the copy store read access).",
+                                 pattern="^$|^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"),
             "clients": {"type": "object", "additionalProperties": False,
                         "description": "The Ceph user each consumer authenticates as (client.<name>); for ceph-rook, the CephClient name.",
                         "properties": {"cinder": s("cinder-volume's user, also libvirt's for attached volumes.", minLength=1),

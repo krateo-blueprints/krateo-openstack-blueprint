@@ -1407,7 +1407,8 @@
           "properties": {
             "sourceNamespace": {
               "type": "string",
-              "description": "Where the client-key and mon_host Secrets live; empty: this release's namespace. For ceph-rook, the CephCluster's namespace (its owner grants the copy store read access)."
+              "description": "Where the client-key and mon_host Secrets live; empty: this release's namespace. For ceph-rook, the CephCluster's namespace (its owner grants the copy store read access).",
+              "pattern": "^$|^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
             },
             "clients": {
               "type": "object",

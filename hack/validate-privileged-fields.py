@@ -1025,6 +1025,12 @@ try:
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"raw": {key: 1}}}}}})
         check(f"7 horizon refuses the raw key {key!r}", rc != 0 and "[conf.horizon.local_settings.config.raw]" in err,
               err[-400:])
+    # The umbrella writes storage.ceph.sourceNamespace into a manifest: empty or a namespace name.
+    for value, ok in (("", True), ("rook-ceph", True), ("Bad_NS", False), ('a"b', False), ("a: b", False),
+                      ("-a", False)):
+        rc, _, err = helm(um, {"storage": {"ceph": {"sourceNamespace": value}}})
+        check(f"7 the umbrella {'renders' if ok else 'refuses'} storage.ceph.sourceNamespace {value!r}",
+              (rc == 0) if ok else (rc != 0 and "sourceNamespace" in err), err[-400:])
     # Values the charts' default texts write as they are, held to plain words by the chart's schema.
     for value in ("True", "False"):
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"use_ssl": value}}}}})
