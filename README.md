@@ -1392,7 +1392,8 @@ when its values hold:
   a key (in a field of many lines of text, and in a value of `conf.horizon.local_settings.config.raw`, tab, line feed
   and carriage return pass); in a field a chart's manifest writes as it is, also a YAML sign first, `-` or `?` alone,
   `:` last, `: ` or ` #`;
-- a key of `conf.horizon.local_settings.config.raw` that is not a name in capitals (`^[A-Z][A-Z0-9_]*$`);
+- a key of `conf.horizon.local_settings.config.raw` that is not a Python name, alone or with an index of plain words or
+  digits (`NAME`, `NAME["key"]`, `NAME['key'][0]`);
 - values that `toYaml` cannot write.
 
 Values that a chart writes into a setting, a script or a configuration file of its own default text are written with

@@ -137,7 +137,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "conf.horizon.local_settings.config.raw.*"
   ],
   "keyPatterns": {
-    "conf.horizon.local_settings.config.raw": "^[A-Z][A-Z0-9_]*$"
+    "conf.horizon.local_settings.config.raw": "^[A-Za-z_][A-Za-z0-9_]*(\\[(\"[A-Za-z0-9_.-]*\"|'[A-Za-z0-9_.-]*'|[0-9]+)\\])*$"
   },
   "ociRepo": "oci://ghcr.io/krateo-blueprints/charts"
 }

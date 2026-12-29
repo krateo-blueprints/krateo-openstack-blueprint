@@ -9,8 +9,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   and who may set each.
 - **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
 - Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
-  written as `True` or `False`; a key of
-  `conf.horizon.local_settings.config.raw` is a name in capitals, and its value may span lines. libvirt's
+  written as `True` or `False`; a key of `conf.horizon.local_settings.config.raw` is a Python name, alone or with
+  an index such as `["key"]`, and its value may span lines. libvirt's
   `conf.dynamic_options.libvirt.listen_address` takes an address and `listen_interface` an interface name.
 - An order that is accepted today can be refused after the update if it sets or changes one of these fields without
   the right.

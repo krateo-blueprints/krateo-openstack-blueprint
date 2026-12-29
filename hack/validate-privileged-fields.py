@@ -1045,7 +1045,7 @@ try:
     check("7 the umbrella's own single-line fields are generated", bool(gen.get("umbrellaSingleLine")),
           gen.get("umbrellaSingleLine"))
     # Horizon's raw settings: a value of many lines stays inside the JSON string the chart writes; a key must be a
-    # Python name in capitals, since it is written as it is.
+    # Python name, with or without an index of plain words, since it is written as it is.
     hz = stage(ROOT / "blueprints/horizon/chart", tmp / "hz-raw")
     rc, out_, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"raw": {"KR_TEXT": "a\nb"}}}}}})
     settings_ = [base64.b64decode(d["data"]["local_settings"]).decode() for d in yaml.safe_load_all(out_ if rc == 0 else "")
@@ -1054,7 +1054,15 @@ try:
     check("7 horizon renders a raw value of two lines inside one JSON string",
           rc == 0 and len(lines_) == 1 and lines_[0].rstrip().endswith(")") and "\\\\n" in lines_[0],
           lines_ or err[-400:])
-    for key in ("kr_lower", "KR TEXT", "KR=1", "1KR"):
+    rc, out_, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"raw": {
+        "kr_lower": 1, 'HORIZON_CONFIG["kr"]': 2, "KR_MAP['a-b'][0]": 3}}}}}})
+    settings_ = [base64.b64decode(d["data"]["local_settings"]).decode() for d in yaml.safe_load_all(out_ if rc == 0 else "")
+                 if isinstance(d, dict) and d.get("kind") == "Secret" and "local_settings" in (d.get("data") or {})]
+    got = sorted(x.split(" = ")[0] for t_ in settings_ for x in t_.splitlines() if "__import__('json').loads(" in x)
+    check("7 horizon renders raw keys that are a Python name, with or without an index",
+          rc == 0 and got == sorted(["kr_lower", 'HORIZON_CONFIG["kr"]', "KR_MAP['a-b'][0]", "WEBSSO_USE_HTTP_REFERER"]),
+          got or err[-400:])
+    for key in ("KR TEXT", "KR=1", "1KR", "a.b", 'KR["a b"]', 'KR["a"];x', "KR[a]"):
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"raw": {key: 1}}}}}})
         check(f"7 horizon refuses the raw key {key!r}", rc != 0 and "[conf.horizon.local_settings.config.raw]" in err,
               err[-400:])
@@ -1103,7 +1111,7 @@ try:
               (rc == 0) if ok else (rc != 0 and field in err), err[-400:])
     rc, _, err = helm(um, {"componentValues": {"horizon": {"conf": {"horizon": {"local_settings": {"config": {
         "raw": {"kr lower": 1}}}}}}}})
-    check("7 the umbrella refuses a raw key that is not a Python name in capitals",
+    check("7 the umbrella refuses a raw key that is not a Python name",
           rc != 0 and "[conf.horizon.local_settings.config.raw]" in err, err[-400:])
     rc, _, err = helm(um, {"componentValues": {"keystone": {"conf": {"wsgi_keystone": "Listen 1\n\tListen 2\n"}}}})
     check("7 the umbrella renders a tab in a field of many lines of text", rc == 0, err[-400:])
