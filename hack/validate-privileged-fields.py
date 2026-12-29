@@ -1078,6 +1078,18 @@ try:
                if x.startswith("USE_SSL = ") or x.strip().startswith("'enable_router': ")]
         check(f"7 horizon writes use_ssl and enable_router {value!r} as {want}",
               rc == 0 and got == [f"USE_SSL = {want}", f"'enable_router': {want},"], got or err[-400:])
+    # A text setting given a YAML boolean or a number, and a list of such items, are written as texts, as before.
+    rc, out_, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {
+        "password_autocomplete": False, "keystone_default_domain": 123, "allowed_hosts": [True, 1, "a.example"]}}}}})
+    settings_ = [base64.b64decode(d["data"]["local_settings"]).decode() for d in yaml.safe_load_all(out_ if rc == 0 else "")
+                 if isinstance(d, dict) and d.get("kind") == "Secret" and "local_settings" in (d.get("data") or {})]
+    got = [x for t_ in settings_ for x in t_.splitlines()
+           if x.startswith(("HORIZON_CONFIG[\"password_autocomplete\"] = ", "OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = ",
+                            "ALLOWED_HOSTS = "))]
+    check("7 horizon writes a boolean or a number given to a text setting, or in a list, as a text",
+          rc == 0 and got == ['ALLOWED_HOSTS = ["true","1","a.example"] + [\'%s\' % (os.environ.get("MY_POD_IP"))]',
+                              'OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = "123"',
+                              'HORIZON_CONFIG["password_autocomplete"] = "false"'], got or err[-400:])
     for value in ("True or 1", "yes", "none", "", "__import__('os')", [True], {"a": True}):
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"use_ssl": value}}}}})
         check(f"7 horizon refuses use_ssl {value!r}", rc != 0 and "config.use_ssl takes true or false" in err,
