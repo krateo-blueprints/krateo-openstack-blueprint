@@ -61,7 +61,7 @@ file only with a newer official one from the Foundation. Each file is byte-for-b
 
 openstack-helm.png is the exception to that pattern: it is `.../project-mascots/Openstack-helm/OpenStack_Project_OpenStackHelm_mascot.png`.
 
-Downloaded 2026-11-10.
+Downloaded 2026-11-10; openstack-helm.png on 2026-12-29.
 
 ## Charts without an OpenStack mascot
 
