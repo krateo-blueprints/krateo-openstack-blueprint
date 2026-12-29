@@ -1158,6 +1158,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.ceph.admin_keyring` | platform |
 | `conf.ceph.cinder.keyring` | platform |
 | `conf.ceph.cinder.user` | platform |
+| `conf.cinder.DEFAULT.backup_posix_path` | platform |
+| `conf.cinder.coordination.backend_url` | platform |
 | `conf.cinder_sudoers` | platform |
 | `conf.cloudkitty_sudoers` | platform |
 | `conf.database.00_base` | platform |
@@ -1167,6 +1169,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.db_purge.before` | platform |
 | `conf.dnsmasq` | platform |
 | `conf.dynamic_options.script` | platform |
+| `conf.glance.file.filesystem_store_datadir` | platform |
+| `conf.glance.glance_store.default_swift_reference` | platform |
 | `conf.glance_sudoers` | platform |
 | `conf.gnocchi.api.workers` | platform |
 | `conf.gnocchi.storage.ceph_username` | platform |
@@ -1176,6 +1180,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.horizon.apache` | platform |
 | `conf.horizon.custom_panels` | platform |
 | `conf.horizon.extra_panels` | platform |
+| `conf.horizon.local_settings.config.pwd_validator_help_text` | platform |
 | `conf.horizon.local_settings.template` | platform |
 | `conf.horizon.local_settings_d` | platform |
 | `conf.horizon.security` | platform |
@@ -1184,8 +1189,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.init_modules.script` | platform |
 | `conf.keystone.identity.domain_config_dir` | platform |
 | `conf.ks_domains` | platform |
-| `conf.libvirt.live_migration_interface` | platform |
-| `conf.libvirt.live_migration_network_cidr` | platform |
+| `conf.kubernetes.cgroup_controllers` | platform |
+| `conf.libvirt` | platform |
 | `conf.manila.db_purge.before` | platform |
 | `conf.manila_sudoers` | platform |
 | `conf.mariadb_server.setup_wait.duration` | platform |
@@ -1219,6 +1224,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.ovs_other_config.handler_threads` | platform |
 | `conf.ovs_other_config.revalidator_threads` | platform |
 | `conf.ovs_user_name` | platform |
+| `conf.pdns.webserver-port` | platform |
+| `conf.placement.DEFAULT.log_dir` | platform |
 | `conf.plugins.ml2_conf.ovn.ovn_nb_connection` | platform |
 | `conf.plugins.ml2_conf.ovn.ovn_sb_connection` | platform |
 | `conf.plugins.openvswitch_agent.agent.tunnel_types` | platform |
@@ -1233,6 +1240,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.software.apache2` | platform |
 | `conf.sso_callback_template` | platform |
 | `conf.swift_store` | platform |
+| `conf.tests.params` | platform |
 | `conf.tftp_map_file` | platform |
 | `conf.vencrypt.cert_init_sh` | platform |
 | `conf.wsgi_aodh` | platform |
@@ -1263,7 +1271,14 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `endpoints.*.host_fqdn_override` | platform |
 | `endpoints.*.hosts` | platform |
 | `endpoints.*.namespace` | platform |
+| `endpoints.ceph_object_store.auth.glance.password` | platform |
+| `endpoints.ceph_object_store.auth.glance.username` | platform |
 | `endpoints.compute_metadata.ip.ingress` | platform |
+| `endpoints.identity.auth.glance.password` | platform |
+| `endpoints.identity.auth.glance.project_domain_name` | platform |
+| `endpoints.identity.auth.glance.project_name` | platform |
+| `endpoints.identity.auth.glance.user_domain_name` | platform |
+| `endpoints.identity.auth.glance.username` | platform |
 | `extraObjects` | platform |
 | `health_probe.logging.level` | platform |
 | `hosts_uuids` | platform |
@@ -1271,20 +1286,27 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `jobs.*.extra_command` | platform |
 | `jobs.cell_setup.extended_wait.duration` | platform |
 | `jobs.cell_setup.extended_wait.iteration` | platform |
+| `jobs.ovn_db_sync.sync_mode` | platform |
+| `jobs.purge_deleted.purge_age` | platform |
 | `jobs.service_cleaner.sleep_time` | platform |
 | `libvirt.extraContainers` | platform |
 | `manifests` | anyone may switch off |
 | `memcached.extraContainers` | platform |
 | `memcached.extraServicePorts` | platform |
+| `mysqld_exporter.port` | platform |
 | `network.*.ingress.annotations` | platform |
 | `network.*.service.annotations` | platform |
 | `network.interface.sriov` | platform |
 | `network.interface.tunnel` | platform |
 | `network.interface.tunnel_network_cidr` | platform |
+| `network.port` | platform |
 | `network.ssh.from_subnet` | platform |
 | `network.ssh.public_key` | platform |
 | `network_policy.*.egress` | platform |
 | `network_policy.*.ingress` | platform |
+| `openstack_exporter.cloud` | platform |
+| `openstack_exporter.endpoint_type` | platform |
+| `openstack_exporter.port` | platform |
 | `openvswitch.extraContainers` | platform |
 | `pod.mounts` | platform |
 | `pod.priorityClassName` | platform |
@@ -1295,6 +1317,9 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `pod.probes.*.*.*.params.successThreshold` | anyone |
 | `pod.probes.*.*.*.params.failureThreshold` | anyone |
 | `pod.probes.*.*.*.params.terminationGracePeriodSeconds` | anyone |
+| `pod.probes.redis.redis.liveness.reply_timeout` | platform |
+| `pod.probes.redis.redis.readiness.reply_timeout` | platform |
+| `pod.probes.server.mariadb.readiness.disk_usage_percent` | platform |
 | `pod.runtimeClassName` | platform |
 | `pod.security_context` | platform |
 | `pod.useHostNetwork` | platform |

@@ -2,14 +2,14 @@
   "generatedBy": "hack/gen-privileged-fields.py",
   "insertions": {
     "scripts": {
-      "safe": 7,
-      "text": 317
+      "safe": 69,
+      "text": 328
     },
     "manifests": {
       "helper": 1567,
-      "safe": 1250,
+      "safe": 1260,
       "template": 77,
-      "text": 841
+      "text": 832
     },
     "unscanned": 533
   },
@@ -36,6 +36,7 @@
     "conf.db_purge.before",
     "conf.dnsmasq",
     "conf.glance.file.filesystem_store_datadir",
+    "conf.glance.glance_store.default_swift_reference",
     "conf.glance_sudoers",
     "conf.gnocchi.api.workers",
     "conf.gnocchi.storage.ceph_username",
@@ -43,14 +44,14 @@
     "conf.gunicorn",
     "conf.horizon.custom_panels",
     "conf.horizon.extra_panels",
+    "conf.horizon.local_settings.config.pwd_validator_help_text",
     "conf.horizon.local_settings_d",
     "conf.hypervisor.host_interface",
     "conf.hypervisor.host_network_cidr",
     "conf.keystone.identity.domain_config_dir",
     "conf.ks_domains",
     "conf.kubernetes.cgroup_controllers",
-    "conf.libvirt.live_migration_interface",
-    "conf.libvirt.live_migration_network_cidr",
+    "conf.libvirt",
     "conf.manila.db_purge.before",
     "conf.manila_sudoers",
     "conf.mariadb_server.setup_wait.duration",
@@ -106,7 +107,14 @@
     "console.spice.compute.server_proxyclient_network_cidr",
     "console.spice.proxy.server_proxyclient_interface",
     "console.spice.proxy.server_proxyclient_network_cidr",
+    "endpoints.ceph_object_store.auth.glance.password",
+    "endpoints.ceph_object_store.auth.glance.username",
     "endpoints.compute_metadata.ip.ingress",
+    "endpoints.identity.auth.glance.password",
+    "endpoints.identity.auth.glance.project_domain_name",
+    "endpoints.identity.auth.glance.project_name",
+    "endpoints.identity.auth.glance.user_domain_name",
+    "endpoints.identity.auth.glance.username",
     "health_probe.logging.level",
     "hosts_uuids",
     "jobs.cell_setup.extended_wait.duration",
