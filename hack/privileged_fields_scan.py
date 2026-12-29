@@ -307,12 +307,14 @@ PLAIN_PATTERN = re.compile(r"\^\[(?:[A-Za-z0-9_.:]|[A-Za-z0-9]-[A-Za-z0-9]|-(?=\
 
 
 def schema_bounded(schema, path, kind):
-    """Whether the schema holds the value at `path` to plain words (letters, digits, _ . : -), which cannot leave their
-    place: an enum of such words in any kind (in Python: only True and False, the words that are not a name), or, in
+    """Whether the schema holds the value at `path`, typed a string (or a string or null), to plain words (letters,
+    digits, _ . : -), which cannot leave their place: an enum of such words in any kind (in Python: only True and False, the words that are not a name), or, in
     a shell script or a configuration file, a PLAIN_PATTERN."""
     node = schema_node(schema, path)
     if not node:
         return False
+    if node.get("type") not in ("string", ["string", "null"], ["null", "string"]):
+        return False  # without a string type, a list or a map would pass an enum or a pattern unchecked
     enum = node.get("enum")
     if enum:
         words = r"True|False" if kind == "py" else r"[A-Za-z0-9_.-]+"
@@ -461,10 +463,10 @@ def single_line_fields(entries):
 
 def value_template_kind(path, text):
     """How a template held in a default value is read: "py" (a first line "#!" naming python, or a first statement
-    `import` or `from ... import`), "sh" (another first line "#!"), "conf" (a configuration file: its first line that is
-    not a comment, a blank or a template action is "[section]", "key = value" or "Directive value", as INI, Apache and
-    nginx write them), else "yaml" (a YAML file: one line of plain text). A value written as it is into Python, a
-    script or a configuration file is a script field."""
+    `import` or `from ... import`), "sh" (another first line "#!"), "yaml" (a YAML file, one line of plain text: its
+    first line that is not a comment, a blank or a template action is "- ..." or "key: ..."), else "conf" (a
+    configuration file, or a text of an unknown kind: the safe side). A value written as it is into Python, a script
+    or a configuration file is a script field."""
     lines = [x.strip() for x in text.split("\n")]
     first = lines[0] if lines else ""
     if first.startswith("#!"):
@@ -472,9 +474,9 @@ def value_template_kind(path, text):
     body = [x for x in lines if x and not x.startswith(("#", ";", "{{"))]
     if body and re.match(r"(import\s+\w|from\s+[\w.]+\s+import\s)", body[0]):
         return "py"
-    if body and re.fullmatch(r"\[[^\]]+\]|[A-Za-z_][\w.-]*\s*=.*|[A-Za-z_]\w*\s+[^:\s].*", body[0]):
-        return "conf"
-    return "yaml"
+    if body and re.fullmatch(r"-(\s.*)?|[\w.\-\"']+\s*:(\s.*)?", body[0]):
+        return "yaml"
+    return "conf"
 
 
 def value_templates(values):

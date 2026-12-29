@@ -368,13 +368,15 @@ hs = {e["path"]: e["cls"] for e in scan.scan_text('echo {{ include "x" .Values.p
 check("4 counter-example: a value a script gives to a helper counts as written as it is", hs == {"planted.h": "text"},
       hs)
 # Templates held in default values: Python written bare, shell bare and in double quotes, an unquoted here-document,
-# a configuration file and a YAML file; a key of a map with a key rule; toJson, a number, an enum of True and False
-# and a plain pattern in a script are safe; an enum of other words in Python is not (a word is a name there).
+# a configuration file and a YAML file, and a text of no known kind (read as a configuration file); a key of a map
+# with a key rule; toJson, a number, an enum of True and False and a plain pattern of a string in a script are safe; an
+# enum of other words in Python is not (a word is a name there), nor a pattern without a string type.
 PLANT_SCHEMA = {"type": "object", "properties": {"planted": {"type": "object", "properties": {
     "pyflag": {"type": "string", "enum": ["True", "False"]},
     "pyword": {"type": "string", "enum": ["a", "b"]},
     "shpat": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_.:-]{1,15}$"},
     "shloose": {"type": "string", "pattern": "^[A-Za-z0-9 ;]+$"},
+    "shnotype": {"pattern": "^[A-Za-z0-9_.:-]{1,15}$"},
     "confpat": {"type": "string", "pattern": "^[0-9A-Fa-f.:]{1,45}$"}}}}}
 PLANT_VALUES = {
     "py": ("conf.x.local_settings.template", "import os\nDEBUG = {{ .Values.planted.pybare }}\n"
@@ -383,11 +385,13 @@ PLANT_VALUES = {
            "{{- range $k, $v := .Values.planted.raw }}\n{{ $k }} = {{ $v | toJson | toJson }}\n{{- end }}\n"),
     "sh": ("conf.x.script", "#!/bin/bash\nA={{ .Values.planted.shbare }}\nB=\"{{ .Values.planted.shdq }}\"\n"
            "N={{ .Values.planted.shn | int }}\nI={{ .Values.planted.shpat }}\nJ={{ .Values.planted.shloose }}\n"
+           "K={{ .Values.planted.shnotype }}\n"
            "cat << EOF\n{{ include \"x\" .Values.planted.heredoc }}\nEOF\n"),
     "conf": ("conf.x.store", "[{{ .Values.planted.section }}]\nkey = {{ .Values.planted.conf }}\n"
              "addr = {{ .Values.planted.confpat }}\n"),
     "apache": ("conf.x.apache", "Listen 0.0.0.0:{{ .Values.planted.port }}\n"),
     "yaml": ("conf.x.pools", "- name: default\n  host: {{ .Values.planted.yaml }}\n"),
+    "unknown": ("conf.x.text", "some words {{ .Values.planted.unknown }}\n"),
 }
 pv = {}
 for name, (where, text) in PLANT_VALUES.items():
@@ -396,16 +400,18 @@ for name, (where, text) in PLANT_VALUES.items():
 want_pv = {"py": ("py", {"planted.pybare": "text", "planted.pyjson": "safe", "planted.pyflag": "safe",
                          "planted.pyword": "text", "planted.raw.<key>": "text", "planted.raw.*": "safe"}),
            "sh": ("sh", {"planted.shbare": "text", "planted.shdq": "text", "planted.shn": "safe",
-                         "planted.shpat": "safe", "planted.shloose": "text", "planted.heredoc": "text"}),
+                         "planted.shpat": "safe", "planted.shloose": "text", "planted.shnotype": "text",
+                         "planted.heredoc": "text"}),
            "conf": ("conf", {"planted.section": "text", "planted.conf": "text", "planted.confpat": "safe"}),
            "apache": ("conf", {"planted.port": "text"}),
-           "yaml": ("yaml", {"planted.yaml": "text"})}
+           "yaml": ("yaml", {"planted.yaml": "text"}),
+           "unknown": ("conf", {"planted.unknown": "text"})}
 check("4 counter-example: templates held in default values are scanned by kind", pv == want_pv,
       {k: (pv.get(k), w) for k, w in want_pv.items() if pv.get(k) != w})
 planted_entries = [{"path": p, "cls": c} for k, (_, m) in pv.items() if k != "yaml" for p, c in m.items()]
 got_f = scan.script_fields(planted_entries, [], {"planted.raw"})
 want_f = ["planted.conf", "planted.heredoc", "planted.port", "planted.pybare", "planted.pyword", "planted.section",
-          "planted.shbare", "planted.shdq", "planted.shloose"]
+          "planted.shbare", "planted.shdq", "planted.shloose", "planted.shnotype", "planted.unknown"]
 check("4 counter-example: their script fields; a key with a key rule is none", got_f == want_f, got_f)
 got_f = scan.script_fields(planted_entries, [], set())
 check("4 counter-example: a key without a key rule is the map's field", "planted.raw" in got_f, got_f)
