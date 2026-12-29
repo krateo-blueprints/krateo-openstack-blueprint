@@ -303,7 +303,7 @@ def schema_node(schema, path):
 
 
 # A pattern of one class of plain characters, anchored at both ends: ^[A-Za-z0-9_.:-]{1,15}$ and the like.
-PLAIN_PATTERN = re.compile(r"\^\[(?:[A-Za-z0-9_.:]|[A-Za-z0-9]-[A-Za-z0-9]|-(?=\]))+\](?:[+]|\{[1-9][0-9]*(?:,[0-9]+)?\})\$")
+PLAIN_PATTERN = re.compile(r"\^\[(?:[A-Za-z0-9_.:]|[A-Za-z0-9]-[A-Za-z0-9]|-(?=\]))+\](?:[+*]|\{[0-9]+(?:,[0-9]+)?\})\$")
 
 
 def schema_bounded(schema, path, kind):
