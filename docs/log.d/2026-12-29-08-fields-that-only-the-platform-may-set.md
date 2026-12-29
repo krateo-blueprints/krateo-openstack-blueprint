@@ -15,6 +15,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   name; either may be empty. neutron's `network.interface.tunnel` takes an interface name (letters, digits, `_ . : -`,
   at most 15) and `storage.ceph.sourceNamespace` a namespace name; both may stay empty. A longer value, a space or,
   for the namespace, a capital never named an interface or a namespace, and is refused.
+- Horizon's `conf.horizon.local_settings.config.pwd_validator_regex` was written inside a Python `'...'` text, where a
+  doubled backslash was read as one; it is now taken as written, and the default, with single backslashes, is unchanged.
 - An order that is accepted today can be refused after the update if it sets or changes one of these fields without
   the right.
 - **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields
