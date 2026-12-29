@@ -66,6 +66,11 @@ for path in (CHART, TOOLKIT, ENABLED, PACKAGE, TESTS):
 failures = []
 
 
+# The sign-in failure log (signin.py): its backend first, openstack_auth's own after it.
+BACKENDS = ("openstack_dashboard.local.krateo_home.signin.LoggingKeystoneBackend",
+            "openstack_auth.backend.KeystoneBackend")
+
+
 def fail(msg):
     failures.append(msg)
 
@@ -133,6 +138,9 @@ def check(docs, label, package_files):
                      % (label, webroot, env["HORIZON_CONFIG"].get("user_home"), want))
             if env["AUTHENTICATION_URLS"] != ["openstack_auth.urls", URLS_MODULE]:
                 fail("%s: AUTHENTICATION_URLS after the snippet is %r" % (label, env["AUTHENTICATION_URLS"]))
+            if tuple(env.get("AUTHENTICATION_BACKENDS") or ()) != BACKENDS:
+                fail("%s: AUTHENTICATION_BACKENDS after the snippet is %r, want %r (signin.py's backend first)"
+                     % (label, env.get("AUTHENTICATION_BACKENDS"), BACKENDS))
 
     dep = find(docs, "Deployment", "horizon")
     c = None
