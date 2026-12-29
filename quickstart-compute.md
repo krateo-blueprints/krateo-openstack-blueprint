@@ -37,11 +37,14 @@ Follow [README.md, Install](README.md#install) from top to bottom, with two chan
     openvswitch=enabled openstack-network-node=enabled
   ```
 
-- **Your own copy of the example**, with the compute plane. Set `BP_VERSION` as the README does, make the copy, and use it as `OS`:
+- **Your own copy of the example**, with the compute plane and the annotation that
+  [approves the compute tier](README.md#the-compute-tier-needs-an-approval) (apply it as a user who holds that right). Set `BP_VERSION` as the README does, make the copy, and use it as `OS`:
 
   ```sh
   curl -sfL https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/example-openstack.yaml \
-    | sed 's/profile: identity/profile: full-strict/' > openstack-full.yaml
+    | sed 's/profile: identity/profile: full-strict/' \
+    | awk '{print} /^metadata:$/ {print "  annotations:"; print "    openstack.krateo.io/compute-approved: \"yes\""}' \
+    > openstack-full.yaml
   # only if the nodes' network has an MTU below 1500 (`ip link` on a node), add to its spec:
   #   network:
   #     underlayMTU: <the nodes' MTU>

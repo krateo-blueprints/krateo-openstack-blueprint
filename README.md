@@ -188,6 +188,24 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.87 has actually been run through (2026-12-26), stated so you know what is NOT covered. It is 0.3.86 plus the option
+# orderLimits of openstack-capabilities (off by default) and the approval for the compute tier for full, full-strict and lists with Nova:
+#   - on a real Kubernetes API server with core-provider 2.13.194: the option off and on, users with and without the additional right,
+#     and the approval with each profile;
+#   - NOT run at 0.3.87: inside a customer's own platform, and a new installation or update of OpenStack itself (unchanged from 0.3.86).
+#
+# What 0.3.86 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the
+# pre-release of its own change, on core-provider 2.13.194 and oasgen-provider 1.24.0, on Kubernetes 1.36 nodes that are
+# containers of one machine with nested virtualization:
+#   - profile: full-strict with the Ceph path and external networks, freshly installed: a server booted through nova-kog
+#     0.1.17 with a Ceph volume attached, answered ping and ssh on a floating IP, and read back a marker written to the
+#     volume; the same 14 further services did one real task each as at 0.3.85 below;
+#   - the way from 0.3.85 to 0.3.86, back and again, with a server running: each move settled in 9 to 10 minutes,
+#     MariaDB's server was replaced once per move and nothing else, the server answered all the time, and the APIs were
+#     without an answer for 43 seconds at most;
+#   - the crash test of the database settings (section "The database keeps its data through a crash of its node");
+#   - NOT run at 0.3.86: publicEndpoints, several physical nodes, OIDC federation, console.requiresAcr.
+#
 # What 0.3.85 has actually been run through (2026-12-26), stated so you know what is NOT covered. Its charts as the pre-release
 # of the same commit, on core-provider 2.13.194, on Kubernetes 1.36 nodes that are containers of one machine with nested
 # virtualization:
@@ -349,7 +367,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.85
+BP_VERSION=0.3.87
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -401,6 +419,8 @@ kubectl apply -f "$OS"
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
 brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
+["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
 #### `profile: full-strict` — full, minus what needs provisioning you must do yourself
 
@@ -766,6 +786,27 @@ once a minute, because two writers use two API versions (measured upgrading 0.3.
 CI runs the whole sequence against each released 0.3.35 chart with real data in it
 (`hack/smoke-migrate-to-pvc.sh`). It also checks that an emptied node path is refused.
 
+## The database keeps its data through a crash of its node
+
+MariaDB runs as one server. From 0.3.86 it writes every commit to disk before it answers (`innodb_flush_log_at_trx_commit=1`) and
+repairs a page that was only half written (`innodb_doublewrite=1`). Up to 0.3.85 it ran with OpenStack-Helm's values, `2` and `0`,
+which rely on two further servers.
+
+Measured on 26 December 2026 with MariaDB 11.4.8 on one machine, its disk state frozen under load as in a power cut:
+
+| | 0.3.85 | 0.3.86 |
+|---|---|---|
+| power cuts that lost answered commits | 19 of 20, up to 4,315 commits each | 0 of 20 |
+| starts again with a half written page | 1 of 5 | 5 of 5 |
+| commits per second, 1 connection | about 6,300 | about 2,900 |
+| commits per second, 8 connections | about 10,500 | about 8,500 |
+| commits per second, 32 connections | about 11,300 | about 10,700 |
+
+One write to that disk takes 0.4 ms. On a volume with slower writes each commit waits longer, so give MariaDB a StorageClass with fast
+writes. This protects against a crash of the node, not against the loss of the volume: that takes a backup.
+
+**The update to 0.3.86 restarts MariaDB once.** An existing database takes the new settings as it is.
+
 ## ironic's cleaning network needs a DNS server
 
 The Job that creates ironic's cleaning network gives the subnet a DNS server, which the bare-metal nodes use while they are
@@ -979,6 +1020,90 @@ The ownership decision is in `templates/_capabilities.tpl`. `hack/validate-capab
 checks it against owned, foreign, absent and partly taken-over objects, and checks that the
 umbrella renders none of them on its own.
 
+### The compute tier needs an approval
+
+The approval for the compute tier applies to the profiles `full` and `full-strict`, and to component lists that include
+Nova, directly or through another component (`octavia`, `manila`, `trove` and `cyborg` bring it). Such an `Openstack`
+object carries the annotation `openstack.krateo.io/compute-approved`:
+
+```yaml
+metadata:
+  annotations:
+    openstack.krateo.io/compute-approved: "yes"
+```
+
+Only a user with the capability `approve-compute-tier` may set or change it: `update` on `computetiers` in the API group
+`approvals.openstack.krateo.io`, the ClusterRole `openstack-approve-compute-tier`. A cluster administrator holds it
+already, and it is aggregated into `org-admin`. To grant it to somebody else, next to the role that lets them provision:
+
+```sh
+kubectl -n openstack create rolebinding compute-approver --clusterrole=openstack-approve-compute-tier --user=<who>
+```
+
+A list in `spec.enabled` wins over the profile; `profile: full` asks for the annotation whatever the list holds. With
+`profile: full-strict` or a list, an update that leaves `profile` and `enabled` as they are does not ask for it.
+
+## Settings the platform can limit
+
+`openstack-capabilities` has a new option, off by default. When it is on, users without the additional right can set or
+change only the released fields of an `Openstack` object. Turn it on once per cluster:
+
+```yaml
+# values-limits.yaml
+orderLimits:
+  enabled: true
+  # Dotted paths under spec. These are the chart's default; a list given here replaces it.
+  allowedFields:
+    - profile
+    - enabled
+    - blueprintContract.ticketing.category
+    - blueprintContract.ticketing.subcategory
+    - blueprintContract.ticketing.routing.defaultPriority
+```
+
+```sh
+helm upgrade --install openstack-capabilities \
+  oci://ghcr.io/krateo-blueprints/charts/openstack-capabilities --version ${BP_VERSION} \
+  --namespace openstack-system -f values-limits.yaml
+```
+
+With it on, for a user who does not hold the right below:
+- a new object may set the released fields. Every other field of `spec` is left out, carries the value the API server
+  fills in when it is left out, or is empty as described below;
+- an update may change the released fields. Every other field stays as it is, including one that somebody with the right
+  set;
+- an update that leaves `spec` alone always passes: labels, annotations, finalizers, and the move of an object to another
+  blueprint version. Status is not looked at.
+
+**An empty value counts as not set.** `{}` does, for any field the schema declares. `""` and `[]` do where the field's
+default is empty or it has none, so `ociRepo: ""` is a change and `console.url: ""` is not. Emptying a value that is set
+is a change, and `null` is not an empty value. Under `componentValues` only `componentValues: {}` itself counts.
+
+A path releases the field and everything below it, so `componentValues.nova` releases all of nova's settings. A path does
+not reach into a list or below a single value. A field that a later release adds is not released until you list it.
+The approval for the compute tier (above) applies whether or not the option is on.
+
+**Granting the right.** The option renders the ClusterRole `openstack-order-settings`: `update` on `ordersettings` in the
+API group `approvals.openstack.krateo.io`. No API serves that resource; it exists to be granted. It is aggregated into no
+predefined role. A cluster administrator holds it already; bind it for anybody else, in a namespace or everywhere, next
+to the role that lets them provision:
+
+```sh
+kubectl -n team-a create rolebinding order-settings --clusterrole=openstack-order-settings --group=platform-operators
+```
+
+**What is not covered.**
+- The per-component objects (`keystones`, `novas` and the others) and the `compositiondefinitions`: controllers write
+  them. Who else may write them is decided by your RBAC.
+- Labels and annotations of the `Openstack` object.
+- Deleting an object.
+
+Install `openstack-capabilities` at the version of the blueprint: the values the API server fills in come from the
+blueprint's schema, and an older chart does not know a default that a newer release added.
+
+Turning the option off (`orderLimits.enabled: false`, and upgrade) removes the policy, its binding and the role; they do
+not carry `helm.sh/resource-policy: keep`. So does uninstalling the chart.
+
 ## Public endpoints: the APIs and Horizon over HTTPS (#311)
 
 Off by default. Without it, OpenStack is reachable from inside the cluster only, and up to 0.3.83 also Horizon on NodePort 31000 over
@@ -1050,6 +1175,18 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
 
   The policies select every pod that lacks the label `krateo.io/networkpolicy-exempt`. A pod given that label is
   selected by none of them and is left unrestricted: an explicit, visible opt-out.
+
+**Traffic inside the cluster is not encrypted by the blueprint.** HTTPS ends at the Gateway. From there, and between the
+services, MariaDB, RabbitMQ and Memcached, traffic is plain. The NetworkPolicy above limits who can connect; it encrypts
+nothing. If your network between the nodes is not trusted, use the encryption of your network plugin (several offer
+WireGuard). Check three things in its documentation first:
+- whether it covers pods on the host network and the nodes' own traffic. neutron's agents, nova-compute, libvirt and
+  openvswitch run there, and so do the VXLAN packets of the servers' networks;
+- that traffic between two pods on the same node usually stays plain;
+- the MTU: encryption takes bytes from each packet. When it covers the VXLAN packets, set `network.underlayMTU` to what
+  is left.
+
+We have not tested an installation with such encryption.
 
 **Turning it on for an existing install** changes the values of every component it touches once, so each runs a helm
 upgrade. The ks-endpoints hooks then re-register the public catalog URLs. Anyone using Horizon's NodePort must
@@ -2573,7 +2710,8 @@ that the cluster has room before you apply it:
 ## Configure
 
 For anything between the profiles, set **`spec.enabled`** to an explicit component list — it
-overrides `profile` and is expanded to its **transitive dependency closure**:
+overrides `profile` and is expanded to its **transitive dependency closure** (a list that includes Nova needs the
+[compute-tier approval](#the-compute-tier-needs-an-approval)):
 
 ```yaml
 apiVersion: composition.krateo.io/v0-3-8   # derived from the chart version (0.3.8 -> v0-3-8)

@@ -75,8 +75,8 @@ blueprintContract:
     - name: compute-tier-guard
       title: Provision the compute tier only with approval
       description: >-
-        The full profile (compute tier) must carry the approval annotation, and only a holder of approve-compute-tier
-        may set or change it.
+        The approval for the compute tier applies to the profiles full and full-strict, and to component lists that
+        include Nova. Only a holder of approve-compute-tier may set or change the approval annotation.
       enforcement: abac
       aggregateTo:
         - operator
@@ -94,21 +94,42 @@ blueprintContract:
         match:
           kinds:
             - "Openstack"
-        # Two conditions. (1) The full profile carries the annotation. (2) Whoever adds it or changes its value may
-        # `update` `computetiers` in the API group approvals.openstack.krateo.io, for this object's namespace and name.
+        # Two conditions. (1) An order that selects the compute tier carries the annotation. (2) Whoever adds it or changes
+        # its value may `update` `computetiers` in the API group approvals.openstack.krateo.io, for this object's
+        # namespace and name.
         # Up to 0.3.78 only (1) was checked, so whoever provisioned could approve it too.
+        # (1) follows the umbrella's selection (osh.selected): a non-empty `enabled` list wins over the profile and brings
+        # its components' deps; without one, every profile but identity selects the compute tier. The list below holds the
+        # components whose deps do NOT reach nova; any other name asks for the approval, a new or unknown one included.
+        # Components marked `monitoring: true` are not in it: osh.selected refuses an `enabled` list that names one.
+        # hack/validate-order-limits.py derives it from the umbrella's components[].deps and fails when the two differ.
+        # profile full asks for the approval whatever `enabled` holds. Otherwise an update that leaves profile and
+        # enabled as they are (a missing one reads as its default, identity or []) does not ask for it: finalizers, a
+        # move to another served version and other settings of a running installation pass.
         # The right names a group and resource that no API serves: RBAC grants it all the same, and it exists only to be
         # asked for here. A group of its own, because platform roles grant every verb on every resource of
         # composition.krateo.io ('*'/'*'); 0.3.79 asked for a verb in that group, which such a role holds unasked.
-        # Removing it is open to all: that takes an approval away, and (1) then refuses the full profile. An update that
-        # leaves the annotation alone passes, so an approved installation is still edited by its users and controllers.
+        # Removing it is open to all: that takes an approval away, and (1) then applies. An update that leaves the
+        # annotation alone passes (2), so an approved installation is still edited by its users and controllers.
         # has() before `in`: an object with no annotations at all has no metadata.annotations key, and `in` on a missing
         # key is an evaluation error. With failurePolicy Fail that still denies, but with "no such key: annotations"
-        # instead of the message below, which is what a portal shows the user (measured on kind).
+        # instead of the message below, which is what a portal shows the user (measured on kind). `enabled` may be null.
         celExpression: >-
-          (!has(object.spec.profile) || object.spec.profile != 'full' ||
+          (!((has(object.spec.profile) && object.spec.profile == 'full') ||
+          (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ?
+          !object.spec.enabled.all(c, c in [
+          'aodh', 'barbican', 'blazar', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
+          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
+          'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
+          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+          has(object.spec.profile) && object.spec.profile != 'identity')) ||
           (has(object.metadata.annotations) &&
-          'openstack.krateo.io/compute-approved' in object.metadata.annotations)) &&
+          'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||
+          (oldObject != null && !(has(object.spec.profile) && object.spec.profile == 'full') &&
+          (has(object.spec.profile) ? object.spec.profile : 'identity') ==
+          (has(oldObject.spec.profile) ? oldObject.spec.profile : 'identity') &&
+          (has(object.spec.enabled) && object.spec.enabled != null ? object.spec.enabled : []) ==
+          (has(oldObject.spec.enabled) && oldObject.spec.enabled != null ? oldObject.spec.enabled : []))) &&
           (!has(object.metadata.annotations) ||
           !('openstack.krateo.io/compute-approved' in object.metadata.annotations) ||
           (oldObject != null && has(oldObject.metadata.annotations) &&
@@ -117,10 +138,10 @@ blueprintContract:
           object.metadata.annotations['openstack.krateo.io/compute-approved']) ||
           authorizer.group('approvals.openstack.krateo.io').resource('computetiers')
           .namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed())
-        message: "Provisioning the compute tier (profile=full) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
+        message: "Selecting the compute tier (profile full or full-strict, or a component list that includes Nova) requires the openstack.krateo.io/compute-approved annotation, and only a user with the capability approve-compute-tier may set or change it."
     - name: approve-compute-tier
       title: Approve the compute tier
-      description: Set or change the annotation openstack.krateo.io/compute-approved, which the full profile needs.
+      description: Set or change the annotation openstack.krateo.io/compute-approved, which selecting the compute tier needs.
       enforcement: rbac
       # Not operator or tenant-admin: they provision, and an approval by the same person approves nothing.
       aggregateTo:
@@ -153,3 +174,19 @@ portalVisibility:
   groups:
     - admins
     - devs
+
+# Settings the platform can limit. Off by default: every field of an `Openstack` object is open to whoever may create or
+# change it, and nothing of this is rendered. On, a user who may not `update` `ordersettings` in the API group
+# approvals.openstack.krateo.io (ClusterRole openstack-order-settings, rendered with the option) sets or changes only the
+# released fields below. Another field of spec may be left out, carry the value the API server fills in when it is left
+# out, or be empty where an empty value counts as not set; an update must keep it as it is. Updates that leave spec alone always pass. README, "Settings the platform can
+# limit".
+orderLimits:
+  enabled: false
+  # Dotted paths under spec. A path releases the field and everything below it.
+  allowedFields:
+    - profile
+    - enabled
+    - blueprintContract.ticketing.category
+    - blueprintContract.ticketing.subcategory
+    - blueprintContract.ticketing.routing.defaultPriority

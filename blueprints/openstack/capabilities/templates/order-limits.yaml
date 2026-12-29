@@ -1,0 +1,93 @@
+{{- /*
+SETTINGS THE PLATFORM CAN LIMIT (orderLimits, off by default; off, this file renders nothing).
+
+On, a user who may not `update` `ordersettings` in approvals.openstack.krateo.io, for the object's namespace and name,
+sets or changes only the released fields of an Openstack object. The rest of spec may be left out or carry the value
+the API server fills in, or be empty (_order-limits.tpl); an update keeps it as it is. A list of released fields and not of closed ones: componentValues
+is open ended, and a field a later release adds is closed until it is released.
+
+- On CREATE there is no old spec, so `variables.old` is empty and "only released fields changed" reads "only released
+  fields, defaults and empty values are set".
+- An update that leaves spec alone passes whoever sends it: finalizers, labels, annotations, and a move of the object to
+  another served version. Status is its own subresource, which the policy does not match.
+- The right names a resource no API serves, like computetiers (values.yaml, compute-tier-guard).
+
+Neither object carries `helm.sh/resource-policy: keep`, unlike the capability objects: turning the option off has to
+remove them.
+*/ -}}
+{{- $ol := .Values.orderLimits | default dict -}}
+{{- if $ol.enabled -}}
+{{- if not $ol.allowedFields -}}
+{{- fail "orderLimits.enabled is true but orderLimits.allowedFields is empty. List the released fields, or remove your override so the chart default applies." -}}
+{{- end -}}
+{{- $service := .Values.blueprintContract.blueprint.name -}}
+{{- $name := printf "%s-order-settings" $service -}}
+{{- $defaults := .Files.Get "files/order-defaults.json" | mustFromJson -}}
+{{- $fields := .Files.Get "files/order-fields.json" | mustFromJson -}}
+{{- $cel := include "orderLimits.cel" (dict "allowed" $ol.allowedFields "fields" $fields "defaults" $defaults) | fromJson }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - composition.krateo.io
+        apiVersions:
+          - "*"
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - openstacks
+  variables:
+    {{- range $cel.variables }}
+    - name: {{ .name }}
+      expression: {{ .expression | quote }}
+    {{- end }}
+  validations:
+    # An update that leaves spec alone first: no authorization is asked for what controllers write.
+    - expression: {{ printf "variables.new0 == variables.old0 || authorizer.group('approvals.openstack.krateo.io').resource('ordersettings').namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed() || (%s)" $cel.condition | quote }}
+      message: {{ printf "This order sets or changes a setting that the platform has not released (openstack-capabilities, orderLimits.allowedFields). Such a setting needs the right to update ordersettings.approvals.openstack.krateo.io (ClusterRole %s)." $name | quote }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  policyName: {{ $name }}
+  validationActions:
+    - Deny
+---
+# The right to set every setting. Aggregated into no predefined role: a cluster administrator holds it already, and
+# anybody else by a binding of this role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    krateo.io/capability: "true"
+    krateo.io/capability-id: {{ $name | quote }}
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    krateo.io/title: "Set every OpenStack order setting"
+    krateo.io/enforcement: "rbac"
+    krateo.io/description: "Set or change the settings of an Openstack object that orderLimits does not release."
+rules:
+  - apiGroups:
+      - approvals.openstack.krateo.io
+    resources:
+      - ordersettings
+    verbs:
+      - update
+{{- end }}

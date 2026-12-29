@@ -13,6 +13,33 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **The label refusal names its ways out first.** When nodes lack a label the selected components need, the refusal now starts with the `kubectl label` command and, for the control-plane label, the setting `spec.scheduling.controlPlaneNodeLabel`; the list of components and the reasons follow. The message reaches the reader as a Kubernetes event cut at 1024 bytes, and the setting used to fall behind the cut.
+
+- **README for 0.3.87.** The install installs 0.3.87, and the README says what it was run through.
+
+- **README for 0.3.86.** The install installs 0.3.86, and the README says what it was run through.
+
+- **Traffic inside the cluster.** README, "Public endpoints": the blueprint does not encrypt traffic between the services
+  (#311); what to check when the network plugin does it.
+
+- **Change to know about: the approval for the compute tier.** The approval for the compute tier applies to the profiles
+  `full` and `full-strict`, and to component lists that include Nova. To give it, a user with the capability
+  `approve-compute-tier` sets the annotation `openstack.krateo.io/compute-approved` on the `Openstack` object. README,
+  "The compute tier needs an approval".
+
+- **Settings the platform can limit.** `openstack-capabilities` has a new option, off by default. When it is on, users
+  without the additional right can set or change only the released fields of an `Openstack` object. The option is
+  `orderLimits`; the right is `update` on `ordersettings.approvals.openstack.krateo.io`, carried by the ClusterRole
+  `openstack-order-settings`. An empty value counts as not set. README, "Settings the platform can limit".
+
+- **MariaDB: an answered commit survives a crash of the node.** The chart runs one server but kept OpenStack-Helm's values for three
+  (`innodb_flush_log_at_trx_commit=2`, `innodb_doublewrite=0`). In a test 19 of 20 power cuts under load lost answered commits, and a half written
+  page kept the server from starting in 4 of 5 cases. With both at 1 nothing was lost in 20 cuts and all 5 pages were repaired. One connection
+  writes about half as many commits per second, 32 connections about 5 % fewer. The update restarts MariaDB once.
+
+- **README for 0.3.85.** `BP_VERSION` is 0.3.85, with what it was run through on 2026-12-26: a complete new installation, the way from 0.3.84 to 0.3.85,
+  back and again, and a new installation with `publicEndpoints`. The KOG set is the one of 0.3.84.
+
 - **`publicEndpoints`: tested on a cluster (#311, #596).** A new installation with `profile: full-strict` behind a Gateway (kind, Kubernetes
   1.36, agentgateway, cert-manager with a private CA): 49 checks passed, none failed, nothing was changed by hand. Every routed service
   answered through its public address, a browser signed in to Horizon, and the network policy refused other namespaces. The README says

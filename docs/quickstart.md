@@ -66,6 +66,9 @@ One `Openstack` Composition = one install. Pick the scope with `spec`:
   expanded to its **transitive dependency closure**, so you get exactly what
   you ask for plus what it needs.
 
+The profiles `full` and `full-strict`, and component lists that include Nova, need
+the [compute-tier approval](../README.md#the-compute-tier-needs-an-approval).
+
 The Composition is applied by the same [README.md, Install](../README.md#install) steps, after the
 wait for the served kind.
 

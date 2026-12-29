@@ -1,0 +1,245 @@
+{
+  "blueprintContract": {
+    "blueprint": {
+      "description": false,
+      "displayName": false,
+      "name": false,
+      "owner": false
+    },
+    "capabilities": false,
+    "health": {
+      "interval": false,
+      "source": {
+        "endpoint": true,
+        "type": false
+      }
+    },
+    "identity": {
+      "keycloak": {
+        "client": {
+          "clientId": false,
+          "protocol": false,
+          "realmRef": false
+        },
+        "groupsMapper": {
+          "claim": false,
+          "fullPath": false
+        },
+        "idpBroker": {
+          "alias": true,
+          "providerRef": true
+        }
+      }
+    },
+    "roleMapping": false,
+    "sso": {
+      "deepLink": {
+        "preRedirect": {
+          "endpoint": false,
+          "type": false
+        },
+        "urlTemplate": false
+      },
+      "logout": {
+        "backchannelLogoutUrl": false,
+        "mode": false,
+        "sessionMaxTtl": false,
+        "sloUrl": true
+      }
+    },
+    "tagging": {
+      "keyPattern": true,
+      "maxTagsPerResource": true,
+      "native": false,
+      "remediation": false
+    },
+    "ticketing": {
+      "category": false,
+      "routing": {
+        "defaultPriority": false,
+        "queue": false
+      },
+      "subcategory": false
+    },
+    "usage": {
+      "interval": false,
+      "metrics": false
+    },
+    "version": false
+  },
+  "componentValues": false,
+  "compute": {
+    "virtType": false
+  },
+  "console": {
+    "label": false,
+    "projectId": true,
+    "requiresAcr": true,
+    "url": true
+  },
+  "contractEmitter": {
+    "enabled": true
+  },
+  "credentialDrift": {
+    "acknowledge": true
+  },
+  "enabled": true,
+  "external": {
+    "mtu": true,
+    "networks": true,
+    "uplinks": {
+      "byHost": true,
+      "byLabel": true,
+      "default": true
+    }
+  },
+  "ha": {
+    "enabled": false
+  },
+  "installDefinitions": false,
+  "kogCredentials": {
+    "enabled": false
+  },
+  "messaging": {
+    "backend": false
+  },
+  "monitoring": {
+    "enabled": true,
+    "otlpEndpoint": false
+  },
+  "network": {
+    "underlayMTU": false
+  },
+  "ociRepo": false,
+  "profile": false,
+  "publicEndpoints": {
+    "baseDomain": true,
+    "enabled": false,
+    "gateway": {
+      "addresses": true,
+      "name": false
+    },
+    "gatewayClassName": false,
+    "hsts": {
+      "maxAge": false
+    },
+    "networkPolicy": {
+      "allowNamespaces": true,
+      "enabled": false,
+      "nodeCIDRs": true
+    },
+    "proxyNamespace": true,
+    "tls": {
+      "issuerRef": {
+        "group": false,
+        "kind": false,
+        "name": true
+      }
+    }
+  },
+  "rerunHooks": {
+    "aodh": true,
+    "barbican": true,
+    "blazar": true,
+    "ceilometer": true,
+    "cinder": true,
+    "cloudkitty": true,
+    "cyborg": true,
+    "designate": true,
+    "freezer": true,
+    "glance": true,
+    "gnocchi": true,
+    "heat": true,
+    "horizon": true,
+    "ironic": true,
+    "keystone": true,
+    "libvirt": true,
+    "magnum": true,
+    "manila": true,
+    "mariadb": true,
+    "masakari": true,
+    "memcached": true,
+    "mistral": true,
+    "neutron": true,
+    "nova": true,
+    "octavia": true,
+    "openstack-monitoring": true,
+    "openvswitch": true,
+    "placement": true,
+    "powerdns": true,
+    "rabbitmq": true,
+    "redis": true,
+    "skyline": true,
+    "swift": true,
+    "tacker": true,
+    "trove": true,
+    "watcher": true,
+    "zaqar": true
+  },
+  "rotate": {
+    "oslo-messaging-aodh": true,
+    "oslo-messaging-barbican": true,
+    "oslo-messaging-blazar": true,
+    "oslo-messaging-ceilometer": true,
+    "oslo-messaging-cinder": true,
+    "oslo-messaging-cloudkitty": true,
+    "oslo-messaging-cyborg": true,
+    "oslo-messaging-designate": true,
+    "oslo-messaging-heat": true,
+    "oslo-messaging-ironic": true,
+    "oslo-messaging-magnum": true,
+    "oslo-messaging-manila": true,
+    "oslo-messaging-masakari": true,
+    "oslo-messaging-mistral": true,
+    "oslo-messaging-neutron": true,
+    "oslo-messaging-nova": true,
+    "oslo-messaging-octavia": true,
+    "oslo-messaging-tacker": true,
+    "oslo-messaging-trove": true,
+    "oslo-messaging-watcher": true
+  },
+  "scheduling": {
+    "controlPlaneNodeLabel": {
+      "key": false,
+      "value": false
+    }
+  },
+  "storage": {
+    "backend": false,
+    "ceph": {
+      "clients": {
+        "cinder": false,
+        "glance": false
+      },
+      "glanceImagesMigrated": false,
+      "glanceStore": false,
+      "keys": {
+        "cinder": {
+          "key": false,
+          "secret": true
+        },
+        "glance": {
+          "key": false,
+          "secret": true
+        },
+        "monHost": {
+          "key": false,
+          "secret": true
+        }
+      },
+      "libvirtSecretUUID": false,
+      "pools": {
+        "images": false,
+        "volumes": false
+      },
+      "rook": {
+        "clientKey": false,
+        "clientSecretPrefix": false,
+        "monHostKey": false,
+        "monHostSecret": false
+      },
+      "sourceNamespace": true
+    }
+  },
+  "tolerations": true
+}

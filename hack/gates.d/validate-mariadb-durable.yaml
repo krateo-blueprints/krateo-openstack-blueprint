@@ -1,0 +1,6 @@
+# The chart runs one MariaDB server. With OpenStack-Helm's values, made for three, a crash of the node lost answered commits.
+name: "MariaDB keeps answered commits through a crash of its node"
+job: job-hooks
+order: 72
+run: |
+  python3 hack/validate-mariadb-durable.py .
