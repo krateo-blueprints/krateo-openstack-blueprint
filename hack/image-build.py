@@ -8,8 +8,9 @@
 
 --check, for every entry: every field is there; the Dockerfile's commit and the source's are full commit ids; both base images
 are pinned by digest; the target is under ghcr.io/krateo-blueprints/images/ with a dated tag (it names one build), and no
-two entries share it; the charts run the image it replaces, or the target once they moved to it. An entry whose images no
-chart runs is stale and fails.
+two entries share it; the charts run the image it replaces, or the target once they moved to it, or an earlier build of the
+target's repository (a rebuild: published on main first, then the charts move to it and the entry it supersedes goes away).
+An entry whose images no chart runs is stale and fails.
 
 An entry with `removes` is upstream's own build minus those Debian packages (#454): `from` is that build by digest, which must
 be the one hack/images.yaml recorded for `replaces`, so the scan has measured it. `dpkg --purge` gets the exact list, with no
@@ -61,8 +62,11 @@ def check_common(b, where, seen, run):
     if b["target"] in seen:
         bad.append("%s: another entry has the same target" % where)
     seen.add(b["target"])
-    if b["replaces"] not in run and b["target"] not in run:
-        bad.append("%s: the charts run neither %s nor %s, so the entry is stale" % (where, b["replaces"], b["target"]))
+    repo = str(b["target"]).rsplit(":", 1)[0]
+    rebuild = any(str(i).split("@", 1)[0].rsplit(":", 1)[0] == repo for i in run)
+    if b["replaces"] not in run and b["target"] not in run and not rebuild:
+        bad.append("%s: the charts run neither %s nor %s, nor any build of %s, so the entry is stale"
+                   % (where, b["replaces"], b["target"], repo))
     return bad
 
 
@@ -334,6 +338,10 @@ def self_test():
         ("as it must be", check([ok], run), 0),
         ("the charts moved to the target", check([ok], {ok["target"]: None}), 0),
         ("stale", check([ok], {"quay.io/x/z:1.0.0": None}), 1),
+        ("a rebuild of the target the charts run", check([w(["target"], "ghcr.io/krateo-blueprints/images/a:1-20261229")], {ok["target"]: None}), 0),
+        ("a rebuild of another repository", check([w(["target"], "ghcr.io/krateo-blueprints/images/b:1-20261229")], {ok["target"]: None}), 1),
+        ("a rebuild beside the entry it supersedes", check([ok, w(["target"], "ghcr.io/krateo-blueprints/images/a:1-20261229")], {ok["target"]: None}), 0),
+        ("minus: a rebuild of the target the charts run", check([dict(mi, target="ghcr.io/krateo-blueprints/images/a:1-20261229")], {ok["target"]: None}), 0),
         ("a short Dockerfile commit", check([w(["dockerfiles", "commit"], "1eb5ce15")], run), 1),
         ("a branch for a commit", check([w(["source", "commit"], "stable/1")], run), 1),
         ("a base by tag", check([w(["base", "BASE_RUNTIME"], "quay.io/x/b:2026.1")], run), 1),
