@@ -495,9 +495,11 @@ fi
 # run's own so that nothing else matches it; a server-side dry run, read back.
 if ! command -v go >/dev/null 2>&1; then
   row "the pruning measurement can generate the umbrella's CRD" "go installed" "go not found"
-elif ! (cd "$ROOT/hack/umbrella-crd-size" && go run . -emit "$W/umbrella-crd.yaml" -group pfsmoke.krateo.io \
-          "$ROOT/blueprints/openstack/chart/values.schema.json") >"$W/crdgen.log" 2>&1; then
-  row "the pruning measurement can generate the umbrella's CRD" generated "failed: $(tail -c 300 "$W/crdgen.log")"
+# GOTOOLCHAIN=local: a go older than go.mod asks for fails here with go's own message, without a download.
+elif ! (cd "$ROOT/hack/umbrella-crd-size" && GOTOOLCHAIN=local go run . -emit "$W/umbrella-crd.yaml" \
+          -group pfsmoke.krateo.io "$ROOT/blueprints/openstack/chart/values.schema.json") >"$W/crdgen.log" 2>&1; then
+  row "the pruning measurement can generate the umbrella's CRD" generated \
+    "failed with $(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null || echo 'an unknown go'): $(tail -c 300 "$W/crdgen.log")"
 else
   k apply -f "$W/umbrella-crd.yaml" >/dev/null
   stubbed="$stubbed openstacks.pfsmoke.krateo.io"
