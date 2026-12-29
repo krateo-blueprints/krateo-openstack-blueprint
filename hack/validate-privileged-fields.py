@@ -1147,6 +1147,15 @@ try:
         rc, _, err = helm(lv, {"conf": {"dynamic_options": {"libvirt": {field: value}}}})
         check(f"7 libvirt {'renders' if ok else 'refuses'} {field} {value!r}",
               (rc == 0) if ok else (rc != 0 and field in err), err[-400:])
+    # rabbitmq's plugins are names: its default renders, with every name it lists; a name of other signs is refused.
+    rb = stage(ROOT / "blueprints/rabbitmq/chart", tmp / "rb-plugins")
+    rb_default = yaml.safe_load((ROOT / "blueprints/rabbitmq/chart/values.yaml").read_text())["conf"]["enabled_plugins"]
+    rc, out_, err = helm(rb)
+    check("7 rabbitmq renders its default conf.enabled_plugins",
+          rc == 0 and f"[{','.join(rb_default)}]." in out_, err[-400:])
+    for value in ("a,b", "a].", "A"):
+        rc, _, err = helm(rb, {"conf": {"enabled_plugins": [value]}})
+        check(f"7 rabbitmq refuses conf.enabled_plugins {value!r}", rc != 0 and "enabled_plugins" in err, err[-400:])
     rc, _, err = helm(um, {"componentValues": {"horizon": {"conf": {"horizon": {"local_settings": {"config": {
         "raw": {"kr lower": 1}}}}}}}})
     check("7 the umbrella refuses a raw key that is not a Python name",
