@@ -34,6 +34,8 @@ if [ "x$STORAGE_BACKEND" == "xpvc" ]; then
   echo "No action required."
 elif [ "x$STORAGE_BACKEND" == "xswift" ]; then
   : ${OS_INTERFACE:="internal"}
+  # Krateo (#617): tracing off while the token and the temp-URL key are on command lines (set -x printed both).
+  set +x
   OS_TOKEN="$(openstack token issue -f value -c id)"
   OS_PROJECT_ID="$(openstack project show service -f value -c id)"
   OS_SWIFT_ENDPOINT_PREFIX="$(openstack endpoint list --service swift --interface ${OS_INTERFACE} --region ${OS_REGION_NAME} -f value -c URL | awk -F '$' '{ print $1 }')"
@@ -41,6 +43,7 @@ elif [ "x$STORAGE_BACKEND" == "xswift" ]; then
   curl --fail -i -X POST "${OS_SWIFT_SCOPED_ENDPOINT}" \
     -H "X-Auth-Token: ${OS_TOKEN}" \
     -H "X-Account-Meta-Temp-URL-Key: ${SWIFT_TMPURL_KEY}"
+  set -x
 {{- if eq (include "helm-toolkit.utils.ceph_managed" .) "true" }}
 elif [ "x$STORAGE_BACKEND" == "xrbd" ]; then
   # Krateo (#308): ceph-managed. The pool and client.${RBD_POOL_USER} are made on Ceph's side (a Rook CephBlockPool and
@@ -103,6 +106,8 @@ elif [ "x${STORAGE_BACKEND}" == "xradosgw" ]; then
     --subuser="${RADOSGW_USERNAME}:swift" \
     --access=full
 
+  # Krateo (#617): tracing off, set -x printed the swift secret and the temp-URL key.
+  set +x
   radosgw-admin key create \
     --subuser="${RADOSGW_USERNAME}:swift" \
     --key-type=swift \
@@ -111,4 +116,5 @@ elif [ "x${STORAGE_BACKEND}" == "xradosgw" ]; then
   radosgw-admin user modify \
     --uid="${RADOSGW_USERNAME}" \
     --temp-url-key="${RADOSGW_TMPURL_KEY}"
+  set -x
 fi

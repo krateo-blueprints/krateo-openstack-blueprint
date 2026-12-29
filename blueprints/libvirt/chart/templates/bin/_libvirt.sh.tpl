@@ -131,9 +131,12 @@ if [ -n "${LIBVIRT_CEPH_CINDER_SECRET_UUID}" ] || [ -n "${LIBVIRT_EXTERNAL_CEPH_
 </secret>
 EOF
     virsh secret-define --file ${tmpsecret}
-    virsh secret-set-value --secret "${sec_uuid}" --base64 "${sec_ceph_keyring}"
+    virsh secret-set-value --secret "${sec_uuid}" --base64 "${sec_ceph_keyring}" # trace-safe: only called with tracing off (below)
   }
 
+  # Krateo (#617): tracing off while the Ceph keys are read and handed to libvirt. Under set -x the test, the
+  # assignment, the function call and virsh secret-set-value each printed the key to this container's log.
+  set +x
   if [ -z "${CEPH_CINDER_KEYRING}" ] && [ -n "${CEPH_CINDER_USER}" ] ; then
     CEPH_CINDER_KEYRING=$(awk '/key/{print $3}' /etc/ceph/ceph.client.${CEPH_CINDER_USER}.keyring)
   fi
@@ -145,6 +148,7 @@ EOF
     EXTERNAL_CEPH_CINDER_KEYRING=$(cat /tmp/external-ceph-client-keyring)
     create_virsh_libvirt_secret ${EXTERNAL_CEPH_CINDER_USER} ${LIBVIRT_EXTERNAL_CEPH_CINDER_SECRET_UUID} ${EXTERNAL_CEPH_CINDER_KEYRING}
   fi
+  set -x
 
   cleanup
 
