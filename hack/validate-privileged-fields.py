@@ -1120,6 +1120,15 @@ try:
           rc == 0 and got == ['ALLOWED_HOSTS = ["true","1","a.example"] + [\'%s\' % (os.environ.get("MY_POD_IP"))]',
                               'OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = "123"',
                               'HORIZON_CONFIG["password_autocomplete"] = "false"'], got or err[-400:])
+    # A null text setting is written as an empty text, as before (not "<nil>"); so is a domain label given a number.
+    rc, out_, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {
+        "keystone_default_domain": None, "keystone_multidomain_dropdown": "True", "keystone_domains": {"dom": 123}}}}}})
+    settings_ = [base64.b64decode(d["data"]["local_settings"]).decode() for d in yaml.safe_load_all(out_ if rc == 0 else "")
+                 if isinstance(d, dict) and d.get("kind") == "Secret" and "local_settings" in (d.get("data") or {})]
+    got = [x.strip() for t_ in settings_ for x in t_.splitlines()
+           if x.startswith("OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = ") or x.strip().startswith('("dom", ')]
+    check("7 horizon writes a null text setting as an empty text, and a number label as a text",
+          rc == 0 and got == ['("dom", _("123")),', 'OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = ""'], got or err[-400:])
     for value in ("True or 1", "yes", "none", "", "__import__('os')", [True], {"a": True}):
         rc, _, err = helm(hz, {"conf": {"horizon": {"local_settings": {"config": {"use_ssl": value}}}}})
         check(f"7 horizon refuses use_ssl {value!r}", rc != 0 and "config.use_ssl takes true or false" in err,
