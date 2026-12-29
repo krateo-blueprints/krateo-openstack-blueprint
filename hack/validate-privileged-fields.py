@@ -37,8 +37,9 @@ of the component charts and the umbrella (helm-toolkit snippets/_platform_limits
   7. The render-time check: each field it refuses is refused, by name, in a component chart and in the umbrella; the
      defaults render; the must-pass orders render; an image of a default repository renders; null, "" and [] in an
      order are refused at a field and above it, {} renders and keeps the chart's default; control characters, U+0085,
-     U+2028, U+2029, the C1 range, U+FFFE and U+FFFF are refused in a one-line value and in a key, in componentValues
-     and in the rest of an order's spec; the YAML signs of a one-line value; Horizon's raw settings: a value of two
+     U+2028, U+2029, the C1 range, U+FEFF, U+FFFE and U+FFFF are refused in a one-line value and in a key, in
+     componentValues and in the rest of an order's spec; in a field of many lines of text a carriage return alone and
+     U+FEFF are refused, a carriage return before a line feed renders; the YAML signs of a one-line value; Horizon's raw settings: a value of two
      lines stays in its JSON string, a key that is not a name in capitals is refused; a switch of `manifests` turned
      on renders (the admission check decides it). Without a cluster the
      platform's ConfigMap cannot be read, so the opt-in is a test on a cluster.
@@ -206,6 +207,10 @@ check("1 privilegedFields.kinds is Openstack and the umbrella's components[].kin
 
 check("2 helm-toolkit's and the umbrella's render-time check are one file",
       TOOLKIT_COPY.read_bytes() == UMBRELLA_COPY.read_bytes())
+# The render check's character classes, as its template writes them, are the scanner's (one test of a string for both).
+_cls = [x.replace("\\\\", "\\") for x in re.findall(r'"(\[\\\\x00-[^"]*)"', TOOLKIT_COPY.read_text())]
+check("2 the render check's character classes are the scanner's (text, one-line, key)",
+      _cls == [scan.BAD_TEXT_CHARS_RE2, scan.BAD_CHARS_RE2, scan.BAD_CHARS_RE2], _cls)
 check("2 helm-toolkit's and the umbrella's generated lists are one file",
       TOOLKIT_GEN.is_file() and UMBRELLA_GEN.is_file() and TOOLKIT_GEN.read_bytes() == UMBRELLA_GEN.read_bytes())
 INCLUDE = '{{- include "helm-toolkit.snippets.platform_limits" . -}}'
@@ -1044,7 +1049,7 @@ try:
     # and in a component chart; tab passes in a field of many lines of text, U+2028 does not.
     for name, ch in (("U+0085", "\x85"), ("U+2028", "\u2028"), ("U+2029", "\u2029"), ("U+0001", "\x01"),
                      ("tab", "\t"), ("carriage return", "\r"), ("U+0080", "\x80"), ("U+009F", "\x9f"),
-                     ("U+FFFE", "\ufffe"), ("U+FFFF", "\uffff")):
+                     ("U+FEFF", "\ufeff"), ("U+FFFE", "\ufffe"), ("U+FFFF", "\uffff")):
         rc, _, err = helm(um, {"componentValues": {"nova": {"conf": {"nova": {"DEFAULT": {"host": f"a{ch}b"}}}}}})
         check(f"7 the umbrella refuses {name} in a one-line value",
               rc != 0 and "spec.componentValues.nova.conf.nova.DEFAULT.host (a line break or a control character)"
@@ -1057,7 +1062,7 @@ try:
               rc != 0 and "spec.labels.server.node_selector_value (a line break or a control character)" in err,
               err[-400:])
     # The rest of an order's spec: the same characters, in a value and in a key, outside componentValues.
-    for name, ch in (("line feed", "\n"), ("U+0080", "\x80"), ("U+FFFE", "\ufffe")):
+    for name, ch in (("line feed", "\n"), ("U+0080", "\x80"), ("U+FEFF", "\ufeff"), ("U+FFFE", "\ufffe")):
         rc, _, err = helm(um, {"blueprintContract": {"blueprint": {"description": f"a{ch}b"}}})
         check(f"7 the umbrella refuses {name} in spec.blueprintContract.blueprint.description",
               rc != 0 and "spec.blueprintContract.blueprint.description (a line break or a control character)" in err,
@@ -1151,6 +1156,26 @@ try:
     rc, _, err = helm(um, {"componentValues": {"keystone": {"conf": {"wsgi_keystone": "Listen 1\u2028Listen 2\n"}}}})
     check("7 the umbrella refuses U+2028 in a field of many lines of text",
           rc != 0 and "spec.componentValues.keystone.conf.wsgi_keystone (a line break" in err, err[-400:])
+    # In a field of many lines of text a carriage return passes only before a line feed (at the end too); U+FEFF does
+    # not pass.
+    for name, text in (("a carriage return alone", "Listen 1\rListen 2\n"), ("a carriage return last", "Listen 1\r"),
+                       ("U+FEFF", "Listen 1\ufeffListen 2\n")):
+        rc, _, err = helm(um, {"componentValues": {"keystone": {"conf": {"wsgi_keystone": text}}}})
+        check(f"7 the umbrella refuses {name} in a field of many lines of text",
+              rc != 0 and "spec.componentValues.keystone.conf.wsgi_keystone (a line break" in err, err[-400:])
+    rc, _, err = helm(ks, {"conf": {"wsgi_keystone": "Listen 1\rListen 2\n"}})
+    check("7 keystone refuses a carriage return alone in a field of many lines of text",
+          rc != 0 and "spec.conf.wsgi_keystone (a line break" in err, err[-400:])
+    for chart_, name_, vals in ((um, "the umbrella", {"componentValues": {"keystone": {"conf": {
+            "wsgi_keystone": "Listen 1\r\nListen 2\r\n"}}}}),
+                                (ks, "keystone", {"conf": {"wsgi_keystone": "Listen 1\r\nListen 2\r\n"}})):
+        rc, out_, err = helm(chart_, vals)
+        try:
+            docs_ = list(yaml.safe_load_all(out_)) if rc == 0 else []
+        except yaml.YAMLError as e:
+            docs_, err = [], str(e)
+        check(f"7 {name_} renders a carriage return before a line feed in a field of many lines of text",
+              rc == 0 and bool(docs_), err[-400:])
     # Every field an order may not set at all, set at once: each one must be named.
     order_set = [q for q in dict.fromkeys(data["orderSet"] + gen["scriptFields"] + gen["multiLine"])
                  if not any(q == e or q.startswith(e + ".") for e in data["orderSetExcept"])]
