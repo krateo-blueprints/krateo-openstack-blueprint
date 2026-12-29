@@ -13,7 +13,10 @@ Each insertion falls in one class, by the last function of its pipeline (after a
             `sha256sum`; in a manifest also `quote` and `toYaml`/`toJson`; in a Python script also `quote` and
             `toJson`. Or the value's type in the chart's values.schema.json is integer, number or boolean, or an enum
             of plain words.
-  helper    the value goes to `include`/`template`: the helper decides how it is written.
+  helper    the value goes to `include`/`template`: the helper decides how it is written. A helper of the chart
+            whose every action only decides (`if`, `else`, `range`, ...), assigns a variable or `fail`s writes only
+            the words of its own text: in a script it is safe when those words are (in Python: only True and False;
+            elsewhere words of letters, digits, _ . -).
   template  `tpl`: the value is rendered as a template; such fields are listed by hand (componentFields).
   text      anything else: the value is written as it is.
 
@@ -222,10 +225,68 @@ def script_lines(text):
     return out
 
 
-def scan_text(text, kind, schema, line_kind=None):
+COMMENT = re.compile(r"\{\{-?\s*/\*.*?\*/\s*-?\}\}", re.S)
+DEFINE = re.compile(r'^\s*(?:define|block)\s+"([^"]+)"')
+HELPER = re.compile(r'^\(?\s*(?:include|template)\s+"([^"]+)"')
+
+
+def literal_helpers(texts):
+    """{name: words} of the helpers defined in `texts` that write only their own text: every action inside the define
+    only decides, assigns a variable or fails. `words` are the words of that text; a helper that writes anything else
+    (a value, another helper) is not in the map."""
+    out = {}
+    for text in texts:
+        text = COMMENT.sub("", text)
+        stack = []  # [name, words, literal, depth] of the open defines
+        last = 0
+        for m in ACTION.finditer(text):
+            if stack:
+                stack[-1][1].update(text[last:m.start()].split())
+            last = m.end()
+            body = m.group(1).strip()
+            head = body.split()[0] if body.split() else ""
+            d = DEFINE.match(body)
+            if d:
+                if stack:
+                    stack[-1][2] = False  # a block inside a define writes its own text there: not followed
+                stack.append([d.group(1), set(), True, 0])
+                continue
+            if not stack:
+                continue
+            top = stack[-1]
+            if head == "end":
+                if top[3]:
+                    top[3] -= 1
+                    continue
+                stack.pop()
+                if top[2]:
+                    out[top[0]] = top[1]
+                continue
+            if head in OPENERS:
+                top[3] += 1
+                continue
+            if head == "fail" or ASSIGN.match(body) or (CONTROL.match(body) and head != "template"):
+                continue
+            top[2] = False
+    return out
+
+
+def helper_safe(expr, kind, helpers):
+    """Whether `expr` ends in a helper of `helpers` (literal_helpers) whose words cannot leave their place in `kind`."""
+    parts = stages(expr)
+    while len(parts) > 1 and parts[-1].split()[0] in FORMAT:
+        parts.pop()
+    m = HELPER.match(parts[-1].strip()) if parts else None
+    if not m or m.group(1) not in (helpers or {}):
+        return False
+    words = r"True|False" if kind == "py" else r"[A-Za-z0-9_.-]+"
+    return all(re.fullmatch(words, w) for w in helpers[m.group(1)])
+
+
+def scan_text(text, kind, schema, line_kind=None, helpers=None):
     """[{line, path, cls, text, kind}] for one file. `kind` is sh, py or yaml; `line_kind` ({line: kind}) overrides it
     for the lines it names (script_lines of a manifest). In a script a value given to a helper counts as written as it
-    is: what the helper writes is not looked at."""
+    is, unless the helper is one of `helpers` (literal_helpers) that writes only words that cannot leave their place."""
     sc, found = Scope(), []
     for m in ACTION.finditer(text):
         body = m.group(1).strip()
@@ -277,7 +338,7 @@ def scan_text(text, kind, schema, line_kind=None):
         if cls == "text" and sc.var_safe(body, here):
             cls = "safe"
         if cls == "helper" and here != "yaml":
-            cls = "text"
+            cls = "safe" if helper_safe(body, here, helpers) else "text"
         for p in dict.fromkeys(paths):
             c = cls
             if c == "text" and (schema_type(schema, p) in ("integer", "number", "boolean")
@@ -348,6 +409,11 @@ def component_charts(root):
                   if p.parent.parent.name != "openstack" and (p.parent / "templates").is_dir())
 
 
+def chart_helpers(chart):
+    """literal_helpers of a chart's own templates/*.tpl."""
+    return literal_helpers(f.read_text(errors="replace") for f in sorted((Path(chart) / "templates").rglob("*.tpl")))
+
+
 def kind_of(path):
     if path.suffix == ".yaml":
         return "yaml"
@@ -373,6 +439,7 @@ def scan(root):
     for c in component_charts(root):
         sf = c / "values.schema.json"
         schema = json.loads(sf.read_text()) if sf.is_file() else {}
+        helpers = chart_helpers(c)
         for f in sorted((c / "templates").rglob("*")):
             if not f.is_file():
                 continue
@@ -386,7 +453,7 @@ def scan(root):
                 group, ctx = "manifests", script_lines(text)
             else:
                 continue
-            for e in scan_text(text, kind_of(f), schema, ctx):
+            for e in scan_text(text, kind_of(f), schema, ctx, helpers):
                 g = "scripts" if group == "manifests" and e["kind"] != "yaml" else group
                 out[g].append({"chart": c.parent.name, "file": str(f.relative_to(root)), **e})
     # Templates held in the component charts' default values (rendered with tpl): a script or Python by their first
@@ -394,9 +461,10 @@ def scan(root):
     for c in component_charts(root):
         sf = c / "values.schema.json"
         schema = json.loads(sf.read_text()) if sf.is_file() else {}
+        helpers = chart_helpers(c)
         for where, text in value_templates(load_yaml(c / "values.yaml") or {}):
             kind = value_template_kind(where, text)
-            for e in scan_text(text, kind, schema):
+            for e in scan_text(text, kind, schema, None, helpers):
                 g = "manifests" if kind == "yaml" else "scripts"
                 out[g].append({"chart": c.parent.name, "file": f"{(c / 'values.yaml').relative_to(root)}:{where}",
                                "template": where, **e})

@@ -367,6 +367,29 @@ check("4 counter-example: shell and Python inside a manifest are scanned as scri
 hs = {e["path"]: e["cls"] for e in scan.scan_text('echo {{ include "x" .Values.planted.h }}\n', "sh", {})}
 check("4 counter-example: a value a script gives to a helper counts as written as it is", hs == {"planted.h": "text"},
       hs)
+# A helper whose actions only decide, assign or fail writes only its own words: True/False in Python is safe; a helper
+# that writes the value, calls another helper or writes another word in Python is not.
+PLANT_HELPERS = scan.literal_helpers([
+    '{{/* only True or False */}}\n'
+    '{{- define "p.bool" -}}\n{{- $v := index . 1 -}}\n{{- if eq (toString $v) "true" -}}\nTrue\n'
+    '{{- else if eq (toString $v) "false" -}}\nFalse\n{{- else -}}\n{{- fail (printf "no %v" $v) -}}\n{{- end -}}\n'
+    '{{- end -}}\n'
+    '{{- define "p.echo" -}}{{- if . -}}{{ . }}{{- end -}}{{- end -}}\n'
+    '{{- define "p.calls" -}}{{ include "p.bool" . }}{{- end -}}\n'
+    '{{- define "p.word" -}}{{- if . -}}yes{{- else -}}no{{- end -}}{{- end -}}\n'])
+check("4 counter-example: only a helper that writes nothing but its own text is read as its words",
+      PLANT_HELPERS == {"p.bool": {"True", "False"}, "p.word": {"yes", "no"}}, PLANT_HELPERS)
+hl = {e["path"]: e["cls"] for e in scan.scan_text(
+    'import os\nA = {{ include "p.bool" (list "a" .Values.planted.a) }}\nB = {{ include "p.echo" .Values.planted.b }}\n'
+    'C = {{ include "p.calls" .Values.planted.c }}\nD = {{ include "p.word" .Values.planted.d }}\n'
+    'E = {{ include "p.bool" .Values.planted.e | lower }}\n', "py", {}, None, PLANT_HELPERS)}
+want_hl = {"planted.a": "safe", "planted.b": "text", "planted.c": "text", "planted.d": "text", "planted.e": "text"}
+check("4 counter-example: a value given to a helper that writes only True or False is safe in Python, no other",
+      hl == want_hl, {k: (hl.get(k), w) for k, w in want_hl.items() if hl.get(k) != w})
+hw = {e["path"]: e["cls"] for e in scan.scan_text('X={{ include "p.word" .Values.planted.w }}\n', "sh", {}, None,
+                                                  PLANT_HELPERS)}
+check("4 counter-example: a helper that writes only plain words is safe in a shell script", hw == {"planted.w": "safe"},
+      hw)
 # Templates held in default values: Python written bare, shell bare and in double quotes, an unquoted here-document,
 # a configuration file and a YAML file, and a text of no known kind (read as a configuration file); a key of a map
 # with a key rule; toJson, a number, an enum of True and False and a plain pattern of a string in a script are safe; an
