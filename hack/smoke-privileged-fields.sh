@@ -176,7 +176,8 @@ observed() { # <timeout s>: 0 once status.observedGeneration equals metadata.gen
   return 1
 }
 if observed 120; then
-  warn="$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.typeChecking.expressionWarnings}' | head -c 2000)"
+  warn="$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.typeChecking.expressionWarnings}')"
+  warn="${warn:0:2000}"
   row "the type checker has no warnings for the policy" none "${warn:-none}"
 else
   row "the API server observes the policy's generation within 120 s" observed "not observed"
@@ -433,7 +434,8 @@ urender() {
   case "$out" in *"Only the platform may set"*) echo refused ;; *) echo "error: ${out:0:200}" ;; esac
 }
 row "render: the umbrella refuses componentValues.keystone.pod.useHostNetwork" refused "$(urender -f "$W/hn-values.yaml")"
-measure "the umbrella's refusal as helm shows it" "$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 | grep -o 'Only the platform may set.*' | head -1)"
+out="$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 || true)"
+measure "the umbrella's refusal as helm shows it" "$(grep -o -m1 'Only the platform may set.*' <<<"$out" || true)"
 k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.useHostNetwork \
   --dry-run=client -o yaml | k apply -f - >/dev/null
 # Past the check, the umbrella renders on: where core-provider runs, it requires External Secrets Operator's kinds.
@@ -474,7 +476,8 @@ if k get crd compositiondefinitions.core.krateo.io >/dev/null 2>&1 && [ "$(apiv 
   k create --as holder -f "$W/os-null.yaml" >/dev/null
   ks=""
   for _ in $(seq 1 30); do
-    ks="$(k -n "$NS" get keystones -o json 2>/dev/null | grep -o '"security_context": *[^,}]*' | head -1 || true)"
+    ks="$(k -n "$NS" get keystones -o json 2>/dev/null || true)"
+    ks="$(grep -o -m1 '"security_context": *[^,}]*' <<<"$ks" || true)"
     [ -n "$(k -n "$NS" get keystones -o name 2>/dev/null)" ] && break
     sleep 10
   done
