@@ -233,8 +233,9 @@ HELPER = re.compile(r'^\(?\s*(?:include|template)\s+"([^"]+)"')
 def literal_helpers(texts):
     """{name: words} of the helpers defined in `texts` that write only their own text: every action inside the define
     only decides, assigns a variable or fails. `words` are the words of that text; a helper that writes anything else
-    (a value, another helper) is not in the map."""
-    out = {}
+    (a value, another helper) is not in the map. Nor is a name defined more than once in `texts`: Helm uses the
+    definition it loads last, whichever that is."""
+    out, count = {}, {}
     for text in texts:
         text = COMMENT.sub("", text)
         stack = []  # [name, words, literal, depth] of the open defines
@@ -247,6 +248,7 @@ def literal_helpers(texts):
             head = body.split()[0] if body.split() else ""
             d = DEFINE.match(body)
             if d:
+                count[d.group(1)] = count.get(d.group(1), 0) + 1
                 if stack:
                     stack[-1][2] = False  # a block inside a define writes its own text there: not followed
                 stack.append([d.group(1), set(), True, 0])
@@ -260,7 +262,7 @@ def literal_helpers(texts):
                     continue
                 stack.pop()
                 if top[2]:
-                    out[top[0]] = top[1]
+                    out.setdefault(top[0], top[1])
                 continue
             if head in OPENERS:
                 top[3] += 1
@@ -268,7 +270,7 @@ def literal_helpers(texts):
             if head == "fail" or ASSIGN.match(body) or (CONTROL.match(body) and head != "template"):
                 continue
             top[2] = False
-    return out
+    return {k: v for k, v in out.items() if count.get(k) == 1}
 
 
 def helper_safe(expr, kind, helpers):
@@ -409,9 +411,21 @@ def component_charts(root):
                   if p.parent.parent.name != "openstack" and (p.parent / "templates").is_dir())
 
 
-def chart_helpers(chart):
-    """literal_helpers of a chart's own templates/*.tpl."""
-    return literal_helpers(f.read_text(errors="replace") for f in sorted((Path(chart) / "templates").rglob("*.tpl")))
+def chart_helpers(chart, toolkit=None):
+    """literal_helpers of everything that can define a helper in a chart: its templates (*.tpl and *.yaml), the
+    templates of its charts/ directory and of `toolkit` (helm-toolkit's templates directory), and the templates held
+    in its default values. A name defined twice anywhere there is not literal."""
+    chart = Path(chart)
+    files = sorted(f for f in (chart / "templates").rglob("*") if f.is_file() and f.suffix in (".tpl", ".yaml"))
+    if (chart / "charts").is_dir():
+        files += sorted(f for f in (chart / "charts").rglob("*") if f.is_file() and f.suffix in (".tpl", ".yaml")
+                        and "templates" in f.relative_to(chart / "charts").parts)
+    if toolkit and Path(toolkit).is_dir():
+        files += sorted(f for f in Path(toolkit).rglob("*") if f.is_file() and f.suffix in (".tpl", ".yaml"))
+    texts = [f.read_text(errors="replace") for f in files]
+    if (chart / "values.yaml").is_file():
+        texts += [t for _, t in value_templates(load_yaml(chart / "values.yaml") or {})]
+    return literal_helpers(texts)
 
 
 def kind_of(path):
@@ -439,7 +453,7 @@ def scan(root):
     for c in component_charts(root):
         sf = c / "values.schema.json"
         schema = json.loads(sf.read_text()) if sf.is_file() else {}
-        helpers = chart_helpers(c)
+        helpers = chart_helpers(c, toolkit)
         for f in sorted((c / "templates").rglob("*")):
             if not f.is_file():
                 continue
@@ -461,7 +475,7 @@ def scan(root):
     for c in component_charts(root):
         sf = c / "values.schema.json"
         schema = json.loads(sf.read_text()) if sf.is_file() else {}
-        helpers = chart_helpers(c)
+        helpers = chart_helpers(c, toolkit)
         for where, text in value_templates(load_yaml(c / "values.yaml") or {}):
             kind = value_template_kind(where, text)
             for e in scan_text(text, kind, schema, None, helpers):

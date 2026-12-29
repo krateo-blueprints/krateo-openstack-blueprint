@@ -390,6 +390,28 @@ hw = {e["path"]: e["cls"] for e in scan.scan_text('X={{ include "p.word" .Values
                                                   PLANT_HELPERS)}
 check("4 counter-example: a helper that writes only plain words is safe in a shell script", hw == {"planted.w": "safe"},
       hw)
+# Helm uses the definition of a name it loads last: a name defined twice is never read as its words, whichever comes
+# first, and wherever the second one is (a manifest, helm-toolkit, a default value).
+DUP_LIT = '{{- define "p.dup" -}}{{- if . -}}True{{- else -}}False{{- end -}}{{- end -}}\n'
+DUP_ECHO = '{{- define "p.dup" -}}{{ . }}{{- end -}}\n'
+check("4 counter-example: a name defined literally, then as an echo, is not literal",
+      "p.dup" not in scan.literal_helpers([DUP_LIT, DUP_ECHO]), scan.literal_helpers([DUP_LIT, DUP_ECHO]))
+check("4 counter-example: a name defined as an echo, then literally, is not literal",
+      "p.dup" not in scan.literal_helpers([DUP_ECHO, DUP_LIT]), scan.literal_helpers([DUP_ECHO, DUP_LIT]))
+check("4 counter-example: a name defined literally twice is not literal either",
+      "p.dup" not in scan.literal_helpers([DUP_LIT, DUP_LIT]), scan.literal_helpers([DUP_LIT, DUP_LIT]))
+with tempfile.TemporaryDirectory() as dup_dir:
+    dup = Path(dup_dir)
+    (dup / "chart/templates").mkdir(parents=True)
+    (dup / "toolkit").mkdir()
+    (dup / "chart/templates/_a.tpl").write_text(DUP_LIT + DUP_LIT.replace("p.dup", "p.only")
+                                                + DUP_LIT.replace("p.dup", "p.tk") + DUP_LIT.replace("p.dup", "p.val"))
+    (dup / "chart/templates/x.yaml").write_text(DUP_ECHO + "kind: ConfigMap\n")
+    (dup / "toolkit/_t.tpl").write_text(DUP_ECHO.replace("p.dup", "p.tk"))
+    (dup / "chart/values.yaml").write_text(yaml.safe_dump({"conf": {"t": DUP_ECHO.replace("p.dup", "p.val")}}))
+    dh = scan.chart_helpers(dup / "chart", dup / "toolkit")
+check("4 counter-example: a second definition in a manifest, in helm-toolkit or in a default value makes a name not "
+      "literal", set(dh) == {"p.only"}, dh)
 # Templates held in default values: Python written bare, shell bare and in double quotes, an unquoted here-document,
 # a configuration file and a YAML file, and a text of no known kind (read as a configuration file); a key of a map
 # with a key rule; toJson, a number, an enum of True and False and a plain pattern of a string in a script are safe; an
