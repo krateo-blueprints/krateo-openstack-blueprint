@@ -1,0 +1,167 @@
+{{- /*
+FIELDS THAT ONLY THE PLATFORM MAY SET (privilegedFields, on by default).
+
+A user who may not `update` `privilegedfields` in approvals.openstack.krateo.io, for the object's namespace and name,
+cannot set or change the listed fields of an Openstack object or of a component object the umbrella creates
+(_privileged-fields.tpl says what counts as set or changed). The right names a resource no API serves, like
+computetiers and ordersettings: RBAC grants it all the same. A group of its own, because platform roles grant every verb
+on every resource of composition.krateo.io.
+
+- The match is every resource of composition.krateo.io, narrowed by kind to the umbrella's own kinds: the plural of a
+  kind is core-provider's to choose, the kind is the umbrella's.
+- An update that leaves spec alone passes whoever sends it: finalizers, labels, annotations, a move to another served
+  version. Status is its own subresource, which the policy does not match.
+- The umbrella's controller holds the right by the ClusterRoleBinding below: it writes the component objects, with
+  fields of the list that the umbrella sets itself. The binding names accounts exactly, never a namespace's group:
+  this version's controller, the versions of controller.versions (both sides of a version change), or a pool's
+  account.
+- The fields are privilegedFields.componentFields and files/generated-fields.json, the fields the charts' scripts write
+  as they are and the fields that hold text of many lines (hack/gen-privileged-fields.py).
+
+Neither object carries `helm.sh/resource-policy: keep`: turning the option off has to remove them.
+*/ -}}
+{{- $pf := .Values.privilegedFields | default dict -}}
+{{- if $pf.enabled -}}
+{{- $service := .Values.blueprintContract.blueprint.name -}}
+{{- $name := printf "%s-privileged-fields" $service -}}
+{{- $defaults := .Files.Get "files/order-defaults.json" | mustFromJson -}}
+{{- /* The fields the charts' scripts write as they are and the fields of many lines of text: generated, added to the
+     list of values whatever it says. */ -}}
+{{- $generated := (.Files.Get "files/generated-fields.json" | mustFromJson).fields -}}
+{{- $component := list -}}
+{{- range (concat ($pf.componentFields | default list) $generated) -}}
+{{- if not (has . $component) -}}
+{{- $component = append $component . -}}
+{{- end -}}
+{{- end -}}
+{{- $checks := include "privilegedFields.cel" (dict "component" $component "openstack" ($pf.openstackFields | default list) "defaults" $defaults "open" ($pf.componentOpenKeys | default dict) "off" ($pf.componentOffSwitches | default list)) | fromJsonArray -}}
+{{- if not $checks -}}
+{{- fail "privilegedFields.enabled is true but privilegedFields lists no field. List the fields, or remove your override so the chart default applies." -}}
+{{- end -}}
+{{- $kinds := list -}}
+{{- range ($pf.kinds | default list) -}}
+{{- $kinds = append $kinds (printf "'%s'" .) -}}
+{{- end -}}
+{{- if not (has "'Openstack'" $kinds) -}}
+{{- fail "privilegedFields.kinds must include Openstack." -}}
+{{- end -}}
+{{- $ctl := $pf.controller | default dict -}}
+{{- if not $ctl.namespace -}}
+{{- fail "privilegedFields.controller.namespace is empty: set the namespace core-provider runs the umbrella's controller in." -}}
+{{- end -}}
+{{- /* core-provider's name for a version's controller: <resource>-<versionname.ForChart(version)>, where ForChart is
+     "v" + the version, lowercased, every run of other signs one "-", "-" trimmed (plumbing/versionname). */ -}}
+{{- $ctlNames := list -}}
+{{- if $ctl.pool -}}
+{{- $ctlNames = append $ctlNames (printf "cdc-pool-%s" $ctl.pool) -}}
+{{- else -}}
+{{- $ctlNames = append $ctlNames ($ctl.name | default (printf "openstacks-%s" (regexReplaceAll "[^a-z0-9]+" (lower (printf "v%s" .Chart.Version)) "-" | trimAll "-"))) -}}
+{{- range ($ctl.versions | default list) -}}
+{{- $n := printf "openstacks-%s" (regexReplaceAll "[^a-z0-9]+" (lower (printf "v%s" .)) "-" | trimAll "-") -}}
+{{- if not (has $n $ctlNames) -}}
+{{- $ctlNames = append $ctlNames $n -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - composition.krateo.io
+        apiVersions:
+          - "*"
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - "*"
+  matchConditions:
+    - name: umbrella-kinds
+      expression: {{ printf "request.kind.kind in [%s]" (join ", " $kinds) | quote }}
+  variables:
+    - name: isOpenstack
+      expression: "request.kind.kind == 'Openstack'"
+    - name: newSpec
+      expression: "has(object.spec) ? object.spec : dyn({})"
+    - name: oldSpec
+      expression: "oldObject != null && has(oldObject.spec) ? oldObject.spec : dyn({})"
+    - name: same
+      expression: "variables.newSpec == variables.oldSpec"
+    - name: holder
+      expression: "authorizer.group('approvals.openstack.krateo.io').resource('privilegedfields').namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed()"
+  validations:
+    {{- range $checks }}
+    # {{ .path }}
+    - expression: {{ printf "variables.same || (%s) || variables.holder" .expression | quote }}
+      {{- if eq .scope "component" }}
+      message: {{ printf "Only the platform may set or change %s (in an Openstack object: spec.componentValues.<component>.%s; in a component object: spec.%s). It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole %s)." .path .path .path $name | quote }}
+      {{- else }}
+      message: {{ printf "Only the platform may set or change spec.%s of an Openstack object. It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole %s)." .path $name | quote }}
+      {{- end }}
+      reason: Forbidden
+    {{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+spec:
+  policyName: {{ $name }}
+  validationActions:
+    - Deny
+---
+# The right to set the fields. Aggregated into no predefined role: a cluster administrator holds it already, the
+# umbrella's controller by the binding below, and anybody else by a binding of this role.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+  annotations:
+    krateo.io/title: "Set the OpenStack fields that only the platform may set"
+    krateo.io/description: "Set or change the fields of an Openstack object, or of its component objects, that privilegedFields lists."
+rules:
+  - apiGroups:
+      - approvals.openstack.krateo.io
+    resources:
+      - privilegedfields
+    verbs:
+      - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $name }}-controller
+  labels:
+    app.kubernetes.io/name: {{ $service }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}
+subjects:
+  {{- range $ctlNames }}
+  - kind: ServiceAccount
+    namespace: {{ $ctl.namespace }}
+    name: {{ . }}
+  {{- end }}
+  {{- range ($ctl.extraServiceAccounts | default list) }}
+  - kind: ServiceAccount
+    namespace: {{ required "privilegedFields.controller.extraServiceAccounts[].namespace is required" .namespace }}
+    name: {{ required "privilegedFields.controller.extraServiceAccounts[].name is required" .name }}
+  {{- end }}
+{{- end }}
