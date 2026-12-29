@@ -1120,7 +1120,9 @@ bind `openstack-privileged-fields` for them. Images from other registries need t
 `krateo-system/openstack-platform-limits`. An existing order that holds null, an empty text or an empty list at one of
 these fields is refused when it is rendered; remove the key. Horizon's `True`/`False` settings take `true`/`false` or
 `"True"`/`"False"`, in any case, or a number, and are written as `True` or `False`; any other value is refused.
-`conf.libvirt` is set only by the platform. After installing or updating
+neutron's `network.interface.tunnel`, libvirt's listen fields and `storage.ceph.sourceNamespace` refuse a value that no
+interface, address or namespace could have (a space, more than 15 signs for an interface, a capital for a namespace);
+empty stays valid. `conf.libvirt` is set only by the platform. After installing or updating
 `openstack-capabilities`, wait until one order that sets a listed field is refused (a server-side dry run is enough)
 before any order is created: the API server takes the policy up some seconds after it is installed (TODO-MEASURED: the
 seconds).

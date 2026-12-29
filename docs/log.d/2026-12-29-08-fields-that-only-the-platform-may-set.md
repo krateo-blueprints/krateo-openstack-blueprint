@@ -12,7 +12,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   written as `True` or `False`; a key of `conf.horizon.local_settings.config.raw` is a Python name, alone or with
   an index such as `["key"]`, and its value may span lines. libvirt's
   `conf.dynamic_options.libvirt.listen_address` takes an address or a host name and `listen_interface` an interface
-  name; either may be empty.
+  name; either may be empty. neutron's `network.interface.tunnel` takes an interface name (letters, digits, `_ . : -`,
+  at most 15) and `storage.ceph.sourceNamespace` a namespace name; both may stay empty. A longer value, a space or,
+  for the namespace, a capital never named an interface or a namespace, and is refused.
 - An order that is accepted today can be refused after the update if it sets or changes one of these fields without
   the right.
 - **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields
@@ -20,8 +22,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `krateo-system/openstack-platform-limits`. During a version change, list the running version under
   `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
   an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
-  `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. `conf.libvirt` is set
-  only by the platform.
+  `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. An interface name
+  or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is set only by the
+  platform.
   After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
   before any order is created (TODO-MEASURED: the seconds).
 - **Tested with:** TODO-MEASURED: the admission check on a real API server; the render-time check and its ConfigMap;
