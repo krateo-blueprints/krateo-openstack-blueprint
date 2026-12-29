@@ -1,0 +1,375 @@
+#!/usr/bin/env bash
+# Fields that only the platform may set, on a real API server: openstack-capabilities' policy (privilegedFields) and
+# the render-time check's opt-in, which `helm template` without a cluster cannot reach.
+#
+#   hack/smoke-privileged-fields.sh <kube-context> [repo-root]
+#
+# Needs a disposable cluster (kind is enough) and its own kubeconfig: it installs openstack-capabilities, creates
+# namespaces, roles and a ConfigMap in krateo-system, and removes them at the end. Where the cluster serves no
+# composition.krateo.io kinds, it serves stand-ins (Openstack, Keystone and a kind outside the list) whose spec keeps
+# unknown fields; on a cluster with the blueprint installed it uses the served kinds as they are.
+# Every request is sent as another identity (--as), so the policy's authorizer check sees exactly that identity:
+#   plain    every verb on every resource of composition.krateo.io ('*' / '*', as platform roles grant it)
+#   holder   the same, and the ClusterRole openstack-privileged-fields
+#   the umbrella's controller, system:serviceaccount:krateo-system:openstacks-v<version>, and an account of the same
+#   name in another namespace, both with the rights of plain.
+# Prints one row per case (case, expected, got) and exits 1 on any difference. It also MEASURES, in rows that start
+# with "measure" and decide nothing:
+#   - that the API server accepts the policy (its CEL cost estimate), how many validations it holds, and the type
+#     checker's warnings;
+#   - the full text of a refusal as the user sees it from kubectl, and, where core-provider serves the umbrella, as the
+#     order's status shows it when its render is refused;
+#   - the controller's account name for a pre-release version (this run installs one), and, where core-provider runs
+#     the umbrella, the name of the account it really uses beside the name the chart derives for that version.
+#   - whether a null in componentValues is stored as the order holds it, and, where core-provider serves the umbrella,
+#     whether it reaches the component object.
+#   - where core-provider serves the umbrella, whether keys its schema does not declare (credentials, components) are
+#     kept in an order.
+set -euo pipefail
+CTX="${1:?usage: $0 <kube-context> [repo-root]}"
+ROOT="$(cd "${2:-.}" && pwd)"
+VERSION="0.0.0-smoke.G1a2"
+CONTROLLER="openstacks-v0-0-0-smoke-g1a2"
+NS="pf-smoke"
+W="$(mktemp -d)"
+k() { kubectl --context "$CTX" "$@"; }
+rows=0
+bad=0
+measure() { printf 'measure\t%s\t%s\n' "$1" "$2"; }
+row() {
+  rows=$((rows + 1))
+  if [ "$2" = "$3" ]; then printf 'ok\t%s\t%s\n' "$1" "$2"; else bad=$((bad + 1)); printf 'FAIL\t%s\twant %s\tgot %s\n' "$1" "$2" "$3"; fi
+}
+# allowed|denied for a server-side dry run of `kubectl <verb> -f <file>` as <identity>.
+try() {
+  local who="$1" verb="$2" file="$3" out
+  if out="$(k "$verb" --dry-run=server --as "$who" -f "$file" 2>&1)"; then echo allowed; return; fi
+  case "$out" in
+    *"Only the platform may set"*) echo denied ;;
+    *) echo "error: ${out:0:200}" ;;
+  esac
+}
+# The release first (its objects live in the namespaces), then the ConfigMap, then the namespaces this run created.
+cleanup() {
+  helm --kube-context "$CTX" uninstall pf-smoke-caps --wait >/dev/null 2>&1 || true
+  k -n krateo-system delete configmap openstack-platform-limits --ignore-not-found >/dev/null 2>&1 || true
+  k delete namespace "$NS" pf-smoke-other --ignore-not-found --wait=false >/dev/null 2>&1 || true
+  for ns in ${created:-}; do
+    case "$ns" in "$NS"|pf-smoke-other) ;; *) k delete namespace "$ns" --ignore-not-found --wait=false >/dev/null 2>&1 || true ;; esac
+  done
+  rm -rf "${W:?}"
+}
+trap cleanup EXIT
+
+# ---- the cluster ------------------------------------------------------------------------------------------------------
+# Namespaces this run creates are removed at the end; ones that exist already are left alone.
+created=""
+ensure_ns() {
+  k get namespace "$1" >/dev/null 2>&1 && return
+  k create namespace "$1" >/dev/null
+  created="$created $1"
+}
+ensure_ns krateo-system
+ensure_ns "$NS"
+ensure_ns pf-smoke-other
+standin() {
+  local kind="$1" plural="$2"
+  k get crd "$plural.composition.krateo.io" >/dev/null 2>&1 && return
+  cat <<EOF | k apply -f - >/dev/null
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: $plural.composition.krateo.io
+spec:
+  group: composition.krateo.io
+  scope: Namespaced
+  names:
+    kind: $kind
+    plural: $plural
+    singular: $(echo "$kind" | tr '[:upper:]' '[:lower:]')
+  versions:
+    - name: v1
+      served: true
+      storage: true
+      schema:
+        openAPIV3Schema:
+          type: object
+          properties:
+            spec:
+              type: object
+              x-kubernetes-preserve-unknown-fields: true
+EOF
+}
+standin Openstack openstacks
+standin Keystone keystones
+standin Otherkind otherkinds
+k wait --for condition=Established crd/openstacks.composition.krateo.io crd/keystones.composition.krateo.io \
+  crd/otherkinds.composition.krateo.io --timeout=60s >/dev/null
+apiv() { k get crd "$1.composition.krateo.io" -o jsonpath='{.spec.versions[?(@.storage==true)].name}'; }
+OS_V="$(apiv openstacks)"
+KS_V="$(apiv keystones)"
+OT_V="$(apiv otherkinds)"
+
+# ---- the chart and the identities -------------------------------------------------------------------------------------
+cp -R "$ROOT/blueprints/openstack/capabilities" "$W/caps"
+sed -i.bak "s/CHART_VERSION/$VERSION/" "$W/caps/Chart.yaml"
+# Every namespace the chart renders an object into (openstack-system for portalVisibility, among others) must exist.
+if ! helm template pf-smoke-caps "$W/caps" >"$W/caps.yaml" 2>"$W/caps.err"; then
+  row "the capabilities chart renders" rendered "refused: $(head -c 400 "$W/caps.err")"
+  exit 1
+fi
+caps_ns="$(awk '$1 == "namespace:" {gsub(/"/, "", $2); print $2}' "$W/caps.yaml" | sort -u)"
+[ -n "$caps_ns" ] || { row "the capabilities chart renders namespaced objects" some none; exit 1; }
+for ns in $caps_ns; do ensure_ns "$ns"; done
+measure "namespaces the capabilities chart writes to" "$(echo $caps_ns)"
+if out="$(helm --kube-context "$CTX" upgrade --install pf-smoke-caps "$W/caps" --wait 2>&1)"; then
+  row "the API server accepts the policy (its CEL cost estimate included)" accepted accepted
+else
+  row "the API server accepts the policy (its CEL cost estimate included)" accepted "refused: ${out:0:400}"
+  exit 1
+fi
+measure "validations in the policy" "$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.spec.validations}' | grep -o '"expression"' | wc -l | tr -d ' ')"
+measure "type checker warnings" "$(k get validatingadmissionpolicy openstack-privileged-fields -o jsonpath='{.status.typeChecking.expressionWarnings}' | head -c 2000)"
+row "controller binding names the pre-release version's account exactly" "krateo-system/$CONTROLLER" \
+  "$(k get clusterrolebinding openstack-privileged-fields-controller -o jsonpath='{.subjects[0].namespace}/{.subjects[0].name}')"
+# Where core-provider runs the umbrella: the account it really uses, against the name the chart derives for its version.
+if k get crd compositiondefinitions.core.krateo.io >/dev/null 2>&1; then
+  real="$(k get serviceaccount -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' | grep -E '/(openstacks-v|cdc-pool-)' || true)"
+  measure "core-provider's umbrella controller accounts" "${real:-none}"
+  for cdv in $(k get crd openstacks.composition.krateo.io -o jsonpath='{.spec.versions[*].name}' 2>/dev/null); do
+    measure "served version $cdv: derived account" "openstacks-$cdv"
+  done
+else
+  measure "core-provider's umbrella controller accounts" "not measured: core-provider is not installed"
+fi
+cat <<EOF | k apply -f - >/dev/null
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: pf-smoke-every-composition-verb
+rules:
+  - apiGroups:
+      - composition.krateo.io
+    resources:
+      - "*"
+    verbs:
+      - "*"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pf-smoke-every-composition-verb
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pf-smoke-every-composition-verb
+subjects:
+  - kind: User
+    name: plain
+  - kind: User
+    name: holder
+  - kind: ServiceAccount
+    namespace: krateo-system
+    name: $CONTROLLER
+  - kind: ServiceAccount
+    namespace: pf-smoke-other
+    name: $CONTROLLER
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: pf-smoke-holder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: openstack-privileged-fields
+subjects:
+  - kind: User
+    name: holder
+EOF
+SA="system:serviceaccount:krateo-system:$CONTROLLER"
+SA_OTHER="system:serviceaccount:pf-smoke-other:$CONTROLLER"
+
+obj() { # <file> <apiVersion> <kind> <name> <spec as YAML, indented 2>
+  { printf 'apiVersion: composition.krateo.io/%s\nkind: %s\nmetadata:\n  name: %s\n  namespace: %s\nspec:\n' "$2" "$3" "$4" "$NS"
+    printf '%s\n' "$5" | sed 's/^/  /'; } > "$1"
+}
+
+# ---- the policy -------------------------------------------------------------------------------------------------------
+obj "$W/os-empty.yaml" "$OS_V" Openstack os "profile: identity"
+row "plain creates an order with no listed field" allowed "$(try plain create "$W/os-empty.yaml")"
+obj "$W/os-xo.yaml" "$OS_V" Openstack os "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: x')"
+row "plain (every composition verb) sets componentValues.keystone.extraObjects" denied "$(try plain create "$W/os-xo.yaml")"
+row "holder sets componentValues.keystone.extraObjects" allowed "$(try holder create "$W/os-xo.yaml")"
+obj "$W/os-img.yaml" "$OS_V" Openstack os "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    images:\n      tags:\n        keystone_api: registry.example/x:1')"
+row "plain sets componentValues.keystone.images" denied "$(try plain create "$W/os-img.yaml")"
+obj "$W/os-oci.yaml" "$OS_V" Openstack os "$(printf 'profile: identity\nociRepo: oci://registry.example/charts')"
+row "plain sets ociRepo" denied "$(try plain create "$W/os-oci.yaml")"
+obj "$W/ks-img.yaml" "$KS_V" Keystone ks "$(printf 'images:\n  tags:\n    keystone_api: registry.example/x:1')"
+row "plain creates a component object with images" denied "$(try plain create "$W/ks-img.yaml")"
+row "the umbrella's controller creates it" allowed "$(try "$SA" create "$W/ks-img.yaml")"
+row "an account of the same name in another namespace creates it" denied "$(try "$SA_OTHER" create "$W/ks-img.yaml")"
+obj "$W/ot.yaml" "$OT_V" Otherkind ot "$(printf 'extraObjects:\n  - kind: ConfigMap')"
+row "a kind outside the list is not matched" allowed "$(try plain create "$W/ot.yaml")"
+
+# The refusal as the user sees it.
+full="$(k create --dry-run=server --as plain -f "$W/ks-img.yaml" 2>&1 || true)"
+measure "the refusal as kubectl shows it" "$full"
+want="Only the platform may set or change images.* (in an Openstack object: spec.componentValues.<component>.images.*; in a component object: spec.images.*). It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole openstack-privileged-fields)."
+case "$full" in *"$want"*) got=yes ;; *) got=no ;; esac
+row "the refusal names the field and the right, in full" yes "$got"
+
+# A value of another shape where a path needs a map; below a "*" it passes.
+obj "$W/ks-pod-list.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  - x')"
+row "plain sets spec.pod to a list" denied "$(try plain create "$W/ks-pod-list.yaml")"
+obj "$W/ks-pod-empty.yaml" "$KS_V" Keystone ks "pod: []"
+row "plain sets spec.pod to an empty list" denied "$(try plain create "$W/ks-pod-empty.yaml")"
+obj "$W/ks-sw-list.yaml" "$KS_V" Keystone ks "$(printf 'conf:\n  software:\n    - x')"
+row "plain sets spec.conf.software to a list (depth 2)" denied "$(try plain create "$W/ks-sw-list.yaml")"
+obj "$W/ks-suffix.yaml" "$KS_V" Keystone ks "$(printf 'endpoints:\n  cluster_domain_suffix: cluster.local')"
+row "plain sets a string below a '*' (endpoints.cluster_domain_suffix)" allowed "$(try plain create "$W/ks-suffix.yaml")"
+# null, "" and [] count as set, at the end of a field and above it; {} passes.
+obj "$W/ks-sc-null.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  security_context: null')"
+row "plain sets spec.pod.security_context to null" denied "$(try plain create "$W/ks-sc-null.yaml")"
+obj "$W/ks-sc-empty.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  security_context: ""')"
+row "plain sets spec.pod.security_context to \"\"" denied "$(try plain create "$W/ks-sc-empty.yaml")"
+obj "$W/ks-sc-map.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  security_context: {}')"
+row "plain sets spec.pod.security_context to {}" allowed "$(try plain create "$W/ks-sc-map.yaml")"
+obj "$W/ks-pod-null.yaml" "$KS_V" Keystone ks "$(printf 'pod: null')"
+row "plain sets spec.pod to null" denied "$(try plain create "$W/ks-pod-null.yaml")"
+obj "$W/os-sc-null.yaml" "$OS_V" Openstack os "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      security_context: null')"
+row "plain sets componentValues.keystone.pod.security_context to null" denied "$(try plain create "$W/os-sc-null.yaml")"
+obj "$W/os-pod-null.yaml" "$OS_V" Openstack os "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod: null')"
+row "plain sets componentValues.keystone.pod to null" denied "$(try plain create "$W/os-pod-null.yaml")"
+# Whether a null in an order is stored as the order holds it (the API server may prune it): created by the holder.
+obj "$W/os-null-kept.yaml" "$OS_V" Openstack os-null "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      security_context: null')"
+if k create --as holder -f "$W/os-null-kept.yaml" >/dev/null 2>&1; then
+  stored="$(k -n "$NS" get openstack os-null -o jsonpath='{.spec.componentValues.keystone.pod}' 2>&1 || true)"
+  measure "a null in componentValues as the API server stores it (spec.componentValues.keystone.pod)" "${stored:-absent}"
+  k -n "$NS" delete openstack os-null --wait=false >/dev/null 2>&1 || true
+else
+  measure "a null in componentValues as the API server stores it" "not measured: the holder's create failed"
+fi
+
+# A probe: anyone may set its timing keys, not its other keys.
+obj "$W/ks-probe-t.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  probes:\n    api:\n      api:\n        liveness:\n          params:\n            timeoutSeconds: 5')"
+row "plain sets a probe's timeout" allowed "$(try plain create "$W/ks-probe-t.yaml")"
+obj "$W/ks-probe-x.yaml" "$KS_V" Keystone ks "$(printf 'pod:\n  probes:\n    api:\n      api:\n        liveness:\n          params:\n            other: 1')"
+row "plain sets a probe key other than its timing" denied "$(try plain create "$W/ks-probe-x.yaml")"
+obj "$W/ks-a2.yaml" "$KS_V" Keystone ks "$(printf 'conf:\n  software:\n    apache2:\n      a2enmod:\n        - auth_openidc')"
+row "plain sets conf.software.apache2.a2enmod" denied "$(try plain create "$W/ks-a2.yaml")"
+row "holder sets conf.software.apache2.a2enmod" allowed "$(try holder create "$W/ks-a2.yaml")"
+
+# Updates of an order that holds a listed field, created by the holder.
+k create --as holder -f "$W/os-xo.yaml" >/dev/null
+rv() { k -n "$NS" get openstack os -o jsonpath='{.metadata.resourceVersion}'; }
+upd() { # <file> <spec>
+  obj "$1" "$OS_V" Openstack os "$2"
+  sed -i.bak "s/^  name: os$/  name: os\n  resourceVersion: \"$(rv)\"/" "$1"
+}
+upd "$W/u-same.yaml" "$(printf 'profile: full\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: x')"
+row "plain changes another field, the listed one unchanged" allowed "$(try plain replace "$W/u-same.yaml")"
+upd "$W/u-changed.yaml" "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    extraObjects:\n      - kind: ConfigMap\n        apiVersion: v1\n        metadata:\n          name: y')"
+row "plain changes the listed field" denied "$(try plain replace "$W/u-changed.yaml")"
+upd "$W/u-removed.yaml" "profile: identity"
+row "plain removes the listed field" allowed "$(try plain replace "$W/u-removed.yaml")"
+k -n "$NS" delete openstack os --wait=false >/dev/null
+
+for f in "$ROOT"/hack/fixtures/privileged-fields/*.yaml; do
+  b="$(basename "$f" .yaml)"
+  obj "$W/mp-$b.yaml" "$OS_V" Openstack "mp-${b//./-}" "$(grep -v '^#' "$f")"
+  row "must-pass $b without the right" denied "$(try plain create "$W/mp-$b.yaml")"
+  start="$(date +%s%N)"
+  row "must-pass $b with the right" allowed "$(try holder create "$W/mp-$b.yaml")"
+  measure "must-pass $b: admission and dry run, ms" "$(( ($(date +%s%N) - start) / 1000000 ))"
+done
+
+# Both sides of a version change: the next version's controller is bound beside the running one, by exact name.
+helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait --set-json 'privilegedFields.controller.versions=["0.0.1-next"]' >/dev/null
+row "a version change binds both controllers" "krateo-system/$CONTROLLER krateo-system/openstacks-v0-0-1-next" \
+  "$(k get clusterrolebinding openstack-privileged-fields-controller -o jsonpath='{range .subjects[*]}{.namespace}/{.name} {end}' | sed 's/ $//')"
+helm --kube-context "$CTX" upgrade pf-smoke-caps "$W/caps" --wait --reset-values >/dev/null
+
+# ---- the render-time check's opt-in -----------------------------------------------------------------------------------
+cp -R "$ROOT/blueprints/memcached/chart" "$W/memcached"
+sed -i.bak "s/CHART_VERSION/$VERSION/" "$W/memcached/Chart.yaml"
+mkdir -p "$W/memcached/charts" && cp -R "$ROOT/charts/helm-toolkit" "$W/memcached/charts/"
+printf 'extraObjects:\n  - apiVersion: v1\n    kind: ConfigMap\n    metadata:\n      name: x\n' > "$W/xo-values.yaml"
+printf 'images:\n  tags:\n    memcached: registry.example/x/memcached:1\n' > "$W/img-values.yaml"
+render() { # allowed|refused|error for helm template against the cluster (lookup reads it)
+  local out
+  if out="$(helm --kube-context "$CTX" template t "$W/memcached" -n "$NS" --dry-run=server "$@" 2>&1)"; then echo allowed; return; fi
+  case "$out" in *"Only the platform may set"*) echo refused ;; *forbidden*|*Forbidden*) echo forbidden ;; *) echo "error: ${out:0:200}" ;; esac
+}
+row "render: extraObjects without the platform's ConfigMap" refused "$(render -f "$W/xo-values.yaml")"
+k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=extraObjects >/dev/null
+row "render: extraObjects allowed by the platform's ConfigMap" allowed "$(render -f "$W/xo-values.yaml")"
+row "render: an image of another repository, not allowed" refused "$(render -f "$W/img-values.yaml")"
+k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=extraObjects \
+  --from-literal=registries=registry.example/ --dry-run=client -o yaml | k apply -f - >/dev/null
+row "render: the image's repository allowed by the platform's ConfigMap" allowed "$(render -f "$W/img-values.yaml")"
+row "render: an identity that may not read the ConfigMap" forbidden "$(render --kube-as-user plain -f "$W/xo-values.yaml")"
+k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.mounts.hostPath \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
+row "render: a ConfigMap that allows another field" refused "$(render -f "$W/xo-values.yaml")"
+
+# The umbrella: a field an order may not set, refused at render, allowed by its name in brackets.
+cp -R "$ROOT/blueprints/openstack/chart" "$W/umbrella"
+sed -i.bak "s/CHART_VERSION/$VERSION/" "$W/umbrella/Chart.yaml" "$W/umbrella/values.yaml"
+printf 'componentValues:\n  keystone:\n    pod:\n      useHostNetwork:\n        api: true\n' > "$W/hn-values.yaml"
+urender() {
+  local out
+  if out="$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server "$@" 2>&1)"; then echo allowed; return; fi
+  case "$out" in *"Only the platform may set"*) echo refused ;; *) echo "error: ${out:0:200}" ;; esac
+}
+row "render: the umbrella refuses componentValues.keystone.pod.useHostNetwork" refused "$(urender -f "$W/hn-values.yaml")"
+measure "the umbrella's refusal as helm shows it" "$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 | grep -o 'Only the platform may set.*' | head -1)"
+k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.useHostNetwork \
+  --dry-run=client -o yaml | k apply -f - >/dev/null
+row "render: the umbrella with pod.useHostNetwork allowed by the platform's ConfigMap" allowed "$(urender -f "$W/hn-values.yaml")"
+
+# Through core-provider, where it serves the umbrella: the order's status when its render is refused. The holder passes
+# admission; the render refuses. Only measured: core-provider shows a chart's message only for a chart it is told to.
+if k get crd compositiondefinitions.core.krateo.io >/dev/null 2>&1 && [ "$(apiv openstacks)" != v1 ]; then
+  k -n krateo-system delete configmap openstack-platform-limits --ignore-not-found >/dev/null
+  obj "$W/os-hn.yaml" "$OS_V" Openstack os-hn "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      useHostNetwork:\n        api: true')"
+  k create --as holder -f "$W/os-hn.yaml" >/dev/null
+  msg=""
+  for _ in $(seq 1 30); do
+    msg="$(k -n "$NS" get openstack os-hn -o jsonpath='{range .status.conditions[*]}{.type}={.status}: {.message}{"\n"}{end}' 2>/dev/null || true)"
+    case "$msg" in *"Only the platform may set"*|*False*) break ;; esac
+    sleep 10
+  done
+  measure "the umbrella's refusal as the order's status shows it (core-provider)" "${msg:-no condition after 300 s}"
+  k -n "$NS" delete openstack os-hn --wait=false >/dev/null 2>&1 || true
+  # Whether a key the umbrella's schema does not declare is kept in an order (credentials, components: written as they
+  # are by the umbrella's templates): a server-side dry run as the holder, read back.
+  obj "$W/os-undeclared.yaml" "$OS_V" Openstack os-undeclared "$(printf 'profile: identity\ncredentials:\n  store: x\ncomponents:\n  - name: x')"
+  kept="$(k create --dry-run=server --as holder -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}' 2>&1 || true)"
+  measure "spec.credentials|spec.components of an order as the API server keeps them" "${kept:-nothing}"
+  # Whether a null in componentValues reaches the component object: the platform allows the field, the holder orders.
+  k -n krateo-system create configmap openstack-platform-limits --from-literal=fields=pod.security_context >/dev/null
+  obj "$W/os-null.yaml" "$OS_V" Openstack os-null "$(printf 'profile: identity\ncomponentValues:\n  keystone:\n    pod:\n      security_context: null')"
+  k create --as holder -f "$W/os-null.yaml" >/dev/null
+  ks=""
+  for _ in $(seq 1 30); do
+    ks="$(k -n "$NS" get keystones -o json 2>/dev/null | grep -o '"security_context": *[^,}]*' | head -1 || true)"
+    [ -n "$(k -n "$NS" get keystones -o name 2>/dev/null)" ] && break
+    sleep 10
+  done
+  if [ -n "$(k -n "$NS" get keystones -o name 2>/dev/null)" ]; then
+    measure "a null in componentValues as the component object holds it (core-provider)" "${ks:-key absent}"
+  else
+    measure "a null in componentValues as the component object holds it (core-provider)" "no component object after 300 s"
+  fi
+  k -n "$NS" delete openstack os-null --wait=false >/dev/null 2>&1 || true
+  k -n krateo-system delete configmap openstack-platform-limits --ignore-not-found >/dev/null
+else
+  measure "the umbrella's refusal through core-provider" "not measured: core-provider does not serve the umbrella here"
+fi
+
+k delete clusterrolebinding pf-smoke-every-composition-verb pf-smoke-holder --ignore-not-found >/dev/null
+k delete clusterrole pf-smoke-every-composition-verb --ignore-not-found >/dev/null
+echo
+if [ "$bad" -ne 0 ]; then echo "FAIL: $bad of $rows"; exit 1; fi
+echo "OK: $rows cases"
