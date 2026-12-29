@@ -2407,7 +2407,6 @@ blueprintContract:
     keycloak:
       client:
         clientId: keystone
-        realmRef: org-realm
         protocol: openid-connect
       groupsMapper:
         claim: groups
@@ -2424,33 +2423,34 @@ blueprintContract:
   # not to be authoritative. Keep them in step with capabilities[].aggregateTo below.
   #
   # The contract describes this section as "reconciled by the service adapter into the native
-  # system". Nothing in this chart performs that reconciliation yet, so today the mapping is a
-  # declaration rather than an enforced binding.
+  # system". Sign-in federation (child-sso-federation) gives `member` to its member group and
+  # `reader` to its optional reader group; nothing applies the other distinctions of this table.
+  # Sign-in never gives `admin`, so no CMP role maps to it.
   roleMapping:
     - cmpRole: read-only
       nativeRole: reader
       scope: project
-      description: Read-only access to project resources (Keystone default reader role).
+      description: Read-only access to project resources (Keystone default reader role). Only where a reader group is configured for sign-in; none is by default.
     - cmpRole: tenant-reader
       nativeRole: reader
       scope: project
-      description: Read-only access within the tenant's projects.
+      description: Read-only access within the tenant's projects. Only where a reader group is configured for sign-in; none is by default.
     - cmpRole: auditor
       nativeRole: reader
       scope: project
-      description: Read-only access for audit and compliance review.
+      description: Read-only access for audit and compliance review. Only where a reader group is configured for sign-in; none is by default.
     - cmpRole: operator
       nativeRole: member
       scope: project
       description: Manage project workloads (Keystone default member role).
     - cmpRole: tenant-admin
-      nativeRole: admin
+      nativeRole: member
       scope: project
-      description: Full administration of the tenant's projects.
+      description: Manage project workloads; sign-in gives no administrator role.
     - cmpRole: org-admin
-      nativeRole: admin
+      nativeRole: member
       scope: project
-      description: Full project administration across the organization.
+      description: Manage project workloads; sign-in gives no administrator role.
 
   sso:
     deepLink:
@@ -2470,28 +2470,15 @@ blueprintContract:
         unit: count
         kind: gauge
         description: Running Nova instances.
-        dimensions:
-          - flavor
       - name: vcpu.used
         unit: cores
         kind: gauge
-      - name: vcpu.capacity
-        unit: cores
-        kind: capacity
       - name: ram.used
         unit: MiB
         kind: gauge
-      - name: ram.capacity
-        unit: MiB
-        kind: capacity
       - name: storage.used
         unit: GiB
         kind: gauge
-        dimensions:
-          - volume_type
-      - name: storage.capacity
-        unit: GiB
-        kind: capacity
       - name: floating_ips.count
         unit: count
         kind: gauge
@@ -2501,9 +2488,11 @@ blueprintContract:
     source:
       type: adapter
 
+  # native: OpenStack supports tags. remediation: false, because nothing in this chart writes or
+  # changes a tag on an OpenStack resource yet.
   tagging:
     native: true
-    remediation: true
+    remediation: false
 
   ticketing:
     category: openstack
