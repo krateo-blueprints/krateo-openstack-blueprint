@@ -12,6 +12,10 @@ Shipped like the back-channel receiver: the package in the horizon-bin ConfigMap
 /etc/openstack-dashboard/krateo_home/ and copied by horizon.sh into
 openstack_dashboard/local/krateo_home/; the snippet in the horizon-etc Secret, linked into
 local_settings.d, which Horizon executes after local_settings.
+
+The same package carries signin.py: openstack_auth drops the Keystone error behind a failed sign-in
+("Unable to retrieve authorized domains.", and on WebSSO nothing is logged at all). Its backend
+subclass logs that reason once, as a WARNING, and changes nothing else.
 */}}
 
 {{- define "horizon.krateo_home.snippet_name" -}}
@@ -30,4 +34,11 @@ _80_krateo_home.py
 # Mounted by openstack_dashboard/urls.py under ^auth/: GET /auth/home/
 AUTHENTICATION_URLS = list(AUTHENTICATION_URLS) + ["openstack_dashboard.local.krateo_home.urls"]
 HORIZON_CONFIG["user_home"] = WEBROOT.rstrip("/") + "/auth/home/"
+# openstack_auth's backend, plus one WARNING line with the reason when a sign-in fails (files/krateo_home/signin.py).
+# openstack_auth's own backend stays listed second: it is never reached for a sign-in (the first one returns a user
+# or raises), and sessions already holding its path keep working.
+AUTHENTICATION_BACKENDS = (
+    "openstack_dashboard.local.krateo_home.signin.LoggingKeystoneBackend",
+    "openstack_auth.backend.KeystoneBackend",
+)
 {{- end -}}
