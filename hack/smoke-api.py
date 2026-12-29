@@ -141,7 +141,7 @@ def main():
     ap.add_argument("--context")
     ap.add_argument("--kubeconfig")
     ap.add_argument("--namespace", default="openstack")
-    ap.add_argument("--image", default="quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261117")
+    ap.add_argument("--image", default="quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228")
     ap.add_argument("--secret", default="keystone-keystone-admin")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()

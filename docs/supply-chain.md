@@ -81,6 +81,9 @@ merges.
   switch changes no bytes. It was also the newest dated build of every one of them, so **no dated tag carries a fix
   for a baseline CVE, and the allowlist lost no entries.** Its 167 entries were re-keyed to the new references; the
   fixes are tracked in #328 to #334.
+- **2026-12-28 builds (#617):** every airshipit image moved to its `-20261228` build (the infrastructure images to
+  `ubuntu_noble-20261228`), which carries the stable/2026.1 fixes since 2026-11-17 and keystonemiddleware 12.1.1
+  (OSSA-2026-052). The inventory and the allowlist were re-derived from the scan of the new references.
 - **rabbitmq:** `docker.io/rabbitmq:3.13-management` became `3.13.7-management`, which serves the same digest.
 - **Kolla gnocchi:** since 2026-11-24 the chart runs our builds of the 4 images: the recorded, mirrored digests minus
   compile-time Debian packages (#454, `hack/image-build.yaml`). Their tags are dated, so the waivers are gone (#334).

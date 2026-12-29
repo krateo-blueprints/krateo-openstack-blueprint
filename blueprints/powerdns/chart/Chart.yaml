@@ -12,7 +12,7 @@
 
 ---
 apiVersion: v2
-appVersion: "4.9.18"
+appVersion: "4.9.21"
 description: PowerDNS Authoritative Server, designate's pool target
 name: powerdns
 type: application
