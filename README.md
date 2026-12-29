@@ -2643,9 +2643,9 @@ From 0.3.72:
 
 Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or later, besides the NodePort below (0.3.84):
 
-- **The compute-tier approval.** From 0.3.79 only a holder of `approve-compute-tier` may set
+- **The compute-tier approval.** In 0.3.79 and later releases only a holder of `approve-compute-tier` may set
   `openstack.krateo.io/compute-approved` (see "The compute tier needs an approval"), and `profile: full` asks for it on every
-  update of the object. From 0.3.87 the same applies to `full-strict` and to component lists that include Nova. An
+  update of the object. In 0.3.87 and later the same applies to `full-strict` and to component lists that include Nova. An
   `Openstack` object without it, for example one created where `openstack-capabilities` was not installed, has its next
   change refused. Have an approver (a cluster administrator holds the right) set it first:
 
