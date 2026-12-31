@@ -10,41 +10,12 @@ chart's set (capabilities.set in _capabilities.tpl), so the descriptor advertise
 capabilities the cluster enforces, and a render whose values hold another set fails.
 
 `sso`: a placeholder address (host under example.com, reserved by RFC 2606, so never a real one) is
-replaced by this installation's own; without one, the link is left out of the descriptor. See the comment
-above blueprintContract in values.yaml. A `token-rescope` step is left out too (an instance created by an
-earlier chart can still hold it): nothing performs it.
+replaced by this installation's own. Without an address for both links the ConfigMap is not rendered at all (NOTES.txt
+says why); an upgrade from a release that published one removes it. See the comment above blueprintContract in values.yaml.
+A `token-rescope` step is left out too (an instance created by an earlier chart can still hold it): nothing performs it.
 */ -}}
-{{- $contract := deepCopy .Values.blueprintContract -}}
-{{- $_ := set $contract "capabilities" (include "capabilities.set" . | fromJsonArray) -}}
-{{- $placeholder := "^https://([^/]*[.])?example[.]com(/|$)" -}}
-{{- $pe := .Values.publicEndpoints | default dict -}}
-{{- $console := (.Values.console | default dict).url | default "" -}}
-{{- $base := "" -}}
-{{- if and $pe.enabled (has "horizon" (splitList " " (include "osh.selected" (list $)))) -}}
-{{- $base = $pe.baseDomain | default "" -}}
-{{- end -}}
-{{- $link := $contract.sso.deepLink -}}
-{{- $pre := $link.preRedirect | default dict -}}
-{{- if or (eq ($pre.type | default "") "token-rescope") (regexMatch $placeholder ($pre.endpoint | default "")) -}}
-{{- $_ := unset $link "preRedirect" -}}
-{{- end -}}
-{{- if regexMatch $placeholder $link.urlTemplate -}}
-{{- if $console -}}
-{{- $_ := set $link "urlTemplate" $console -}}
-{{- else if $base -}}
-{{- $_ := set $link "urlTemplate" (printf "https://horizon.%s/auth/switch/{project}/" $base) -}}
-{{- else -}}
-{{- $_ := unset $contract.sso "deepLink" -}}
-{{- end -}}
-{{- end -}}
-{{- $out := $contract.sso.logout -}}
-{{- if regexMatch $placeholder ($out.backchannelLogoutUrl | default "") -}}
-{{- if $base -}}
-{{- $_ := set $out "backchannelLogoutUrl" (printf "https://horizon.%s/auth/backchannel-logout/" $base) -}}
-{{- else -}}
-{{- $_ := unset $out "backchannelLogoutUrl" -}}
-{{- end -}}
-{{- end -}}
+{{- $json := include "openstack.blueprintDescriptor" . -}}
+{{- if $json }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -57,4 +28,5 @@ metadata:
     krateo.io/blueprint-contract-version: {{ .Values.blueprintContract.version | quote }}
 data:
   blueprintContract.yaml: |
-    {{- toYaml $contract | nindent 4 }}
+    {{- toYaml (fromJson $json) | nindent 4 }}
+{{- end }}
