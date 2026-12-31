@@ -345,7 +345,9 @@ privilegedFields:
   # below it that anybody may set. Every other field of the part is refused, one added to the schema later included, and
   # so is removing one. The fields of blueprintContract released here are the ones orderLimits.allowedFields releases;
   # hack/validate-privileged-fields.py fails when the two differ. Of console, only horizonUrl is the platform's.
+  # accessEndLimitSeconds is one value with nothing open: without it there is no limit, so removing it is no safe default.
   openstackClosedFields:
+    accessEndLimitSeconds: []
     console:
       - label
       - projectId

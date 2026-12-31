@@ -510,6 +510,19 @@ if [ "$kept" = https://horizon.example.test ]; then
   done
   row "held already: plain sets console to null" refused "$(refused patch plain bc-hz '{"spec":{"console":null}}')"
 fi
+# accessEndLimitSeconds, a closed part that is one value: the platform's as well, and so is removing it.
+al='{"spec":{"accessEndLimitSeconds":90000}}'
+kept="$(patch holder bc-bare "$al" -o jsonpath='{.spec.accessEndLimitSeconds}' 2>&1 || true)"
+measure "accessEndLimitSeconds sent by the holder, as the API server stores it" "${kept:-dropped}"
+if [ "$kept" = 90000 ]; then
+  row "plain adds accessEndLimitSeconds" refused "$(refused patch plain bc-bare "$al")"
+  obj "$W/al.yaml" "$OS_V" Openstack bc-al "$(printf 'profile: identity\naccessEndLimitSeconds: 90000')"
+  row "an account bound to the right creates an order with it" allowed "$(refused k create --as "$JOB" -f "$W/al.yaml")"
+  row "held already: plain changes another field beside it" allowed "$(refused patch plain bc-al '{"spec":{"enabled":["keystone"]}}')"
+  row "held already: plain raises it" refused "$(refused patch plain bc-al '{"spec":{"accessEndLimitSeconds":90001}}')"
+  row "held already: plain removes it" refused "$(refused patch plain bc-al '{"spec":{"accessEndLimitSeconds":null}}')"
+  row "held already: an account bound to the right removes it" allowed "$(refused patch "$JOB" bc-al '{"spec":{"accessEndLimitSeconds":null}}')"
+fi
 # An order that holds the platform's contract already.
 k create --as holder -f "$W/bc.yaml" >/dev/null
 bc() { refused patch plain bc "{\"spec\":{\"blueprintContract\":$1}}"; }

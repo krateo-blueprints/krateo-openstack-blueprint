@@ -1,3 +1,13 @@
+{{- with include "osh.accessEnd" (list $) -}}
+{{- $a := fromJson . -}}
+After a sign-in is ended, access through Keystone tokens and server consoles lasts at most {{ $a.worst }} seconds (accessEndLimitSeconds {{ $a.limit }}): {{ $a.calculation }}.
+Not counted:
+{{- range $a.notCovered }}
+  - {{ . }}
+{{- end }}
+  - credentials made before the rules that stop new ones
+See docs/configuration.md, "accessEndLimitSeconds".
+{{- end }}
 {{- if not (include "openstack.blueprintDescriptor" .) }}
 {{- $unused := include "openstack.logoutAddressUnused" . }}
 {{- if $unused }}

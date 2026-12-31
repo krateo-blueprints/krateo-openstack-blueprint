@@ -862,6 +862,22 @@ try:
             put(o, path, "v")
             add(f"Openstack {path}: refused without the right", policy.decide("Openstack", o), [path])
             add(f"Openstack {path}: a holder passes", policy.decide("Openstack", o, granted=True), [])
+            add(f"Openstack {path}: unchanged with another change passes",
+                policy.decide("Openstack", {**o, "profile": "full"}, old=o), [])
+            add(f"Openstack {path}: removed passes", policy.decide("Openstack", base, old=o), [])
+        # A closed part that is one value, with nothing open below it: its removal is the platform's too.
+        for path in (f for f, open_ in closed.items() if not open_):
+            o = {**copy.deepcopy(base), path: "v"}
+            add(f"Openstack {path}: refused without the right", policy.decide("Openstack", o), [path])
+            add(f"Openstack {path}: a holder passes", policy.decide("Openstack", o, granted=True), [])
+            add(f"Openstack {path}: unchanged with another change passes",
+                policy.decide("Openstack", {**o, "profile": "full"}, old=o), [])
+            add(f"Openstack {path}: removed is refused", policy.decide("Openstack", base, old=o), [path])
+            add(f"Openstack {path}: a holder may remove it", policy.decide("Openstack", base, old=o, granted=True), [])
+            add(f"Openstack {path}: added to an order without it is refused", policy.decide("Openstack", o, old=base), [path])
+            for value in ("w", {}, None, "", []):
+                add(f"Openstack {path}: changed to {value!r} is refused",
+                    policy.decide("Openstack", {**o, path: value}, old=o), [path])
         # blueprintContract, a closed part. `full` is an order that holds the contract as the platform sets it: the
         # chart's own, and a value for each field of the schema that the chart leaves out.
         def contract_of(tree):
