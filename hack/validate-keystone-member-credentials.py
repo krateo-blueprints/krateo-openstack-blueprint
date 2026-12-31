@@ -7,6 +7,7 @@ The keystone chart is rendered and the policy.yaml in Secret keystone-etc is rea
   * default, and true: exactly conf.policy (empty by default), so an install that does not set the value is unchanged;
   * false: exactly the four rules of RULES, with and without OIDC configured;
   * false with rules in conf.policy: a rule of the same name wins, any other is kept beside the four;
+    conf.policy that refuses all of them to everybody ("!") stays as it is, with true and with false;
   * identity:create_trust is never written by the chart: Heat makes a trust in the person's name for a stack;
   * a value that is not a boolean is refused by the schema;
   * keystone-api's pod template changes with the value, so the running pods take the rules;
@@ -42,6 +43,7 @@ RULES = {
     "identity:update_credential": ADMIN,
 }
 OWN = {"identity:create_credential": "!", "identity:list_projects": ADMIN}
+REFUSED = dict({r: "!" for r in RULES}, **{"identity:create_trust": "!"})
 OIDC_VALUES = os.path.join(ROOT, "hack", "tests", "keystone_oidc", "enabled-values.yaml")
 POLICY_TPL = os.path.join("templates", "_policy.tpl")
 ETC = os.path.join("templates", "configmap-etc.yaml")
@@ -105,6 +107,8 @@ def check(chart, umbrella):
     want("default with conf.policy", {"conf": {"policy": OWN}}, OWN)
     want("false", order(False), RULES)
     want("false with conf.policy", dict(order(False), conf={"policy": OWN}), dict(RULES, **OWN))
+    want("true with all of them refused in conf.policy", dict(order(True), conf={"policy": REFUSED}), REFUSED)
+    want("false with all of them refused in conf.policy", dict(order(False), conf={"policy": REFUSED}), REFUSED)
     with open(OIDC_VALUES) as f:
         oidc = yaml.safe_load(f)
     oidc["oidc"]["memberLastingCredentials"] = False
