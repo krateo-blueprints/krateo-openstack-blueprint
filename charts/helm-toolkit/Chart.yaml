@@ -17,7 +17,7 @@ description: OpenStack-Helm Helm-Toolkit
 name: helm-toolkit
 version: 2026.1.0
 home: https://docs.openstack.org/openstack-helm
-icon: https://www.openstack.org/themes/openstack/images/project-mascots/OpenStack-Helm/OpenStack_Project_OpenStackHelm_vertical.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/ea1614850ae1db01dd47f265f033e71a47a9b0b6/docs/icons/openstack-helm.png
 sources:
   - https://opendev.org/openstack/openstack-helm
   - https://opendev.org/openstack/openstack-helm
