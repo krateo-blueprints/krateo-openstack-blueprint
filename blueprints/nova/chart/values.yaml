@@ -259,6 +259,11 @@ conf:
       catalog_info: volumev3::internalURL
     conductor:
       workers: 1
+    # A server console closes when its session time ends: the noVNC, SPICE and serial console proxies close an open
+    # connection token_ttl seconds (Nova's default: 600) after the console address was issued; a new address opens a
+    # new session. docs/configuration.md, "Server console sessions".
+    consoleauth:
+      enforce_session_timeout: true
     database:
       connection: ''
       max_retries: -1

@@ -1,0 +1,7 @@
+# A server console closes when its session time ends: the nova.conf each console proxy reads says so by default, and
+# an order can still turn it off.
+name: "A server console closes when its session time ends"
+job: capability-roles
+order: 131
+run: |
+  python3 hack/validate-console-session-limit.py .
