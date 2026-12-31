@@ -18,7 +18,7 @@ name: memcached
 type: application
 version: CHART_VERSION
 home: https://github.com/memcached/memcached
-icon: https://raw.githubusercontent.com/krateo-platformops/.github/main/brand/logo.svg
+icon: https://raw.githubusercontent.com/krateo-platformops/.github/f3ec1b9a1b91c76c58a4957a17c19a72c1e852f1/brand/logo.svg
 sources:
   - https://github.com/krateo-blueprints/krateo-openstack-blueprint
   - https://github.com/memcached/memcached

@@ -2377,12 +2377,16 @@ nodeLabelPreconditions:
 # values.schema.json; rendered by templates/blueprint-descriptor.yaml. This stanza is what the
 # contract's validator reads; the ConfigMap is rendered from it and never kept separately.
 #
-# `sso` addresses under *.example.com are placeholders. The descriptor replaces them with this
-# installation's own: console.url when it is set, otherwise, with publicEndpoints on and Horizon
-# selected, https://horizon.<baseDomain> and https://keystone.<baseDomain>. An address set here
-# to anything else is published as it is. Without a public address the placeholder remains.
+# `sso` addresses under *.example.com are placeholders, here only because contract v2 requires the
+# keys; they are never published. The descriptor replaces them with this installation's own
+# (the deep link: console.url when it is set, otherwise, with publicEndpoints on and Horizon
+# selected, https://horizon.<baseDomain>; the logout address: the latter only). Without an address
+# for both, no descriptor is published at all. An address set here to anything else is published as it is.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
 # install.
+#
+# Events and alerts: none. No template records an Event on the instance, so the contract's events and
+# alerts are not provided (the contract has no key for it; docs/configuration.md says so).
 #
 # `capabilities` is a GENERATED copy, not a setting (#232). The set lives in exactly one place,
 # the per-cluster chart blueprints/openstack/capabilities (its values.yaml);
@@ -2455,9 +2459,6 @@ blueprintContract:
   sso:
     deepLink:
       urlTemplate: "https://horizon.openstack.example.com/auth/switch/{project}/"
-      preRedirect:
-        type: token-rescope
-        endpoint: "https://keystone.openstack.example.com/v3/auth/tokens"
     logout:
       mode: oidc-backchannel
       backchannelLogoutUrl: "https://horizon.openstack.example.com/auth/backchannel-logout/"
