@@ -480,7 +480,8 @@ if patch holder bc-bare "$one" >/dev/null 2>&1; then
   row "plain changes that address" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":{"sso":{"logout":{"backchannelLogoutUrl":"https://other.example.com/"}}}}}')"
   row "plain removes that address (null in a merge patch)" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":null}}')"
 else
-  measure "one address of the contract alone, sent by the holder" "$(patch holder bc-bare "$one" 2>&1 | head -c 900 || true)"
+  out="$(patch holder bc-bare "$one" 2>&1 || true)"
+  measure "one address of the contract alone, sent by the holder" "${out:0:900}"
 fi
 # An order that holds the platform's contract already.
 k create --as holder -f "$W/bc.yaml" >/dev/null
