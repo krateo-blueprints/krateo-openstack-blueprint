@@ -10,7 +10,7 @@ chart's set (capabilities.set in _capabilities.tpl), so the descriptor advertise
 capabilities the cluster enforces, and a render whose values hold another set fails.
 
 `sso`: a placeholder address (host under example.com, reserved by RFC 2606, so never a real one) is
-replaced by this installation's own. Without an address for both links the ConfigMap is not rendered at all (NOTES.txt
+replaced by this installation's own: the logout address from console.horizonUrl, else from publicEndpoints. Without an address for both links the ConfigMap is not rendered at all (NOTES.txt
 says why); an upgrade from a release that published one removes it. See the comment above blueprintContract in values.yaml.
 A `token-rescope` step is left out too (an instance created by an earlier chart can still hold it): nothing performs it.
 */ -}}

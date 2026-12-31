@@ -27,6 +27,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `tolerations` | array of toleration \| null | `null` | Kubernetes tolerations applied to **every pod** of every component: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, helm-toolkit's Jobs included. Each component receives them as OpenStack-Helm's `pod.tolerations.<component>` `{enabled: true, tolerations: <list>}`; an explicit `componentValues` entry wins. Needed on tainted nodes (see below). |
 | `scheduling.controlPlaneNodeLabel` | object (`key`, `value`) | `openstack-control-plane` = `enabled` | The node label every control-plane pod selects on, and the node-label check wants. For clusters whose node labels you cannot change; see below. Compute, openvswitch and network-node labels are unaffected. |
 | `console.url`, `console.label`, `console.projectId`, `console.requiresAcr` | string, string, string, string | `""`, `Open the console`, `""`, `""` | The address of this installation's console, published on the instance as `status.url`, and the text of the button that opens it, `status.urlLabel`. `url` is empty or a full `https` URL (no spaces, no braces, no `user:password@`). See below. |
+| `console.horizonUrl` | string | `""` | Horizon's public address, `https://<host>` without a port or a path (a slash at the end is fine). Gives the published descriptor its logout address, `<horizonUrl>/auth/backchannel-logout/`, while Horizon's sign-out receiver (`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) is on. Only the platform may set it. See "`blueprintContract`" below. |
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
 | `network.underlayMTU` | integer (1280-9216) | `1500` | The MTU of the node NICs that carry neutron's VXLAN tunnels. neutron gets it as `global_physnet_mtu` and ML2 `path_mtu`, so a VXLAN network advertises `underlayMTU - 50`. The OVS agent's init refuses to start on a node whose tunnel NIC's MTU is below it, naming the value to set. Set it to your nodes' MTU when that is below 1500. An explicit `componentValues.neutron` entry wins. README "neutron's underlay MTU" (#433). |
@@ -559,10 +560,17 @@ replaces them with the installation's own:
 
 - `sso.deepLink`: `console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected,
   `https://horizon.<baseDomain>/auth/switch/{project}/`;
-- `sso.logout.backchannelLogoutUrl`: with `publicEndpoints` on and Horizon selected.
+- `sso.logout.backchannelLogoutUrl`: `<console.horizonUrl>/auth/backchannel-logout/` when `console.horizonUrl` is set;
+  otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>/auth/backchannel-logout/`.
+  Either only while Horizon's sign-out receiver is on.
 
-**Without both addresses no descriptor is published.** Enable `publicEndpoints` with a `baseDomain` and Horizon among the
-components, or set `console.url` together with `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
+`console.horizonUrl` is for an installation whose `console.url` is on another host, for example a sign-in address. It gives
+an address only where something answers: with Horizon not selected, or its sign-out receiver
+(`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) off, there is no logout address and no descriptor, and
+`NOTES.txt` says why. The same holds for `publicEndpoints`. An address set in the contract is published as given. A host under `example.com` is never published.
+
+**Without both addresses no descriptor is published.** Enable `publicEndpoints` with a `baseDomain`, Horizon among the
+components and its sign-out receiver on, or set `console.url` together with `console.horizonUrl` or `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
 not enough: contract v2 requires the logout address too). The release notes of the Helm render (`NOTES.txt`) say the same. An
 upgrade from a release that published a descriptor without these addresses removes the ConfigMap. `status.url` and
 `status.ticketing.queue` do not depend on the descriptor.
@@ -576,7 +584,8 @@ Composition itself. The optional `monitoring` component creates alert-provider `
 alerts page and are not recorded on the instance.
 
 **Who may set it.** The platform, except `ticketing.category`, `ticketing.subcategory` and
-`ticketing.routing.defaultPriority`, which are open to whoever may order. README, "Fields that only the platform may set".
+`ticketing.routing.defaultPriority`, which are open to whoever may order. The last two need `ticketing.category` beside
+them. README, "Fields that only the platform may set".
 
 `identity.keycloak.client.realmRef` is unset by default, which means the organisation's realm; set it only for another realm.
 

@@ -6,7 +6,7 @@ their descriptor pointed at skyline.openstack.example.com on every installation:
 
   1. values.yaml holds every section contract v2 requires, and a well-formed ticketing.routing.queue;
   2. no capability asks for a verb outside the contract's list;
-  3. with publicEndpoints on, no descriptor address is a placeholder and each is on the installation's domain;
+  3. with publicEndpoints and Horizon's sign-out receiver on, no descriptor address is a placeholder and each is on the installation's domain;
   4. an address set by the deployment is published unchanged, and console.url wins for the deep link;
   5. without an address for both the deep link and the logout, no descriptor is rendered and NOTES.txt says why; with
      console.url alone as well;
@@ -15,8 +15,14 @@ their descriptor pointed at skyline.openstack.example.com on every installation:
   7. every other rendered object is the same with and without the descriptor;
   8. no token-rescope step is declared or published, also when an instance still holds the one earlier charts defaulted:
      nothing performs it;
-  9. an order may carry one address of the contract alone: the schema asks for no neighbour in blueprintContract, its sso
-     and its sso.logout (the chart's values hold them, 1), and the descriptor carries that address beside the others.
+  9. console.horizonUrl gives the logout address, below an address set in the contract and above publicEndpoints, only
+     where Horizon is selected and its sign-out receiver is on, never a placeholder; else NOTES.txt gives the reason. The
+     same receiver rule holds for publicEndpoints; a chart without the rule must fail these cases (planted fault). The
+     path is the one the horizon chart serves. Values that are no plain https host are refused;
+ 10. an order may set the open ticketing fields alone: the schema asks for no section of blueprintContract, the chart's
+     values hold the others, and the descriptor is complete and accepted;
+ 11. no value of the contract emptied (null, at every path) makes the chart publish a descriptor the released validator
+     refuses.
 
 The validator is built from the released tag (needs git, go and the network); CONTRACT_VALIDATOR=<binary> uses a built one.
 
@@ -45,8 +51,12 @@ ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 CHART = ROOT / "blueprints/openstack/chart"
 REQUIRED = ("version", "blueprint", "identity", "roleMapping", "capabilities", "sso", "usage", "health", "tagging", "ticketing")
 VERBS = {"get", "list", "watch", "create", "update", "patch", "delete", "deletecollection", "*"}
-PUBLIC = {"publicEndpoints": {"enabled": True, "baseDomain": "cloud.test", "tls": {"issuerRef": {"name": "ca"}},
+RECEIVER = {"componentValues": {"horizon": {"conf": {"horizon": {"backchannel_logout": {
+    "enabled": True, "issuer": "https://id.test", "audience": "a", "jwks_url": "https://id.test/jwks",
+    "forward_url": "http://keystone.test/x"}}}}}}
+ROUTES = {"publicEndpoints": {"enabled": True, "baseDomain": "cloud.test", "tls": {"issuerRef": {"name": "ca"}},
                               "networkPolicy": {"nodeCIDRs": ["192.0.2.0/24"]}}}
+PUBLIC = {**ROUTES, **RECEIVER}
 SPEC = "https://github.com/krateo-platformops/blueprint-contract-spec"
 SPEC_TAG, SPEC_SHA = "2.0.0", "62f490de21602439c457d0d95a3ab8125aac7f3e"
 OWN_LOGOUT = {"blueprintContract": {"sso": {"logout": {"backchannelLogoutUrl": "https://console.test/out"}}}}
@@ -162,8 +172,7 @@ with tempfile.TemporaryDirectory() as td:
     binary = released_validator(td)
     print("without both addresses:")
     reason = ("console.url", "blueprintContract.sso.logout.backchannelLogoutUrl", "publicEndpoints", "Horizon")
-    for name, values in (("nothing set", {}), ("console.url alone", CONSOLE), ("the logout address alone", OWN_LOGOUT),
-                         ("public addresses without Horizon", {**PUBLIC, "enabled": ["keystone"]})):
+    for name, values in (("nothing set", {}), ("console.url alone", CONSOLE), ("the logout address alone", OWN_LOGOUT)):
         got, _, notes = render(chart, values, td)
         check(got is None, f"{name}: no descriptor is rendered")
         check(all(w in notes for w in reason) and len(notes.splitlines()) == 1, f"{name}: NOTES.txt names the settings")
@@ -222,16 +231,115 @@ with tempfile.TemporaryDirectory() as td:
     got = pre_redirect(descriptor(chart, {**PUBLIC, "blueprintContract": {"sso": {"deepLink": {"preRedirect": custom}}}}, td))
     check(got == custom, f"a deployment's own custom step stays: {got}")
 
-    print("one address alone:")
-    one = {"sso": {"logout": {"backchannelLogoutUrl": "https://horizon.own.test/out"}}}
-    node = json.loads((CHART / "values.schema.json").read_text())["properties"]["blueprintContract"]
-    for name in ("blueprintContract", "sso", "logout"):
-        node = node if name == "blueprintContract" else node["properties"][name]
-        check(not node.get("required"), f"the schema asks for no neighbour in {name}: {node.get('required')}")
-    want = copy.deepcopy(descriptor(chart, PUBLIC, td))
-    want["sso"]["logout"].update(one["sso"]["logout"])
-    check(descriptor(chart, {**PUBLIC, "blueprintContract": one}, td) == want,
-          "the descriptor carries that address, the rest unchanged")
+    print("console.horizonUrl:")
+    host = {"console": {**CONSOLE["console"], "horizonUrl": "https://horizon.own.test"}}
+    external = {**host, "enabled": ["keystone", "horizon"], **RECEIVER}
+    routes = (ROOT / "blueprints/horizon/chart/files/krateo_backchannel/urls.py").read_text()
+    check('path("backchannel-logout/"' in routes, "the horizon chart's receiver serves the path the address names")
+    published = "https://horizon.own.test/auth/backchannel-logout/"
+    for name, values in (("an external order", external),
+                         ("a slash at the end", {**external, "console": {**host["console"], "horizonUrl": "https://horizon.own.test/"}}),
+                         ("with public addresses too", {**PUBLIC, **external})):
+        got, _, notes = render(chart, values, td)
+        check(got is not None and addresses(got) == ("https://console.test/x", published), f"{name}: {got and addresses(got)}")
+        if got is not None:
+            rc, out = validate(binary, got, td)
+            check(rc == 0 and "descriptor" not in notes, f"{name}: the released validator accepts it: {out}")
+    got = descriptor(chart, {**external, **OWN_LOGOUT}, td)
+    check(addresses(got)[1] == "https://console.test/out", "an address set in the contract wins")
+    off = {"horizon": {"conf": {"horizon": {"backchannel_logout": {"enabled": False}}}}}
+    held_back = (
+        ("horizonUrl, the receiver off", {**external, "componentValues": off}, "console.horizonUrl", "backchannel_logout.enabled"),
+        ("horizonUrl, the receiver not named", {**external, "componentValues": {}}, "console.horizonUrl", "backchannel_logout.enabled"),
+        ("horizonUrl, componentValues null", {**external, "componentValues": None}, "console.horizonUrl", "backchannel_logout.enabled"),
+        ("horizonUrl, the receiver off, public addresses on", {**ROUTES, **external, "componentValues": off},
+         "console.horizonUrl", "backchannel_logout.enabled"),
+        ("horizonUrl, Horizon not selected", {**external, "enabled": ["keystone"]}, "console.horizonUrl", "not among the components"),
+        ("horizonUrl a placeholder", {**external, "console": {**host["console"], "horizonUrl": "https://Horizon.Example.com"}},
+         "console.horizonUrl", "placeholder"),
+        ("horizonUrl, no console.url", {**external, "console": {"horizonUrl": "https://horizon.own.test"}}, "set console.url", ""),
+        ("public addresses, the receiver not named", ROUTES, "publicEndpoints gives", "backchannel_logout.enabled"),
+        ("public addresses, the receiver off", {**ROUTES, "componentValues": off}, "publicEndpoints gives", "backchannel_logout.enabled"),
+        ("public addresses and console.url, the receiver off", {**ROUTES, **CONSOLE}, "publicEndpoints gives", "backchannel_logout.enabled"),
+        ("public addresses without Horizon", {**PUBLIC, "enabled": ["keystone"]}, "publicEndpoints gives", "not among the components"))
+    for name, values, *why in held_back:
+        got, _, notes = render(chart, values, td)
+        check(got is None and all(w in notes for w in why) and len(notes.splitlines()) == 1,
+              f"{name}: no descriptor, NOTES.txt says why: {notes[:200]}")
+    got = descriptor(chart, {**ROUTES, **OWN_LOGOUT}, td)
+    check(addresses(got) == ("https://horizon.cloud.test/auth/switch/{project}/", "https://console.test/out"),
+          "an address set in the contract is published as given, the receiver off")
+    planted = Path(td) / "planted"
+    shutil.copytree(chart, planted)
+    f = planted / "templates/_blueprint-descriptor.tpl"
+    rule = 'ne (toString $node) "true"'
+    check(f.read_text().count(rule) == 1, "planted: the receiver rule is found")
+    f.write_text(f.read_text().replace(rule, "false"))
+    leaks = [name for name, values, *why in held_back if "receiver" in name and render(planted, values, td)[0] is not None]
+    check(len(leaks) == sum("receiver" in name for name, *_ in held_back), f"planted: without the receiver rule every such case is noticed: {leaks}")
+    for value in ("http://horizon.own.test", "https://horizon.own.test/x", "https://horizon.own.test//", "https://horizon",
+                  "https://u:p@horizon.own.test", "https://horizon.own.test:8443", "https://horizon.own.test?x", "horizon.own.test",
+                  "https://horizon.own.test\n", "https://horizon.own.test\nx: y", 'https://horizon.own.test"', "https://horizon.own.test'",
+                  "https://{x}.own.test", " https://horizon.own.test", "https://-horizon.own.test"):
+        vf = Path(td) / "refused.yaml"
+        vf.write_text(yaml.safe_dump({**external, "console": {"horizonUrl": value}}))
+        r = subprocess.run(["helm", "template", "o", str(chart), "--values", str(vf)], capture_output=True, text=True)
+        check(r.returncode != 0 and "horizonUrl" in r.stderr, f"refused, naming the setting: {value!r}")
+
+    print("one section alone:")
+    schema = json.loads((CHART / "values.schema.json").read_text())["properties"]["blueprintContract"]
+    check("required" not in schema, "the schema asks for no section")
+    plain = descriptor(chart, external, td)
+    for sent in ({"category": "network"}, {"category": "network", "subcategory": "change"},
+                 {"category": "network", "subcategory": "change", "routing": {"defaultPriority": "high"}}):
+        want = copy.deepcopy(plain)
+        want["ticketing"].update({k: v for k, v in sent.items() if k != "routing"})
+        want["ticketing"]["routing"].update(sent.get("routing") or {})
+        got = descriptor(chart, {**external, "blueprintContract": {"ticketing": sent}}, td)
+        rc, out = validate(binary, got, td)
+        check(got == want and got["ticketing"]["routing"]["queue"] == queue and rc == 0,
+              f"ticketing {sorted(sent)} alone: complete, the rest the chart's, accepted: {out}")
+
+    print("a value emptied:")
+
+    def paths(node, path=()):
+        for key, value in (node.items() if isinstance(node, dict) else ()):
+            yield path + (key,)
+            yield from paths(value, path + (key,))
+
+    # capabilities are generated and refused when set. Refused render, no descriptor or a complete one: all are right.
+    swept = [p for p in [(), *paths({k: v for k, v in stanza.items() if k != "capabilities"})]]
+    outcome = {"refused": 0, "none": 0, "complete": 0}
+    wrong = []
+    for path in swept:
+        for section in ({}, None):
+            if section is None and not path:
+                tree = None
+            else:
+                tree = {}
+                node = tree
+                for part in path[:-1]:
+                    node = node.setdefault(part, {})
+                if path:
+                    node[path[-1]] = section
+            vf = Path(td) / "emptied.yaml"
+            vf.write_text(yaml.safe_dump({**external, "blueprintContract": tree}))
+            r = subprocess.run(["helm", "template", "o", str(chart), "--namespace", "openstack-system", "--values", str(vf)],
+                               capture_output=True, text=True)
+            if r.returncode:
+                outcome["refused"] += 1
+                continue
+            found = [d for d in yaml.safe_load_all(r.stdout) if isinstance(d, dict) and d.get("kind") == "ConfigMap"
+                     and (d["metadata"].get("labels") or {}).get("krateo.io/blueprint-descriptor") == "true"]
+            if not found:
+                outcome["none"] += 1
+                continue
+            rc, out = validate(binary, yaml.safe_load(found[0]["data"]["blueprintContract.yaml"]), td)
+            if rc == 0:
+                outcome["complete"] += 1
+            else:
+                wrong.append(f"{'.'.join(path) or 'the whole'} {section}: {out[:160]}")
+    check(len(swept) > 30 and all(outcome.values()) and not wrong, f"{len(swept)} paths, null and {{}}: {outcome}, wrong: {wrong}")
 
 print(f"\n{len(bad)} problem(s)" if bad else "\nthe stanza is complete and the descriptor is published whole, with the installation's addresses, or not at all")
 sys.exit(1 if bad else 0)

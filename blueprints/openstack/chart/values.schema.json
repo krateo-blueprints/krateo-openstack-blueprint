@@ -126,6 +126,13 @@
           "pattern": "^$|^[A-Za-z0-9_-]{1,64}$",
           "description": "Empty, or a project id (letters, digits, _ and -, up to 64; no /, ?, #, spaces or braces). With the address derived from publicEndpoints, the console opens in that project: https://horizon.<baseDomain>/auth/switch/<projectId>/. Ignored when url is set."
         },
+        "horizonUrl": {
+          "type": "string",
+          "default": "",
+          "maxLength": 262,
+          "pattern": "^$|^https://[A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?([.][A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?)+/?$",
+          "description": "Empty, or Horizon's public address: https:// and a host name, no port, no path (a slash at the end is fine). The descriptor's logout address is <horizonUrl>/auth/backchannel-logout/ while Horizon's sign-out receiver is on."
+        },
         "requiresAcr": {
           "type": "string",
           "default": "",

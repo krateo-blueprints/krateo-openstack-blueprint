@@ -1,3 +1,8 @@
 {{- if not (include "openstack.blueprintDescriptor" .) }}
-No blueprint descriptor is published: set console.url and blueprintContract.sso.logout.backchannelLogoutUrl, or enable publicEndpoints with a baseDomain and Horizon among the components.
+{{- $unused := include "openstack.logoutAddressUnused" . }}
+{{- if $unused }}
+No blueprint descriptor is published: {{ $unused }}.
+{{- else }}
+No blueprint descriptor is published: set console.url and console.horizonUrl (with Horizon's sign-out receiver on) or blueprintContract.sso.logout.backchannelLogoutUrl, or enable publicEndpoints with a baseDomain, Horizon among the components and its sign-out receiver on, and leave no section of blueprintContract empty.
+{{- end }}
 {{- end }}

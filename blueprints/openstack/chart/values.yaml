@@ -118,6 +118,13 @@ console:
   # projectId: a project's id. With the address derived from publicEndpoints (url empty), the console opens in that project:
   # https://horizon.<baseDomain>/auth/switch/<projectId>/. Empty (the default): https://horizon.<baseDomain>. Ignored when url is set.
   projectId: ""
+  # horizonUrl: Horizon's public address, https://<host> without a path (a slash at the end is fine), for example where
+  # console.url is a sign-in address on another host. The published descriptor's logout address is then
+  # <horizonUrl>/auth/backchannel-logout/, unless blueprintContract.sso.logout.backchannelLogoutUrl is set. It wins over
+  # publicEndpoints. Only where the sign-out receiver answers: with
+  # componentValues.horizon.conf.horizon.backchannel_logout.enabled off no logout address is published, and so no
+  # descriptor. Only the platform may set it (README, "Fields that only the platform may set"). Empty (the default): not set.
+  horizonUrl: ""
   # requiresAcr: the sign-in level set for this console, shown as status.urlRequiresAcr. Information for a
   # portal; it enforces nothing. Empty (the default): no such field.
   requiresAcr: ""
@@ -2380,7 +2387,8 @@ nodeLabelPreconditions:
 # `sso` addresses under *.example.com are placeholders, here only because contract v2 requires the
 # keys; they are never published. The descriptor replaces them with this installation's own
 # (the deep link: console.url when it is set, otherwise, with publicEndpoints on and Horizon
-# selected, https://horizon.<baseDomain>; the logout address: the latter only). Without an address
+# selected, https://horizon.<baseDomain>; the logout address: console.horizonUrl, otherwise the
+# latter, and either only while Horizon's sign-out receiver is on). Without an address
 # for both, no descriptor is published at all. An address set here to anything else is published as it is.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
 # install.
