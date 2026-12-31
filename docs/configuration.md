@@ -443,8 +443,8 @@ Notable per-component fields:
   - `conf.horizon.local_settings.config.cache_connect_timeout` and `cache_timeout` — time limits of
     Horizon's memcached client, in seconds (defaults 2 and 3; fractions allowed, above 0): for opening
     a connection, and for each send or receive on an open one. A request that runs into a limit answers
-    with an error instead of waiting; after a few failures a worker leaves memcached alone for 60 s, so
-    errors can last up to a minute after memcached is back. Written only with Django's `PyMemcacheCache`
+    with an error instead of waiting. After a few failures a worker leaves memcached out for 60 s
+    or more, so errors can go on for a minute or two after memcached is back. Written only with Django's `PyMemcacheCache`
     as `cache_backend`; an order with its own `local_settings` template gets only what that template says.
   - `conf.horizon.local_settings.config.session_engine` — `django.contrib.sessions.backends.db`
     (default since this release): sessions live in Horizon's MariaDB, in the `django_session`
