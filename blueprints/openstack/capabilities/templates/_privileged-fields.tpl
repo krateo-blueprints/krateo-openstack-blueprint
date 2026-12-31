@@ -24,6 +24,8 @@ At the end of a path, the new value passes when it
   - for a path of switches (componentOffSwitches), is a map whose every key holds its old value or false.
 On CREATE the old object is {} throughout.
 
+A field of openstackKeepFields also has to stay when the old object holds it: its absence is not a safe default.
+
 Every value is type-checked before it is walked and every key tested before it is read, so a value of an unexpected
 shape is refused with the policy's message and not with an evaluation error.
 */ -}}
@@ -81,7 +83,7 @@ shape is refused with the policy's message and not with an evaluation error.
 
 {{- /* [{path, expression}] for the component fields and the Openstack fields. Arguments: component, openstack (lists of
      dotted paths), defaults (the Openstack schema's defaults), open (componentOpenKeys: path -> key names), off
-     (componentOffSwitches). */ -}}
+     (componentOffSwitches), keep (openstackKeepFields). */ -}}
 {{- define "privilegedFields.cel" -}}
 {{- $out := list -}}
 {{- range $path := .component -}}
@@ -103,6 +105,10 @@ shape is refused with the policy's message and not with an evaluation error.
 {{- $passes = list (toJson $d.value) -}}
 {{- end -}}
 {{- $top := include "privilegedFields.unchanged" (dict "x" "variables.newSpec" "o" "variables.oldSpec" "parts" $parts "depth" 0 "passes" $passes "open" list "off" false "star" false) -}}
+{{- if has $path ($.keep | default list) -}}
+{{- /* A field that may not be removed either: when the old spec holds it, the new one holds the same value. */ -}}
+{{- $top = printf "(%s && (!(type(variables.oldSpec) == map && '%s' in variables.oldSpec) || (type(variables.newSpec) == map && '%s' in variables.newSpec && variables.newSpec['%s'] == variables.oldSpec['%s'])))" $top $path $path $path $path -}}
+{{- end -}}
 {{- $out = append $out (dict "path" $path "scope" "openstack" "expression" (printf "!variables.isOpenstack || %s" $top)) -}}
 {{- end -}}
 {{- toJson $out -}}
