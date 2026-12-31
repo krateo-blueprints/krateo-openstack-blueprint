@@ -3029,7 +3029,7 @@ Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or 
 
 - **The console and deep-link addresses.** The descriptor (`<name>-blueprint-descriptor`) replaces the `*.example.com`
   placeholders with the installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>`
-  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.88,
+  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.89,
   without both no descriptor is published, and one published by an earlier release is removed. With `console.url` and no
   public endpoints, set `blueprintContract.sso.logout.backchannelLogoutUrl` as well. Note that `console.url` is what the
   platform's link opens, so a console address there opens the console, not a project.
