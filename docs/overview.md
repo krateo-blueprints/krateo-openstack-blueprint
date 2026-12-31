@@ -113,7 +113,8 @@ native OpenStack roles), a capability catalog (each capability renders an aggreg
 ClusterRole, and ABAC capabilities additionally a ValidatingAdmissionPolicy and binding; from
 0.3.48 these come from the per-cluster chart `openstack-capabilities`, installed before any
 instance, and is the one source of the capability set: the descriptor publishes a generated copy and a Composition that sets `blueprintContract.capabilities` is refused), an SSO
-deep-link, and usage/health/tagging/ticketing declarations. The chart only *declares* usage
+deep-link, and usage/health/tagging/ticketing declarations. It provides no events or alerts on the instance: no template
+records an `Event` of the OpenStack services. The chart only *declares* usage
 and health: the CMP's single emitter of both is [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), which reads each
 OpenStack from the parent with a read-only reader user. The chart's own contract emitter was
 removed in 0.3.68, because both running would double-count usage.
