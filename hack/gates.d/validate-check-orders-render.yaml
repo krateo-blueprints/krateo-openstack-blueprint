@@ -1,0 +1,11 @@
+# hack/check-orders-render.sh renders a cluster's existing orders with a release's charts, in a Job where the orders are,
+# and prints no value of them. This runs the Job's scripts on made-up orders with this checkout's charts and stand-ins
+# for kubectl and helm: what they print, that a planted value and a planted key appear nowhere, that nothing unmeasured
+# reads as a result (another helm, a helm that was killed, another release, an earlier run), that the reading of the
+# umbrella is the gates' (hack/umbrella_spec.py), the Job's objects (manifests.py), and that the wrapper deletes what it
+# made, also after an abort.
+name: "check-orders-render prints field paths and rules, never a value"
+job: capability-roles
+order: 14
+run: |
+  python3 hack/validate-check-orders-render.py .

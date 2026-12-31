@@ -831,6 +831,20 @@ try:
             put(o, path, "v")
             add(f"Openstack {path}: refused without the right", policy.decide("Openstack", o), [path])
             add(f"Openstack {path}: a holder passes", policy.decide("Openstack", o, granted=True), [])
+            add(f"Openstack {path}: unchanged with another change passes",
+                policy.decide("Openstack", {**o, "profile": "full"}, old=o), [])
+            keep = path in pf["openstackKeepFields"]
+            add(f"Openstack {path}: removed " + ("is refused without the right" if keep else "passes"),
+                policy.decide("Openstack", base, old=o), [path] if keep else [])
+            if keep:
+                add(f"Openstack {path}: a holder may remove it",
+                    policy.decide("Openstack", base, old=o, granted=True), [])
+                add(f"Openstack {path}: changed is refused",
+                    policy.decide("Openstack", {**o, path: "w"}, old=o), [path])
+                add(f"Openstack {path}: emptied to {{}} is refused",
+                    policy.decide("Openstack", {**o, path: {}}, old=o), [path])
+                add(f"Openstack {path}: added to an order without it is refused",
+                    policy.decide("Openstack", o, old=base), [path])
         pod_fields = sorted(f for f in fields_all if f.startswith("pod."))
         # null, "" and []: Helm deletes or replaces a chart's default with them, so they count as set; {} is merged.
         add("extraObjects {} passes", policy.decide("Keystone", {"extraObjects": {}}), [])
@@ -921,6 +935,8 @@ try:
             v["expression"] = re.sub(pattern, repl, v["expression"])
 
     mutants = {
+        "a field that must stay may be removed": lambda s: strip(
+            s, r" && \(!\(type\(variables\.oldSpec\) == map && '[A-Za-z]+' in variables\.oldSpec\)", " && (true"),
         "no right asked for": lambda s: strip(s, r" \|\| variables\.holder$"),
         "componentValues not read": lambda s: s["variables"].__setitem__(
             0, {"name": "isOpenstack", "expression": "false"}),

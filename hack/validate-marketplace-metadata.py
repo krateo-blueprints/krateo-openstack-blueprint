@@ -16,8 +16,10 @@ The publisher refuses both (krateo-blueprints/charts PUBLISHING.md rule 3).
 For each blueprints/<name>/chart/Chart.yaml:
 
 - `name` equals the directory name, because the index is keyed by it;
-- `icon` is on a host this organisation controls: this repository's own raw path naming a file
-  that exists under docs/icons/, or the organisation's brand logo. Third-party URLs rot without
+- `icon` is on a host this organisation controls, pinned at a commit: this repository's own raw
+  path at a 40-hex commit naming a file that exists under docs/icons/, or the organisation's brand
+  logo at a 40-hex commit. A published index entry is never rewritten, so an icon on a branch
+  (`/main/`) can change or break under a version already out. Third-party URLs rot without
   anyone noticing: at 0.3.45, 23 of 37 tiles pointed at an openstack.org directory that had moved
   (22 answered 404, and freezer redirected to an HTML page with status 200). Twelve more used the
   pre-rename `krateoplatformops` org and rendered only through GitHub's redirect. This check is
@@ -32,6 +34,7 @@ Exits non-zero when it finds no charts, because a gate that inspected nothing ha
 """
 import glob
 import os
+import re
 import sys
 
 try:
@@ -40,26 +43,35 @@ except ImportError:
     sys.exit("ERROR: PyYAML is required")
 
 SOURCE_REPO = "https://github.com/krateo-blueprints/krateo-openstack-blueprint"
-# Hosts this organisation controls. A chart's own icon lives in this repository and is served
-# from main; the release tags merged main, so the file exists when the release fetches it.
-ICON_REPO_PREFIX = "https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/"
-ICON_ORG_LOGO = "https://raw.githubusercontent.com/krateo-platformops/.github/main/brand/logo.svg"
+# Hosts this organisation controls, each pinned at a commit (krateo-platformops/.github#11). A
+# chart's own icon lives in this repository under docs/icons/. This check is offline, so it proves
+# the file exists in the tree being merged; hack/check-icons-live.sh fetches the pinned URL itself
+# before the release pushes anything.
+ICON_REPO_RE = re.compile(
+    r"^https://raw\.githubusercontent\.com/krateo-blueprints/krateo-openstack-blueprint/"
+    r"[0-9a-f]{40}/docs/icons/(?P<rel>.+)$")
+ICON_ORG_LOGO_RE = re.compile(
+    r"^https://raw\.githubusercontent\.com/krateo-platformops/\.github/[0-9a-f]{40}/brand/logo\.svg$")
+ICON_REPO_FORM = "https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/<commit>/docs/icons/<file>"
+ICON_ORG_LOGO_FORM = "https://raw.githubusercontent.com/krateo-platformops/.github/<commit>/brand/logo.svg"
 ICON_EXTENSIONS = (".png", ".svg")
 
 
 def icon_problem(bp, icon):
     icon = str(icon or "")
-    if icon == ICON_ORG_LOGO:
+    if ICON_ORG_LOGO_RE.match(icon):
         return None
-    if icon.startswith(ICON_REPO_PREFIX):
-        rel = icon[len(ICON_REPO_PREFIX):]
+    m = ICON_REPO_RE.match(icon)
+    if m:
+        rel = m.group("rel")
         if "/" in rel or not rel.endswith(ICON_EXTENSIONS):
             return f"{bp}: icon {icon!r} must name a .png or .svg directly under docs/icons/"
         if not os.path.isfile(os.path.join(ROOT, "docs", "icons", rel)):
             return f"{bp}: icon names docs/icons/{rel}, which does not exist in this repository"
         return None
-    return (f"{bp}: icon {icon!r} is not on a host this organisation controls; use "
-            f"{ICON_REPO_PREFIX}<file> (committed under docs/icons/) or {ICON_ORG_LOGO}")
+    return (f"{bp}: icon {icon!r} is not a commit-pinned URL on a host this organisation controls; "
+            f"use {ICON_REPO_FORM} (committed under docs/icons/) or {ICON_ORG_LOGO_FORM}, "
+            f"where <commit> is a 40-hex commit SHA, not a branch")
 
 ROOT = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 \
     else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

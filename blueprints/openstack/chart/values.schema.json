@@ -140,6 +140,13 @@
         }
       }
     },
+    "accessEndLimitSeconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9999999999,
+      "title": "Longest access after a sign-in is ended",
+      "description": "Seconds. Not set: no limit is checked. Set: the render is refused when the sign-in session, the Keystone token and, with nova, the server console add up to more, when one of them has no end or cannot be read, and while users can make credentials that outlive a sign-in. Only the platform may set, change or remove it. docs/configuration.md, \"accessEndLimitSeconds\"."
+    },
     "installDefinitions": {
       "type": "boolean",
       "title": "Register component CompositionDefinitions",

@@ -18,7 +18,7 @@ name: designate
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/designate/latest/
-icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/designate.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/9aa636fb1fd2f09700ffbd4268f869e4cc34168c/docs/icons/designate.png
 sources:
   - https://opendev.org/openstack/designate
   - https://opendev.org/openstack/openstack-helm
