@@ -193,9 +193,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "keystone_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "keystone-api" "containerNames" (list "keystone-api") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ dict "envAll" $envAll "application" "keystone" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
 {{ tuple "keystone_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -294,6 +293,7 @@ spec:
 {{- end }}
 {{- end }}
           command:
+{{- if include "keystone.apache" $envAll }}
             - /tmp/keystone-api.sh
             - start
           lifecycle:
@@ -302,6 +302,11 @@ spec:
                 command:
                   - /tmp/keystone-api.sh
                   - stop
+{{- else }}
+            - uwsgi
+            - --ini
+            - /etc/keystone/keystone-api-uwsgi.ini
+{{- end }}
           ports:
             - name: ks-pub
               containerPort: {{ tuple "identity" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
@@ -314,14 +319,6 @@ spec:
               mountPath: {{ .Values.conf.keystone.oslo_concurrency.lock_path }}
             - name: etckeystone
               mountPath: /etc/keystone
-            - name: logs-apache
-              mountPath: /var/log/apache2
-            - name: run-apache
-              mountPath: /var/run/apache2
-            - name: keystone-bin
-              mountPath: /var/www/cgi-bin/keystone/wsgi.py
-              subPath: wsgi.py
-              readOnly: true
             - name: keystone-etc
               mountPath: /etc/keystone/keystone.conf
               subPath: keystone.conf
@@ -329,10 +326,12 @@ spec:
             - name: keystone-etc-snippets
               mountPath: /etc/keystone/keystone.conf.d/
               readOnly: true
+{{- if not (include "keystone.apache" $envAll) }}
             - name: keystone-etc
-              mountPath: /etc/apache2/ports.conf
-              subPath: ports.conf
+              mountPath: /etc/keystone/keystone-api-uwsgi.ini
+              subPath: keystone-api-uwsgi.ini
               readOnly: true
+{{- end }}
             {{- if .Values.conf.keystone.DEFAULT.log_config_append }}
             - name: keystone-etc
               mountPath: {{ .Values.conf.keystone.DEFAULT.log_config_append }}
@@ -350,6 +349,19 @@ spec:
             - name: keystone-etc
               mountPath: /etc/keystone/sso_callback_template.html
               subPath: sso_callback_template.html
+              readOnly: true
+{{- if include "keystone.apache" $envAll }}
+            - name: logs-apache
+              mountPath: /var/log/apache2
+            - name: run-apache
+              mountPath: /var/run/apache2
+            - name: keystone-bin
+              mountPath: /var/www/cgi-bin/keystone/wsgi.py
+              subPath: wsgi.py
+              readOnly: true
+            - name: keystone-etc
+              mountPath: /etc/apache2/ports.conf
+              subPath: ports.conf
               readOnly: true
             - name: keystone-etc
               mountPath: {{ .Values.conf.software.apache2.conf_dir }}/wsgi-keystone.conf
@@ -380,6 +392,7 @@ spec:
               mountPath: /tmp/keystone-api.sh
               subPath: keystone-api.sh
               readOnly: true
+{{- end }}
 {{- if .Values.endpoints.ldap.auth.client.tls.ca }}
             - name: keystone-ldap-tls
               mountPath: /etc/keystone/ldap/tls.ca
@@ -392,11 +405,13 @@ spec:
 {{- end }}
             - name: keystone-credential-keys
               mountPath: {{ .Values.conf.keystone.credential.key_repository }}
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" .Values.tls.identity "name" .Values.secrets.tls.identity.api.internal "path" "/etc/keystone/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" "client-certs" "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 
 {{ if $mounts_keystone_api.volumeMounts }}{{ toYaml $mounts_keystone_api.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.keystone_api }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -414,10 +429,12 @@ spec:
           emptyDir: {}
         - name: etckeystone
           emptyDir: {}
+{{- if include "keystone.apache" $envAll }}
         - name: logs-apache
           emptyDir: {}
         - name: run-apache
           emptyDir: {}
+{{- end }}
         - name: keystone-etc
           secret:
             secretName: keystone-etc
@@ -461,9 +478,10 @@ spec:
         - name: keystone-credential-keys
           secret:
             secretName: keystone-credential-keys
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" .Values.tls.identity "name" .Values.secrets.tls.identity.api.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (or .Values.tls.oslo_db .Values.tls.oslo_messaging) "name" "client-certs" "secretName" .Values.secrets.tls.client.keystone | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 
 {{ if $mounts_keystone_api.volumes }}{{ toYaml $mounts_keystone_api.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.keystone_api }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
 {{- end }}

@@ -18,7 +18,12 @@ the check itself. So this renders each chart and pulls the scripts out of the Co
 is the text the interpreter actually sees.
 
 Scripts under files/ are plain Python and are compiled directly.
+
+**A function defined twice in one place fails too.** It compiles, and the second silently replaces the first. A merge with
+upstream did this without a conflict: both sides had added a create_secret to fernet-manage.py, in different places and
+with different arguments, and a fresh install could not create Keystone's keys while an update, which has them, worked.
 """
+import ast
 import pathlib
 import shutil
 import subprocess
@@ -50,6 +55,30 @@ def render(chart: pathlib.Path) -> str:
         return out.stdout
 
 
+def defined_twice(body: str) -> list:
+    """(name, line) of each function or class that replaces an earlier one directly in the same body. One in an if/else or a try is in another body, and a decorated one (a property's setter)
+    is meant."""
+    out = []
+    for node in ast.walk(ast.parse(body)):
+        seen = set()
+        for d in getattr(node, "body", None) if isinstance(getattr(node, "body", None), list) else []:
+            if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not d.decorator_list:
+                if d.name in seen:
+                    out.append((d.name, d.lineno))
+                seen.add(d.name)
+    return out
+
+
+for _src, _want in (("def a(x, y):\n  pass\ndef b():\n  pass\ndef a(x):\n  pass\n", [("a", 5)]),
+                    ("class C:\n  def a(self):\n    pass\n  def a(self):\n    pass\n", [("a", 4)]),
+                    ("if x:\n  def a():\n    pass\nelse:\n  def a():\n    pass\n", []),
+                    ("class C:\n  @property\n  def a(self):\n    pass\n  @a.setter\n  def a(self, v):\n    pass\n", []),
+                    ("class C:\n  def a(self):\n    pass\nclass D:\n  def a(self):\n    pass\n", [])):
+    if defined_twice(_src) != _want:
+        print(f"FAILED MEASUREMENT: self-test: {defined_twice(_src)} is not {_want} for {_src!r}")
+        sys.exit(2)
+
+
 def check(name: str, body: str, origin: str, findings: list) -> None:
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -61,6 +90,8 @@ def check(name: str, body: str, origin: str, findings: list) -> None:
         for item in caught:
             if issubclass(item.category, SyntaxWarning):
                 findings.append((origin, name, f"{item.category.__name__} line {item.lineno}: {item.message}"))
+        for twice, line in defined_twice(body):
+            findings.append((origin, name, f"line {line}: {twice} is defined a second time and replaces the first"))
 
 
 try:
@@ -118,7 +149,7 @@ if findings:
         print(f"  {origin}/{name}: {msg}")
     print()
     print("  A SyntaxWarning today is an error in a later Python. These run inside containers")
-    print("  at install time, where nobody reads warnings. Use a raw string for regexes.")
+    print("  at install time, where nobody reads warnings. Use a raw string for regexes. Of two definitions keep one.")
     sys.exit(1)
 
 print(f"OK: {checked} shipped python scripts compile without warnings "

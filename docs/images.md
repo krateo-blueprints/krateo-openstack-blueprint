@@ -17,11 +17,11 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 
 ## Summary
 
-- **58 distinct images** across 39 published charts.
-- **By registry:** docker.io 8, ghcr.io 11, quay.io 39.
-- **Rendered at a chart's defaults:** 49. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
+- **59 distinct images** across 39 published charts.
+- **By registry:** docker.io 8, ghcr.io 11, quay.io 40.
+- **Rendered at a chart's defaults:** 50. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 41, commit 2, version 14, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 42, commit 2, version 14, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -47,7 +47,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | Image | Pinned by | Publisher | Anonymous pull | Platforms | Charts |
 | --- | --- | --- | --- | --- | --- |
 | `docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830` | digest | Bitnami (Broadcom) | yes | linux/amd64, linux/arm64 | libvirt (x) |
-| `docker.io/docker:29.10.2-cli` | version | Docker Official Images | yes | linux/amd64, linux/arm/v6, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), gnocchi (x), heat (x), horizon (x), ironic (x), keystone (x), libvirt (x), magnum (x), manila (x), mariadb (x), memcached (x), mistral (x), neutron (x), nova (x), octavia (x), openvswitch (x), placement (x), powerdns (x), rabbitmq (x), redis (x), swift (x), trove (x), watcher (x), zaqar (x) |
+| `docker.io/docker:29.10.2-cli` | version | Docker Official Images | yes | linux/amd64, linux/arm/v6, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (x), barbican (x), blazar (x), ceilometer (x), cinder (x), cloudkitty (x), freezer (x), glance (x), gnocchi (x), heat (x), horizon (x), ironic (x), libvirt (x), magnum (x), manila (x), mariadb (x), memcached (x), mistral (x), neutron (x), nova (x), octavia (x), openvswitch (x), placement (x), powerdns (x), rabbitmq (x), redis (x), swift (x), trove (x), watcher (x), zaqar (x) |
 | `docker.io/nginx:1.30.9` | version | Docker Official Images | yes | linux/386, linux/amd64, linux/arm/v5, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | ironic (d) |
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.21` | version | PowerDNS | yes | linux/amd64, linux/arm64 | powerdns (d) |
@@ -76,7 +76,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | heat (d), ironic (d), swift (d), trove (d) |
 | `quay.io/airshipit/horizon:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | horizon (d) |
 | `quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | ironic (d) |
-| `quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | keystone (d) |
+| `quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | keystone (d) |
 | `quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble` | commit | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), freezer (d), glance (d), gnocchi (d), heat (d), horizon (d), ironic (d), keystone (d), libvirt (d), magnum (d), manila (d), mariadb (d), masakari (d), memcached (d), mistral (d), neutron (d), nova (d), octavia (d), openstack-monitoring (d), openvswitch (d), placement (d), powerdns (d), rabbitmq (d), redis (d), skyline (d), swift (d), tacker (d), trove (d), watcher (d), zaqar (d) |
 | `quay.io/airshipit/libvirt:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | libvirt (d) |
 | `quay.io/airshipit/magnum:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | magnum (d) |
@@ -90,7 +90,8 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | nova (d) |
 | `quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | octavia (d) |
 | `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | openstack-monitoring (d) |
-| `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), freezer (d), glance (d), gnocchi (d), heat (d), horizon (d), keystone (d), magnum (d), manila (d), mariadb (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), placement (d), powerdns (d), rabbitmq (d), skyline (d), tacker (d), watcher (d), zaqar (d) |
+| `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), freezer (d), glance (d), gnocchi (d), heat (d), horizon (d), magnum (d), manila (d), mariadb (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), placement (d), powerdns (d), rabbitmq (d), skyline (d), tacker (d), watcher (d), zaqar (d) |
+| `quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | keystone (d) |
 | `quay.io/airshipit/openvswitch:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | octavia (d), openvswitch (d) |
 | `quay.io/airshipit/osh-selenium:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | horizon (m) |
 | `quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | placement (d) |

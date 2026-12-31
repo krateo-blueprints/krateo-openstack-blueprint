@@ -264,6 +264,7 @@
     "kog_credentials.cloud_name",
     "mysqld_exporter.port",
     "network.api.node_port.port",
+    "network.api.target_port",
     "network.cfn.node_port.port",
     "network.conductor.node_port.port",
     "network.masakari_api.node_port.port",
@@ -516,7 +517,6 @@
     "conf.tftp_map_file",
     "conf.vencrypt.cert_init_sh",
     "conf.wsgi_aodh",
-    "conf.wsgi_keystone",
     "conf.wsgi_script"
   ],
   "umbrellaSingleLine": [

@@ -121,10 +121,6 @@ images:
     rendered: declared-only
     keys:
     - image_repo_sync
-  - chart: keystone
-    rendered: declared-only
-    keys:
-    - image_repo_sync
   - chart: libvirt
     rendered: declared-only
     keys:
@@ -936,10 +932,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:098496cb7cd0618061de8780abccff0237584dfb9769f0260909b78aaa3c32b2
-- image: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
+- image: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/keystone
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: keystone
@@ -953,12 +949,12 @@ images:
     - keystone_fernet_rotate
     - keystone_fernet_setup
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:bb4c2b64745b8339eb7525f02cf9db8d3c392f3181fd1f6102b86b622eebd3eb
+    digest: sha256:9df31d7a44d20cd058607fe9c6b907c751de391b61727200720f8cc72b6ef5eb
 - image: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
   registry: quay.io
   repository: airshipit/kubernetes-entrypoint
@@ -1491,15 +1487,6 @@ images:
     keys:
     - db_drop
     - db_init
-  - chart: keystone
-    rendered: defaults
-    keys:
-    - bootstrap
-    - db_drop
-    - db_init
-    - keystone_bootstrap
-    - keystone_credential_cleanup
-    - ks_user
   - chart: magnum
     rendered: defaults
     keys:
@@ -1627,6 +1614,28 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:c9b71b8aad76bdae829d4faad2b0def75c57a3ec1dec2fc1751bb24982b026c3
+- image: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+  registry: quay.io
+  repository: airshipit/openstack-client
+  tag: 2026.2-ubuntu_resolute-20261228
+  tag_form: dated
+  used_by:
+  - chart: keystone
+    rendered: defaults
+    keys:
+    - bootstrap
+    - db_drop
+    - db_init
+    - keystone_bootstrap
+    - keystone_credential_cleanup
+    - ks_user
+  registry_facts:
+    observed: '2026-12-31'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/amd64
+    digest: sha256:6178e8f1ff6d41d4ba40bae616290d9d97caca3972a73aba20eedb2ede6102cf
 - image: quay.io/airshipit/openvswitch:ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/openvswitch

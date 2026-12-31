@@ -21,28 +21,10 @@ values: |
       test_image: docker.io/port/test:version-foo
       image_foo: quay.io/airshipit/kubernetes-entrypoint:latest-ubuntu_focal
     pull_policy: IfNotPresent
-    local_registry:
-      active: true
-      exclude:
-        - image_foo
-  endpoints:
-    cluster_domain_suffix: cluster.local
-    local_image_registry:
-      name: docker-registry
-      namespace: docker-registry
-      hosts:
-        default: localhost
-        internal: docker-registry
-        node: localhost
-      host_fqdn_override:
-        default: null
-      port:
-        registry:
-          node: 5000
 usage: |
   {{ tuple . "test_image" | include "helm-toolkit.snippets.image" }}
 return: |
-  image: "localhost:5000/docker.io/port/test:version-foo"
+  image: "docker.io/port/test:version-foo"
   imagePullPolicy: IfNotPresent
 */}}
 
@@ -50,7 +32,10 @@ return: |
 {{- $envAll := index . 0 -}}
 {{- $image := index . 1 -}}
 {{- $imageTag := index $envAll.Values.images.tags $image -}}
-{{- if and ($envAll.Values.images.local_registry.active) (not (has $image $envAll.Values.images.local_registry.exclude )) -}}
+{{- /* Krateo: upstream removed images.local_registry (openstack-helm 9a4c46d6d). It stays here only for the charts that still
+       have it (hack/upstream.d/helm-toolkit.yaml, transition); a chart moved past that commit has no such value. */ -}}
+{{- $localRegistry := $envAll.Values.images.local_registry | default dict -}}
+{{- if and $localRegistry.active (not (has $image ($localRegistry.exclude | default list))) -}}
 {{- $registryPrefix := printf "%s:%s" (tuple "local_image_registry" "node" $envAll | include "helm-toolkit.endpoints.hostname_short_endpoint_lookup") (tuple "local_image_registry" "node" "registry" $envAll | include "helm-toolkit.endpoints.endpoint_port_lookup") -}}
 image: {{ printf "%s/%s" $registryPrefix $imageTag | quote }}
 {{- else -}}

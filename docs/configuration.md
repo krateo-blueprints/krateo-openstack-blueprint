@@ -226,7 +226,7 @@ Notable per-component fields:
 - **keystone**
   - `images.tags.keystone_api` — full image ref for the keystone-api container. OIDC federation
     needs `mod_auth_openidc`, which the default image does not ship: use
-    `ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble`, the same OpenStack series as the
+    `ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute`, the same OpenStack series as the
     chart's other keystone images (db-sync and bootstrap run those, so a different series would run
     keystone-api against a schema another release migrated, #229).
   - `network.api.node_port.{enabled,port}` — expose the API on a NodePort (30000..32767,
@@ -234,6 +234,12 @@ Notable per-component fields:
     a public HTTPS hostname.
   - `conf.keystone.{auth.methods,openid.remote_id_attribute,federation,auto_provisioning}`,
     `conf.software.apache2.a2enmod`, `conf.wsgi_keystone` — OIDC federation overrides.
+    Keystone runs under uWSGI (`conf.keystone_api_uwsgi`). Setting `conf.wsgi_keystone`, the Apache virtual host, runs it
+    under Apache instead, which federation needs because mod_auth_openidc is an Apache module; only then do
+    `conf.software`, `conf.security`, `conf.mpm_event` and `conf.wsgi_script` have an effect. The chart refuses an OIDC
+    configuration without it.
+    An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
+    without it Keystone answers 503 to EC2 and S3 token requests.
     Free-form subtrees (`federation`, `wsgi_keystone`) carry preserve-unknown-fields because
     the upstream OSH conf tree does not round-trip cleanly through crdgen.
   - `oidc.clientSecretRef.{name,key}` and `oidc.cryptoPassphraseRef.{name,key}` — the Secrets

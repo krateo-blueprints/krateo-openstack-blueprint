@@ -93,7 +93,8 @@ conf:
       qualname: keystone
       propagate: 0
     logger_root:
-      handlers: stderr
+      handlers:
+      - stdout
       level: WARNING
     logger_sqlalchemy:
       handlers: stderr
@@ -444,32 +445,33 @@ conf:
     \     </form>\n     <script type=\"text/javascript\">\n       window.onload =\
     \ function() {\n         document.forms['sso'].submit();\n       }\n     </script>\n\
     \  </body>\n</html>\n"
-  wsgi_keystone: "{{- $portInt := tuple \"identity\" \"service\" \"api\" $ | include\
-    \ \"helm-toolkit.endpoints.endpoint_port_lookup\" }}\nListen 0.0.0.0:{{ $portInt\
-    \ }}\n\nLogFormat \"%h %l %u %t \\\"%r\\\" %>s %b \\\"%{Referer}i\\\" \\\"%{User-Agent}i\\\
-    \"\" combined\nLogFormat \"%{X-Forwarded-For}i %l %u %t \\\"%r\\\" %>s %b \\\"\
-    %{Referer}i\\\" \\\"%{User-Agent}i\\\"\" proxy\n\nSetEnvIf X-Forwarded-For \"\
-    ^.*\\..*\\..*\\..*\" forwarded\nCustomLog /dev/stdout combined env=!forwarded\n\
-    CustomLog /dev/stdout proxy env=forwarded\nErrorLogFormat \"%{cu}t %M\"\nErrorLog\
-    \ /dev/stdout\n\n<VirtualHost *:{{ $portInt }}>\n    WSGIDaemonProcess keystone-public\
-    \ processes=1 threads=1 user=keystone group=keystone display-name=%{GROUP}\n \
-    \   WSGIProcessGroup keystone-public\n    WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py\n\
-    \    WSGIApplicationGroup %{GLOBAL}\n    WSGIPassAuthorization On\n    ErrorLogFormat\
-    \ \"%{cu}t %M\"\n    ErrorLog /dev/stdout\n\n    SetEnvIf X-Forwarded-For \"^.*\\\
-    ..*\\..*\\..*\" forwarded\n    CustomLog /dev/stdout combined env=!forwarded\n\
-    \    CustomLog /dev/stdout proxy env=forwarded\n</VirtualHost>\n"
+  wsgi_keystone: ""
   wsgi_script: "import threading\n\nfrom keystone.server import wsgi\n\napplication\
     \ = None\nlock = threading.Lock()\nwith lock:\n    if application is None:\n \
     \       application = wsgi.initialize_public_application()\n"
+  keystone_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      module: keystone.wsgi.api:application
+      need-app: true
+      processes: 1
+      procname-prefix-spaced: "keystone-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      stats: 0.0.0.0:1717
+      stats-http: true
+      thunder-lock: true
+      worker-reload-mercy: 80
 dependencies:
   dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - keystone-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
     rabbit_init:
       services:
       - endpoint: internal
@@ -533,10 +535,6 @@ dependencies:
       jobs:
       - keystone-fernet-setup
     fernet_setup: null
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     tests:
       services:
       - endpoint: internal
@@ -595,14 +593,6 @@ endpoints:
     scheme:
       default: http
       service: http
-  ingress:
-    hosts:
-      default: ingress
-    name: ingress
-    namespace: null
-    port:
-      ingress:
-        default: 80
   kube_dns:
     host_fqdn_override:
       default: null
@@ -622,18 +612,6 @@ endpoints:
       client:
         tls:
           ca: null
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     auth:
       enabled: false
@@ -662,9 +640,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         username: root
       keystone:
         password: password
@@ -683,9 +658,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
         username: rabbitmq
       keystone:
         password: password
@@ -711,28 +683,22 @@ identity:
     exclude_vars: []
     extra_vars: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    keystone_api: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    keystone_credential_cleanup: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    keystone_credential_rotate: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_credential_setup: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_db_sync: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_domain_manage: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_fernet_rotate: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    keystone_fernet_setup: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    keystone_api: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    keystone_credential_cleanup: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    keystone_credential_rotate: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_credential_setup: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_db_sync: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_domain_manage: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_fernet_rotate: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    keystone_fernet_setup: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:
@@ -768,9 +734,6 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
 manifests:
-  # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
-  # publicEndpoints (Gateway API) is how the APIs are exposed. Switched on, they need host_fqdn_override.public as well.
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   # Disabled deliberately, for two independent reasons.
@@ -788,7 +751,6 @@ manifests:
   cron_credential_rotate: false
   cron_fernet_rotate: false
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_credential_cleanup: false
   job_credential_setup: true
@@ -797,7 +759,6 @@ manifests:
   job_db_sync: true
   job_domain_manage: true
   job_fernet_setup: true
-  job_image_repo_sync: false
   job_rabbit_init: false
   network_policy: false
   pdb_api: true
@@ -805,12 +766,10 @@ manifests:
   secret_credential_keys: true
   secret_db: true
   secret_fernet_keys: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: false
   secret_registry: true
   service_api: true
-  service_ingress_api: false
 network:
   admin:
     node_port:
@@ -818,17 +777,10 @@ network:
       port: 30357
   api:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30500
+    target_port: null
 network_policy:
   keystone:
     egress:
@@ -898,6 +850,7 @@ pod:
     keystone_domain_manage: []
     keystone_fernet_rotate: []
     keystone_fernet_setup: []
+    keystone_credential_cleanup: []
   lifecycle:
     disruption_budget:
       api:
@@ -1067,12 +1020,6 @@ pod:
           memory: 128Mi
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
       rabbit_init:
         requests:
           cpu: 100m
@@ -1157,12 +1104,13 @@ pod:
     keystone:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
+  extraContainers:
+    keystone_api: []
+  extraVolumes:
+    keystone_api: []
 release_group: null
 secrets:
   identity:
@@ -1174,7 +1122,6 @@ secrets:
     keystone: keystone-oci-image-registry
   oslo_db:
     admin: keystone-db-admin
-    keystone: keystone-db-user
   oslo_messaging:
     admin: keystone-rabbitmq-admin
     keystone: keystone-rabbitmq-user
@@ -1183,6 +1130,9 @@ secrets:
       api:
         internal: keystone-tls-api
         public: keystone-tls-public
+    ca: null
+    client:
+      keystone: keystone-client
 tls:
   identity: false
   oslo_db: false

@@ -1,0 +1,5 @@
+chart: blueprints/powerdns/chart
+upstream: powerdns
+commit: 9b270fe356e7e6c9b65ee1ae23e2319b0a10468c
+date: "2025-12-17"
+basis: nearest

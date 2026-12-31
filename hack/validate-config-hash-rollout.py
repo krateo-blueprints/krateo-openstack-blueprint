@@ -11,13 +11,16 @@ the old one. They mount the files with subPath, which never refreshes in place. 
 to revision 2 with the corrected config, and watcher-decision-engine stayed at StatefulSet
 generation 1 with the same pod. It picked the fix up only because it was crash-looping.
 
+Upstream renamed configmap-etc.yaml, which renders a Secret, to secret-etc.yaml, and its annotation to `secret-etc-hash`. A
+chart has the one or the other, and the annotation must be the one of the template the chart has.
+
 This gate renders every component chart and checks every Deployment, StatefulSet and DaemonSet:
 if its pod template mounts the chart's own `<name>-etc` (or `<name>-bin`) Secret/ConfigMap, the
 template carries `configmap-etc-hash` (or `configmap-bin-hash`) with a sha256 value. Jobs are
 out of scope: hook Jobs are recreated on every install and upgrade.
 
 The `-etc`/`-bin` objects counted as the chart's own are the ones rendered from
-templates/configmap-etc.yaml and templates/configmap-bin.yaml, the templates the annotations hash.
+templates/configmap-etc.yaml or templates/secret-etc.yaml, and templates/configmap-bin.yaml, the templates the annotations hash.
 
 Fails when no chart renders or when no workload mounting such config is found.
 
@@ -37,29 +40,31 @@ spec.loader.exec_module(job_hooks)
 
 LONG_RUNNING = ("Deployment", "StatefulSet", "DaemonSet")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
-# suffix of the config object -> (template it is rendered from, annotation that must hash it)
-OWN = {
-    "-etc": ("templates/configmap-etc.yaml", "configmap-etc-hash"),
-    "-bin": ("templates/configmap-bin.yaml", "configmap-bin-hash"),
-}
+# suffix of the config object, template it is rendered from, annotation that must hash it
+OWN = [
+    ("-etc", "templates/configmap-etc.yaml", "configmap-etc-hash"),
+    ("-etc", "templates/secret-etc.yaml", "secret-etc-hash"),
+    ("-bin", "templates/configmap-bin.yaml", "configmap-bin-hash"),
+]
 
 
-def own_configs(docs):
-    """{object name: suffix} for the Secrets/ConfigMaps rendered from configmap-etc/-bin."""
+def own_configs(docs, chart):
+    """{object name: its line of OWN} for the Secrets/ConfigMaps rendered from those templates, by name: a chart has one
+    template for each suffix, and which one it has decides the annotation."""
+    lines = [own for own in OWN if (chart / own[1]).is_file()]
     out = {}
     for d in docs:
         if d.get("kind") not in ("ConfigMap", "Secret"):
             continue
         name = d["metadata"]["name"]
-        source = d.get("__source__", "")
-        for suffix, (template, _) in OWN.items():
-            if name.endswith(suffix) and (not source or source.endswith(template)):
-                out[name] = suffix
+        for own in lines:
+            if name.endswith(own[0]):
+                out[name] = own
     return out
 
 
 def mounted(pod_spec, names):
-    """Suffixes of the chart's own config objects this pod template mounts as volumes."""
+    """The lines of OWN whose config objects this pod template mounts as volumes."""
     found = set()
     for v in pod_spec.get("volumes") or []:
         src = v.get("secret") or v.get("configMap")
@@ -95,19 +100,18 @@ def main() -> int:
             except Exception as e:
                 unrendered.append(f"{component}: {str(e)[:300]}")
                 continue
-            names = own_configs(docs)
+            names = own_configs(docs, chart)
             bad, n = [], 0
             for d in docs:
                 if d.get("kind") not in LONG_RUNNING:
                     continue
                 tpl = (d.get("spec") or {}).get("template") or {}
-                suffixes = mounted(tpl.get("spec") or {}, names)
-                if not suffixes:
+                own = mounted(tpl.get("spec") or {}, names)
+                if not own:
                     continue
                 n += 1
                 ann = (tpl.get("metadata") or {}).get("annotations") or {}
-                for suffix in sorted(suffixes):
-                    template, key = OWN[suffix]
+                for suffix, template, key in sorted(own):
                     val = str(ann.get(key, "")).strip('"')
                     if key not in ann:
                         bad.append(f"{component}: {d['kind']}/{d['metadata']['name']} mounts its "

@@ -1,0 +1,5 @@
+chart: blueprints/neutron/chart
+upstream: neutron
+commit: 827dd9e1f77384d7c60e8e0f62948cbc72b77721
+date: "2026-05-28"
+basis: nearest

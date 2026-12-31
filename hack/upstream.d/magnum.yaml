@@ -1,0 +1,5 @@
+chart: blueprints/magnum/chart
+upstream: magnum
+commit: fcf1cd19a7224c42d3d5095cd4137cda62f2b4f1
+date: "2026-05-27"
+basis: nearest

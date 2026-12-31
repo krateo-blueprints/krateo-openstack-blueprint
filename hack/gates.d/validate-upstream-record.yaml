@@ -1,0 +1,7 @@
+# A chart can only be merged with a newer upstream when the commit it came from is known. None of the 36 charts said so until
+# the move to openstack-helm master (#621), and the base of each had to be worked out from its first import.
+name: "Every vendored chart records its upstream commit"
+job: capability-roles
+order: 497
+run: |
+  python3 hack/validate-upstream-record.py --selftest .

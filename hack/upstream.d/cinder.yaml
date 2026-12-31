@@ -1,0 +1,5 @@
+chart: blueprints/cinder/chart
+upstream: cinder
+commit: a2a3439686403496cc8392914ef4e11db44bce06
+date: "2026-06-10"
+basis: nearest

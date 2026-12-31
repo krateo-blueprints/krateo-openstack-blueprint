@@ -2133,10 +2133,6 @@ publicEndpointComponents:
     referencedEndpoints:
       - object_store
   keystone:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: keystone
   magnum:
     ingressManifests:

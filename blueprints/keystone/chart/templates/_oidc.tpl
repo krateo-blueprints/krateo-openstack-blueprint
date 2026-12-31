@@ -33,6 +33,11 @@ plaintext, so these helpers make that impossible rather than discouraged. The tw
     OIDCCABundlePath written into the free-form config is refused: the path and the mount must
     come from one place. ownedConfEnabled is true when the chart-owned file has any directive.
 
+  keystone.apache
+    "true" when keystone-api runs under Apache: conf.wsgi_keystone, the virtual host, is set. Without it Keystone
+    runs under uWSGI, as upstream does since 2026.2, and the other Apache settings (conf.security, conf.software,
+    conf.mpm_event, conf.wsgi_script) are not used. mod_auth_openidc is an Apache module, so OIDC needs it.
+
   keystone.oidc.configured
     "true" when OIDC is configured: a clientSecretRef, or any OIDC* directive or
     `AuthType openid-connect` in the free-form Apache config.
@@ -56,6 +61,12 @@ plaintext, so these helpers make that impossible rather than discouraged. The tw
     VirtualHost that does not set its own, and keystone.oidc.refuseLiteralSecret guarantees none
     does.
 */}}
+
+{{- define "keystone.apache" -}}
+{{- if .Values.conf.wsgi_keystone -}}
+true
+{{- end -}}
+{{- end -}}
 
 {{- define "keystone.oidc.refEnabled" -}}
 {{- $ref := .ref | default dict -}}
@@ -137,6 +148,9 @@ true
 {{- fail (printf "%s is set but OIDC is not configured (no oidc.clientSecretRef and no OIDC directive in the Apache config): the chart would render %s, a mod_auth_openidc directive, and Apache refuses it unless that module is loaded, so keystone-api would crash-loop. Configure OIDC (the Apache OIDC block, auth.methods and an image that ships mod_auth_openidc), or remove %s." (index $ref 0) (index $ref 2) (index $ref 0)) -}}
 {{- end -}}
 {{- end -}}
+{{- end -}}
+{{- if and (include "keystone.oidc.configured" $envAll) (not (include "keystone.apache" $envAll)) -}}
+{{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in conf.security or conf.mpm_event) but conf.wsgi_keystone is not set: keystone-api then runs under uWSGI, which has no mod_auth_openidc, and every sign-in through the identity provider would fail. Set conf.wsgi_keystone to the Apache virtual host with the OIDC directives. See docs/configuration.md, keystone, \"Federation\"." -}}
 {{- end -}}
 {{- if and (include "keystone.oidc.configured" $envAll) (not (include "keystone.oidc.cryptoPassphraseEnabled" $envAll)) -}}
 {{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in the Apache config) but oidc.cryptoPassphraseRef is not set: mod_auth_openidc refuses to start without OIDCCryptoPassphrase, so keystone-api would crash-loop. Set oidc.cryptoPassphraseRef (name, key) to a Secret. See docs/configuration.md, section \"Upgrading an install that already uses OIDC\"." -}}

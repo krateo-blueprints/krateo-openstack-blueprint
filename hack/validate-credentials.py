@@ -75,7 +75,7 @@ four things hold, and each is checked here:
      retired: its item stays (installs that ran 0.3.57 hold the root), marked retired, and no
      component may list it.
   11. THE GENERATED MEMCACHE KEY IS READ. keystonemiddleware's memcache_secret_key (one item per
-     service, every chart whose configmap-etc.yaml sets it) arrives as a drop-in Secret. The files
+     service, every chart whose configmap-etc.yaml or secret-etc.yaml sets it) arrives as a drop-in Secret. The files
      that carried the published key are found in the default render; with the reference, every
      container of a Deployment, StatefulSet or DaemonSet (the long-running servers keystonemiddleware
      runs in; Jobs and init containers never validate a token) that mounts one of them must also receive
@@ -343,11 +343,13 @@ RULES = {
     },
 }
 
-# keystonemiddleware's memcache secret key, one item per service: every chart whose configmap-etc.yaml
+# keystonemiddleware's memcache secret key, one item per service: every chart whose configmap-etc.yaml, or secret-etc.yaml
+# where the chart has moved to upstream's new name for it,
 # sets memcache_secret_key (derived from the repo, not listed by hand, so a new consumer cannot be missed).
 MEMCACHE = sorted(d for d in os.listdir(BP)
-                  if os.path.isfile(os.path.join(BP, d, "chart", "templates", "configmap-etc.yaml"))
-                  and "memcache_secret_key" in open(os.path.join(BP, d, "chart", "templates", "configmap-etc.yaml")).read())
+                  if any("memcache_secret_key" in open(p).read() for p in
+                         (os.path.join(BP, d, "chart", "templates", f) for f in ("configmap-etc.yaml", "secret-etc.yaml"))
+                         if os.path.isfile(p)))
 # The metadata proxy shared secret: one value, signed by neutron's metadata agents and verified by
 # nova-api-metadata. Each chart holds it under its own conf paths (neutron: three agents' sections).
 RULES["metadata-proxy-shared-secret"] = {
@@ -526,6 +528,13 @@ def db_keys(chart, u):
     return [tuple(k.split(".", 1)) for k in (DBUSERS.get(u) or {}).get(chart, [])]
 
 
+def db_secrets(chart, cv, u):
+    """The Secrets that carry user u's URL as DB_CONNECTION: secrets.<family>.<key> of each key it renders under. A chart
+    moved to upstream's 2026.2 has none: its db-init reads the config, and so the drop-in (checks 3, 22) is the only one."""
+    names = [((cv.get("secrets") or {}).get(fam) or {}).get(key) for fam, key in db_keys(chart, u)]
+    return [n for n in names if n or not db_dropin_for(chart)]
+
+
 def db_dropin_for(chart):
     f = os.path.join(BP, chart, "chart", "templates", "_db_dropin_entries.tpl")
     return ("%s-db-connection" % chart, DB_DROPIN_FILE) if os.path.exists(f) else None
@@ -538,8 +547,7 @@ for _cid, _u in DBUSER_BY_ITEM.items():
         "password_path": (lambda u: lambda chart: ["endpoints.%s.auth.%s.password" % k for k in db_keys(chart, u)]
                           or ["endpoints.oslo_db.auth.gate_unmapped.password"])(_u),
         # <chart>-db-user and its siblings (DB_CONNECTION): the secrets.<family>.<key> of each key the user renders under
-        "projections": (lambda u: lambda chart, cv: [((cv.get("secrets") or {}).get(fam) or {}).get(key)
-                                                     for fam, key in db_keys(chart, u)])(_u),
+        "projections": (lambda u: lambda chart, cv: db_secrets(chart, cv, u))(_u),
         "db": True,
         # db-drop is off by default and reads the main config: render it on, or its readers pass unchecked. So are the
         # workloads IDUSER_VARIANTS turns on (nova's ironic compute, masakari's monitors, neutron's ironic agent): their
