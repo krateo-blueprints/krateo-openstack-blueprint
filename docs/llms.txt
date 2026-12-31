@@ -6,6 +6,7 @@ docs/index.md: the map — what the repo is (one blueprint per OpenStack-Helm ch
 docs/overview.md: the design (one blueprint per chart, why not an umbrella chart), the orchestrator readiness gate, the three planes, the service contract
 docs/usage.md: install the orchestrator (profile/enabled) or the per-component blueprints, access OpenStack and Horizon, the one-namespace rule
 docs/configuration.md: the whole Openstack value surface — profile, enabled, componentValues, blueprintContract
+docs/lasting-credentials.md: the OpenStack credentials that outlive a person's sign-in, and how an administrator withdraws them
 docs/api.md: the CompositionDefinition CRD, the per-component composition Kinds, the Openstack composition schema + blueprintContract v2 schema
 docs/examples.md: index of the runnable manifests under examples/
 docs/release.md: how a tag publishes every blueprints/*/chart to GHCR, plus the per-PR lint gate

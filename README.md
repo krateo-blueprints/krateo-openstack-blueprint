@@ -2859,6 +2859,8 @@ Index: [docs/examples.md](docs/examples.md).
   three planes, the service contract.
 - [docs/usage.md](docs/usage.md) — install paths and access.
 - [docs/configuration.md](docs/configuration.md) — the whole `Openstack` value surface.
+- [docs/lasting-credentials.md](docs/lasting-credentials.md) — the credentials that outlive a person's sign-in, and how
+  to withdraw them when the person leaves.
 - [docs/api.md](docs/api.md) — the `CompositionDefinition` CRD + the composition Kinds +
   `blueprintContract` v2 schema.
 - [docs/examples.md](docs/examples.md) — the runnable manifests.

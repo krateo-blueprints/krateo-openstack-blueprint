@@ -31,6 +31,8 @@ ordered, readiness-gated rollout that avoids the all-at-once race.
   profile or an explicit component set, access OpenStack and Horizon.
 - [configuration](./configuration.md) — the whole `Openstack` value surface: `profile`,
   `enabled`, `componentValues`, `blueprintContract`.
+- [lasting-credentials](./lasting-credentials.md) — the credentials that outlive a person's sign-in, and how to
+  withdraw them.
 - [api](./api.md) — the `CompositionDefinition` CRD, the per-component composition Kinds,
   and the `Openstack` composition schema.
 - [examples](./examples.md) — the runnable manifests under `examples/`.
