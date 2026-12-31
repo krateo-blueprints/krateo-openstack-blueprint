@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
+
 - **Check a cluster's orders against a release before updating.** `hack/check-orders-render.sh` renders every
   `Openstack` order of the namespaces you name with a release's charts, in a Job on that cluster, and writes per order
   and component whether it renders, which fields are refused, or that it was not measured. No value of an order is
