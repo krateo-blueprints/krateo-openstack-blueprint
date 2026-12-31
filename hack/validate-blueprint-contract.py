@@ -48,6 +48,16 @@ SPEC_TAG, SPEC_SHA = "2.0.0", "62f490de21602439c457d0d95a3ab8125aac7f3e"
 OWN_LOGOUT = {"blueprintContract": {"sso": {"logout": {"backchannelLogoutUrl": "https://console.test/out"}}}}
 CONSOLE = {"console": {"url": "https://console.test/x"}}
 bad = []
+PROBE = "notes-probe"
+# `helm template` does not print NOTES.txt, and `helm install --dry-run` wants a cluster: a probe in the temporary copy of
+# the chart renders it into a ConfigMap.
+PROBE_TEMPLATE = """apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-probe
+data:
+  notes: {{ include (print $.Template.BasePath "/NOTES.txt") . | trim | quote }}
+"""
 
 
 def check(ok, text):
@@ -93,8 +103,9 @@ def render(chart, values, td):
     vf.write_text(yaml.safe_dump(values))
     args = [str(chart), "--namespace", "openstack-system", "--values", str(vf)]
     docs = [d for d in yaml.safe_load_all(run(["helm", "template", "o", *args])) if isinstance(d, dict)]
-    out = run(["helm", "install", "o", *args, "--dry-run=client"])
-    notes = out.split("\nNOTES:\n", 1)[1].strip() if "\nNOTES:\n" in out else ""
+    probe = [d for d in docs if (d.get("metadata") or {}).get("name") == PROBE]
+    docs = [d for d in docs if d not in probe]
+    notes = probe[0]["data"]["notes"] if probe else ""
     found = [d for d in docs if d.get("kind") == "ConfigMap"
              and (d["metadata"].get("labels") or {}).get("krateo.io/blueprint-descriptor") == "true"]
     if len(found) > 1:
@@ -142,6 +153,8 @@ with tempfile.TemporaryDirectory() as td:
     if (ROOT / "charts/helm-toolkit").is_dir():
         shutil.copytree(ROOT / "charts/helm-toolkit", chart / "charts/helm-toolkit", dirs_exist_ok=True)
 
+    if (chart / "templates/NOTES.txt").is_file():
+        (chart / "templates/zz-notes-probe.yaml").write_text(PROBE_TEMPLATE)
     binary = released_validator(td)
     print("without both addresses:")
     reason = ("console.url", "blueprintContract.sso.logout.backchannelLogoutUrl", "publicEndpoints", "Horizon")
