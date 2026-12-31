@@ -13,6 +13,12 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **Check a cluster's orders against a release before updating.** `hack/check-orders-render.sh` renders every
+  `Openstack` order of the namespaces you name with a release's charts, in a Job on that cluster, and writes per order
+  and component whether it renders, which fields are refused, or that it was not measured. No value of an order is
+  shown. "Renders" does not mean the update goes through; `hack/check-orders-render/README.md` says what is not covered
+  and which limits are still open.
+
 - **Before:** the published descriptor carried `*.example.com` addresses where the installation had no public address, and a
   `token-rescope` step before the redirect that nothing performs. Nothing said that events and alerts are not provided.
 - **Now:** the descriptor is published only with this installation's own addresses for both `sso.deepLink` and the logout
