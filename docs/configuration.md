@@ -388,14 +388,14 @@ Notable per-component fields:
     "identity:create_credential": "rule:admin_required"
     "identity:update_credential": "rule:admin_required"
     ```
-    The rules cover creation and change. Existing credentials are not touched, and their owners can still
-    list and delete them. Changing the value rolls keystone-api.
+    The rules cover creating a credential and replacing its content. Existing credentials are not touched,
+    and their owners can still list and delete them. Changing the value rolls keystone-api.
 
     **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
-    trust. Heat creates one in the person's name for a stack, and in the upstream source so do Magnum (a
-    cluster), Mistral (a trigger) and Aodh (an alarm with a `trust+` action). Refusing trusts would
-    stop these. An install without them can set `"identity:create_trust": "!"` in `conf.policy`, which refuses
-    trusts to everybody.
+    trust. Heat creates one in the person's name for every stack: with trusts refused, creating a stack
+    failed with HTTP 500 (tested on kind). In the upstream source Magnum (a cluster), Mistral (a trigger)
+    and Aodh (an alarm with a `trust+` action) create trusts too. An install without these services can set
+    `"identity:create_trust": "!"` in `conf.policy`, which refuses trusts to everybody.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.
