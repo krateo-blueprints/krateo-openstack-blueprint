@@ -10,7 +10,6 @@
     "docker.io/nginx",
     "docker.io/otel/opentelemetry-collector-k8s",
     "docker.io/powerdns/pdns-auth-49",
-    "docker.io/prom/mysqld-exporter",
     "docker.io/rabbitmq",
     "docker.io/xrally/xrally-openstack",
     "ghcr.io/krateo-blueprints/images/barbican",

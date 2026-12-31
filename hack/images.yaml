@@ -273,23 +273,6 @@ images:
     - linux/amd64
     - linux/arm64
     digest: sha256:f109e995c39df2632583a88214173967523ce3e6fe1fd36d02e0b400e4c03472
-- image: docker.io/prom/mysqld-exporter:v0.12.1
-  registry: docker.io
-  repository: prom/mysqld-exporter
-  tag: v0.12.1
-  tag_form: version
-  used_by:
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - prometheus_mysql_exporter
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.list.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:9fe9938c4ac9216cc24005144338f14fac4f604f139b481cc541bead008db3c1
 - image: docker.io/rabbitmq:3.13.7-management
   registry: docker.io
   repository: library/rabbitmq
@@ -1178,23 +1161,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:b8d9f3758ce64e0fae13d7124166613f3373d6a003ed8a157c148f05dd48b392
-- image: quay.io/airshipit/mariadb:11.4.8-noble
-  registry: quay.io
-  repository: airshipit/mariadb
-  tag: 11.4.8-noble
-  tag_form: version
-  used_by:
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - prometheus_create_mysql_user
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:713a78da9f9d2d3b59be7e687926f579272db2262e06a052b18e61331407942f
 - image: quay.io/airshipit/mariadb:ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/mariadb
@@ -1206,6 +1172,7 @@ images:
     keys:
     - mariadb
     - mariadb_controller
+    - prometheus_create_mysql_user
     - scripted_test
   - chart: powerdns
     rendered: defaults
@@ -1849,6 +1816,10 @@ images:
   tag: v0.21.0
   tag_form: version
   used_by:
+  - chart: mariadb
+    rendered: declared-only
+    keys:
+    - prometheus_mysql_exporter
   - chart: openstack-monitoring
     rendered: defaults
     keys:
