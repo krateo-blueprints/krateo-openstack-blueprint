@@ -18,7 +18,7 @@ name: heat
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/heat/latest/
-icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/heat.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/9aa636fb1fd2f09700ffbd4268f869e4cc34168c/docs/icons/heat.png
 sources:
   - https://opendev.org/openstack/heat
   - https://opendev.org/openstack/openstack-helm
