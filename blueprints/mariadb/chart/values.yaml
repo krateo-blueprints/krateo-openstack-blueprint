@@ -430,7 +430,7 @@ images:
     - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     # Krateo (#302, #206): the pre-delete hook-cleanup Job's image, which must have python. It ran in ks_user's
     # openstack-client image until #302 removed the ks-user Job and that key with it.
     hook_cleanup: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228

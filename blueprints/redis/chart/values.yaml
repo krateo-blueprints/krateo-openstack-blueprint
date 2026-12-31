@@ -51,7 +51,7 @@ images:
     helm_tests: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
     # Upstream's `latest-ubuntu_noble` is a rebuildable tag. This is the digest-era tag every
     # other chart in this repo pins.
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: IfNotPresent
   local_registry:

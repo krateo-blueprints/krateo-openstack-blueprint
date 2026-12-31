@@ -959,10 +959,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:bb4c2b64745b8339eb7525f02cf9db8d3c392f3181fd1f6102b86b622eebd3eb
-- image: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+- image: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   registry: quay.io
   repository: airshipit/kubernetes-entrypoint
-  tag: c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+  tag: a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   tag_form: commit
   used_by:
   - chart: aodh
@@ -1114,12 +1114,12 @@ images:
     keys:
     - dep_check
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:8bb1ee400c0cb6f7ca09a1db6561caab1b287554783123d756af24c15d380411
+    digest: sha256:61d73974f5533e6d0c8c21428a9a789e72153229cb86cea8ae61699af171304f
 - image: quay.io/airshipit/libvirt:2026.1-ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/libvirt
