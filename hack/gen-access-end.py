@@ -10,6 +10,7 @@ where it sets none, the component charts' own defaults. The umbrella does not ho
   charts     keystone's and nova's default values at the paths below, as the charts have them. A path a chart does not
              set is left out.
   programs   what the programs use when neither sets a value: PROGRAMS below, with the source of each.
+  memberRules  the rules of keystone's oidc.memberLastingCredentials false: MEMBER_RULES below.
   leaves     per component of the umbrella, what access it hands out that does not end with a sign-in and that the
              limit does not count ("" for none): LEAVES below. A component of the umbrella that LEAVES does not name
              fails the run, so a new component is looked at first.
@@ -37,6 +38,7 @@ PATHS = {
         "conf.mpm_event",
         "oidc.clientSecretRef.name",
         "oidc.cryptoPassphraseRef.name",
+        "oidc.memberLastingCredentials",
     ],
     "nova": [
         "conf.nova.consoleauth.enforce_session_timeout",
@@ -53,6 +55,15 @@ PROGRAMS = {
     "consoleEnforceSessionTimeout": False,
     # keystone/conf/constants.py: _DEFAULT_AUTH_METHODS.
     "authMethods": ["external", "password", "token", "oauth1", "mapped", "application_credential"],
+}
+
+# The rules keystone's oidc.memberLastingCredentials false adds (blueprints/keystone/chart/templates/_policy.tpl), with which
+# only administrators make such credentials. hack/validate-access-end-limit.py compares them with the chart's own render.
+MEMBER_RULES = {
+    "identity:create_application_credential": "rule:admin_required and user_id:%(user_id)s",
+    "identity:ec2_create_credential": "rule:admin_required",
+    "identity:create_credential": "rule:admin_required",
+    "identity:update_credential": "rule:admin_required",
 }
 
 LEAVES = {
@@ -136,6 +147,7 @@ def build(root):
     if unknown:
         sys.exit(f"LEAVES in hack/gen-access-end.py names {', '.join(unknown)}, which the umbrella does not have")
     return json.dumps({"generatedBy": "hack/gen-access-end.py", "charts": charts, "programs": PROGRAMS,
+                       "memberRules": MEMBER_RULES,
                        "leaves": {n: LEAVES[n] for n in names if LEAVES[n]}}, indent=2) + "\n"
 
 

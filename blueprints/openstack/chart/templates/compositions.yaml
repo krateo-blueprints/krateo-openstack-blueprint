@@ -350,8 +350,8 @@ data:
 {{- with include "osh.storageValues" (list $ $c) }}
 {{- $ov = mergeOverwrite (deepCopy $ov) (fromYaml .) }}
 {{- end }}
-{{- /* accessEndLimitSeconds: the times the limit was checked with (osh.accessEndValues), to keystone (the token) and nova
-       (the console), so that a component running another version of its chart does not use another default. They are the
+{{- /* accessEndLimitSeconds: the times the limit was checked with (osh.accessEndValues), to keystone (the token, and
+       the rules of oidc.memberLastingCredentials where the check relied on them) and nova (the console), so that a component running another version of its chart does not use another default. They are the
        values in effect already. Merged OVER componentValues, which they come from. Unset: nothing.
        hack/validate-access-end-limit.py renders this span. */ -}}
 {{- with include "osh.accessEndValues" (list $ $c.name) }}
