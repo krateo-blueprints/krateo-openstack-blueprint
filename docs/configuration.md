@@ -226,8 +226,8 @@ checked with; setting it on a running installation can restart nova's pods once.
 - a local Keystone user, who can sign in again with the password: disable the user;
 - a request already accepted, which its service finishes, and the seconds by which clocks differ;
 - a SPICE proxy of your own for Nova's `spice-direct` consoles, which Nova does not close;
-- the Keystone image. Before the fix of CVE-2026-44394 (stable/2026.1 of 28 May 2026) changing the scope of a federated
-  token gave it a new end, again and again. An image of your own needs that fix; the umbrella cannot see it.
+- a Keystone image that behaves otherwise. The sum relies on Keystone keeping a token's end when the token's scope is
+  changed; the umbrella cannot see whether an image of your own does.
 
 A component held at an earlier version (an update not approved yet) gets the times when it moves to this version.
 
