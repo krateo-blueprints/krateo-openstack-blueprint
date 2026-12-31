@@ -11,7 +11,7 @@
       "template": 77,
       "text": 832
     },
-    "unscanned": 531
+    "unscanned": 535
   },
   "fields": [
     "backup.external_ceph_rbd.admin_keyring",

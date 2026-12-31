@@ -122,6 +122,14 @@ console:
   # portal; it enforces nothing. Empty (the default): no such field.
   requiresAcr: ""
 
+# accessEndLimitSeconds: how long access can last after a sign-in is ended, at most, in seconds. Not set (the default):
+# no limit is checked and nothing changes. Set, the render is refused when the configured times add up to more, when one
+# of them has no end or cannot be read, and while users can make credentials that outlive a sign-in; the message names
+# the calculated time, the limit and the values to lower. Keystone tokens and server consoles are counted; the
+# ConfigMap openstack-access-end says what is not. templates/_access-end.tpl has the calculation and
+# docs/configuration.md, "accessEndLimitSeconds", the use. Only the platform may set, change or remove it. e.g.
+#   accessEndLimitSeconds: 4500
+
 # rerunHooks (#297): a token per component name, e.g.
 #   rerunHooks:
 #     cyborg: "2026-11-18T10:00:00Z"

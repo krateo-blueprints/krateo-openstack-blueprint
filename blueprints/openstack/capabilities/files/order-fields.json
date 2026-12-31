@@ -1,4 +1,5 @@
 {
+  "accessEndLimitSeconds": true,
   "blueprintContract": {
     "blueprint": {
       "description": false,

@@ -1356,6 +1356,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.gatewayClassName` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
+| `accessEndLimitSeconds` | platform, its removal too |
 
 **When an order is placed.** `openstack-capabilities` refuses an `Openstack` object, or a component object (`Keystone`,
 `Nova` and the others), that sets or changes a field of the platform, unless the sender may `update`
@@ -1363,7 +1364,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
 `org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
-field as it is passes, and so does removing one: the chart's default then applies. `{}` passes, and so does the default
+field as it is passes, and so does removing one: the chart's default then applies. `accessEndLimitSeconds` is the
+exception: only the platform may remove it, since without it there is no limit. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
 field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
 order that already holds such a value passes an update that leaves it as it is; the umbrella refuses it at render.
