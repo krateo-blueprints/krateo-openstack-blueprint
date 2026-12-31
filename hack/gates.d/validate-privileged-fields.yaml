@@ -1,0 +1,11 @@
+# openstack-capabilities, privilegedFields, and the render-time check of the component charts and the umbrella: the
+# kinds follow the umbrella's components, the render-time check is one file and every component chart includes it,
+# every templated field is listed, every default image comes from an allowed repository; the rendered policy decides
+# each listed field as intended (evaluated, with wrong policies shown to be noticed); each refused field is refused by
+# name at render time; the must-pass orders and the documented examples render. The cluster half is
+# hack/smoke-privileged-fields.sh.
+name: "Fields that only the platform may set"
+job: capability-roles
+order: 13
+run: |
+  python3 hack/validate-privileged-fields.py .

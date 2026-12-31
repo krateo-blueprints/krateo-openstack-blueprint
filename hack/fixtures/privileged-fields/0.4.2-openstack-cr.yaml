@@ -1,0 +1,120 @@
+# spec of child-sso-federation 0.4.2-openstack-cr (helm/child-sso-federation/files/*.yaml at that tag), placeholders filled with
+# plausible values. A must-pass input of hack/validate-privileged-fields.py.
+profile: identity
+# The host nodes' tunnel NIC MTU (values: openstack.underlayMTU). 0.3.74 and later refuse to start neutron's OVS
+# agent when the node MTU is below network.underlayMTU, whose own default is 1500.
+network:
+  underlayMTU: 1500
+# The node label the control-plane pods select on and the node-label precondition checks (values: openstack.controlPlaneNodeLabel;
+# openstack >= 0.3.77). Without it the umbrella chart waits for a node labelled openstack-control-plane=enabled, which a platform on a
+# virtual cluster or other machines it cannot label never has.
+scheduling:
+  controlPlaneNodeLabel:
+    key: placeholder
+    value: placeholder
+componentValues:
+  keystone:
+    # mod_auth_openidc's client secret and crypto passphrase come from the two generated
+    # Secrets in this namespace (05-secrets-generated.yaml), never from the CR: anyone who can
+    # read the CR could read them, and the keystone chart refuses those directives in its
+    # Apache config. It renders OIDCClientSecret / OIDCCryptoPassphrase itself, from env.
+    oidc:
+      clientSecretRef:
+        name: keystone-oidc-client
+        key: KEYSTONE_CLIENT_SECRET
+      cryptoPassphraseRef:
+        name: keystone-oidc-crypto
+        key: OIDC_CRYPTO_PASSPHRASE
+    images:
+      tags:
+        keystone_api: ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble-0.2.0@sha256:9518ae8bdab7c8c80db59b310285c48df03b90feb232627c5854c05dc7a7e2af
+    conf:
+      keystone:
+        auth:
+          methods: password,token,openid
+        openid:
+          remote_id_attribute: HTTP_OIDC_ISS
+        federation:
+          trusted_dashboard:
+            - "https://placeholder/auth/websso/"
+          sso_callback_template: /etc/keystone/sso_callback_template.html
+        auto_provisioning:
+          enabled: true
+      software:
+        apache2:
+          a2enmod:
+            - auth_openidc
+      wsgi_keystone: |
+        {{- $portInt := tuple "identity" "service" "api" $ | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+        Listen 0.0.0.0:{{ $portInt }}
+        ErrorLog /dev/stdout
+        CustomLog /dev/stdout combined
+        OIDCClaimPrefix "OIDC-"
+        OIDCClaimDelimiter ";"
+        OIDCXForwardedHeaders "X-Forwarded-Proto"
+        OIDCResponseType "code"
+        OIDCScope "openid email profile"
+        OIDCProviderMetadataURL https://placeholder/realms/placeholder/.well-known/openid-configuration
+        OIDCClientID keystone
+        OIDCRedirectURI https://placeholder/v3/auth/OS-FEDERATION/identity_providers/keycloak/protocols/openid/redirect_uri
+        <VirtualHost *:{{ $portInt }}>
+          WSGIDaemonProcess keystone-public processes=1 threads=1 user=keystone group=keystone display-name=%{GROUP}
+          WSGIProcessGroup keystone-public
+          WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py
+          WSGIApplicationGroup %{GLOBAL}
+          WSGIPassAuthorization On
+          ErrorLog /dev/stdout
+          CustomLog /dev/stdout combined
+          <Location ~ "/v3/auth/OS-FEDERATION/identity_providers/keycloak/protocols/openid/websso">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+          <Location ~ "/v3/auth/OS-FEDERATION/websso/openid">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+          <Location ~ "/v3/auth/OS-FEDERATION/identity_providers/keycloak/protocols/openid/redirect_uri">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+        </VirtualHost>
+  horizon:
+    # The tenant edge gateway ends TLS and forwards X-Forwarded-Proto: https. Without these Horizon
+    # believes it is on plain HTTP: it builds http:// redirect URLs, sets cookies without Secure and
+    # rejects the HTTPS origin of its own login form (CSRF). Values keep the chart's own types: the
+    # booleans-as-strings are rendered verbatim as Python literals into local_settings.
+    conf:
+      horizon:
+        local_settings:
+          config:
+            use_ssl: "True"
+            csrf_cookie_secure: "True"
+            session_cookie_secure: "True"
+            session_cookie_httponly: "True"
+            secure_proxy_ssl_header: true
+            csrf_trusted_origins:
+              - https://placeholder
+            # Horizon posts the sign-in token to Keystone to check it. With WEBSSO_USE_HTTP_REFERER on (Horizon's default) it asks Keystone at the
+            # address in the browser's Referer header, which is Keystone's PUBLIC address: the Horizon pod would have to reach it from inside
+            # (DNS, gateway, certificate, network rule), and a page on any other site could choose the address Horizon contacts. Off, Horizon
+            # always asks Keystone at the address it is configured with (the internal one). 0, not false: the chart writes the value into
+            # the Python file as it is.
+            raw:
+              WEBSSO_USE_HTTP_REFERER: 0
+            auth:
+              sso:
+                enabled: true
+                initial_choice: "openid"
+                websso_keystone_url: "https://placeholder/v3"
+              idp_mapping:
+                - name: openid
+                  label: "Login with Keycloak"
+                  idp: keycloak
+                  protocol: openid
+    # Reached through the tenant edge Service only: no fixed NodePort (31000) on the host nodes.
+    network:
+      dashboard:
+        service:
+          type: ClusterIP
+      node_port:
+        enabled: false

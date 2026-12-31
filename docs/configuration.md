@@ -209,6 +209,11 @@ does not declare, if a subtree under one is closed, or if a declared scalar type
 the chart's own default (#209). Up to 0.3.44 most of these keys were not exposed, and an override
 of them was silently pruned by the Composition CRD.
 
+Some of these keys belong to the platform, for example `images`. Only the umbrella's own controller and holders of the
+ClusterRole `openstack-privileged-fields` can set or change them, and a chart refuses to render some of them unless the
+platform allows it. Text fields are checked and quoted. A one-line value with a line break is refused. README, "Fields
+that only the platform may set", lists every such key and who may set it.
+
 Common shapes across components:
 
 - `images.pull_policy` — `Always` \| `IfNotPresent` (default) \| `Never`.

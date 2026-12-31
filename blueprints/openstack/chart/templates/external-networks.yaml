@@ -127,7 +127,7 @@ spec:
     admin_state_up: true
     "router:external": true
     "provider:network_type": {{ $n.type }}
-    "provider:physical_network": {{ $n.physnet }}
+    "provider:physical_network": {{ $n.physnet | quote }}
 {{- if $n.segmentationId }}
     "provider:segmentation_id": {{ $n.segmentationId }}
 {{- end }}

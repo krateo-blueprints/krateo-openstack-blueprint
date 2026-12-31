@@ -11,7 +11,7 @@ through External Secrets Operator into the Secret horizon-db-password (one file,
 the way SECRET_KEY is read (templates/_secret_key.tpl), so the published value renders nowhere. db-init reads the
 same root through horizon-db-user (DB_CONNECTION), an ExternalSecret with the reference.
 
-A local_settings template that does not hold exactly one 'PASSWORD': '<the values password>', line is refused with
+A local_settings template that does not hold exactly one 'PASSWORD': <the values password, with toJson>, line is refused with
 the reference: a password written into the template itself would survive it.
 */}}
 
@@ -32,9 +32,9 @@ the reference: a password written into the template itself would survive it.
 {{- $t = include "horizon.local_settings_text" . -}}
 {{- end }}
 {{- if include "horizon.db_password_from" . }}
-{{- $line := printf "'PASSWORD': '%s'," (.Values.endpoints.oslo_db.auth.horizon.password | toString) -}}
+{{- $line := printf "'PASSWORD': %s," (.Values.endpoints.oslo_db.auth.horizon.password | toString | toJson) -}}
 {{- if ne (len (splitList $line $t)) 2 }}
-{{- fail (printf "endpoints.oslo_db.auth.horizon.passwordFrom is set, but local_settings does not hold exactly one %q line (DATABASES['default'], from endpoints.oslo_db.auth.horizon.password): a password written into conf.horizon.local_settings.template would survive the generated one (#228)" "'PASSWORD': '<password>',") }}
+{{- fail (printf "endpoints.oslo_db.auth.horizon.passwordFrom is set, but local_settings does not hold exactly one %q line (DATABASES['default'], from endpoints.oslo_db.auth.horizon.password): a password written into conf.horizon.local_settings.template would survive the generated one (#228)" "'PASSWORD': \"<password>\",") }}
 {{- end }}
 {{- $t = replace $line (include "horizon.db_password_line" .) $t -}}
 {{- end }}

@@ -67,7 +67,18 @@
       "type": "object",
       "title": "OpenStack-Helm conf overrides",
       "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
-      "x-kubernetes-preserve-unknown-fields": true
+      "x-kubernetes-preserve-unknown-fields": true,
+      "properties": {
+        "enabled_plugins": {
+          "type": "array",
+          "title": "Enabled plugins",
+          "description": "RabbitMQ plugins to enable, by name: lower-case letters, digits and underscores, starting with a letter.",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          }
+        }
+      }
     },
     "manifests": {
       "type": "object",

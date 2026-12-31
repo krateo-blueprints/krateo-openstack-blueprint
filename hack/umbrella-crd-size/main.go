@@ -33,11 +33,15 @@
 //
 // It fails, never passes, when the schema is missing or empty or the CRD does not generate.
 //
-// Usage: go run . [path/to/umbrella/values.schema.json]
+// Usage: go run . [-emit FILE -group GROUP] [path/to/umbrella/values.schema.json]
+//
+// -emit also writes the generated CRD to FILE, with the API group GROUP (default composition.krateo.io), for a test
+// that needs the CRD exactly as core-provider makes it (hack/smoke-privileged-fields.sh).
 package main
 
 import (
 	"encoding/json"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -63,9 +67,12 @@ func fail(format string, a ...interface{}) {
 }
 
 func main() {
+	emit := flag.String("emit", "", "also write the generated CRD to this file")
+	group := flag.String("group", "composition.krateo.io", "the CRD's API group (with -emit)")
+	flag.Parse()
 	path := filepath.Join("..", "..", "blueprints", "openstack", "chart", "values.schema.json")
-	if len(os.Args) > 1 {
-		path = os.Args[1]
+	if flag.NArg() > 0 {
+		path = flag.Arg(0)
 	}
 	spec, err := os.ReadFile(path)
 	if err != nil {
@@ -75,7 +82,7 @@ func main() {
 		fail("the umbrella schema at %s is empty -- nothing was measured", path)
 	}
 	manifest, err := crdgen.Generate(crdgen.Options{
-		Group:        "composition.krateo.io",
+		Group:        *group,
 		Version:      "v0-0-0-gate",
 		Kind:         "Openstack",
 		Managed:      true,
@@ -93,6 +100,11 @@ func main() {
 	var probe map[string]interface{}
 	if err := json.Unmarshal(asJSON, &probe); err != nil || probe["kind"] != "CustomResourceDefinition" {
 		fail("crdgen did not produce a CustomResourceDefinition -- nothing was measured")
+	}
+	if *emit != "" {
+		if err := os.WriteFile(*emit, manifest, 0o644); err != nil {
+			fail("cannot write the CRD to %s: %v", *emit, err)
+		}
 	}
 	size := len(asJSON)
 	total := size * servedVersions

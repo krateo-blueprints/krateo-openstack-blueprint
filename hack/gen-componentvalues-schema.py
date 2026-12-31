@@ -25,7 +25,8 @@ Why not embed each component schema here, as this script used to:
 Each component must still have a values.schema.json, or generation fails: a component without one
 has no CRD typing at all, and that should be noticed, not skipped.
 
-Usage:  python3 hack/gen-componentvalues-schema.py
+Usage:  python3 hack/gen-componentvalues-schema.py            write the umbrella's values.schema.json
+        python3 hack/gen-componentvalues-schema.py --check    exit 1 if it differs; write nothing
 Requires: pyyaml.
 """
 import json
@@ -57,7 +58,8 @@ def ceph_schema():
         "additionalProperties": False,
         "properties": {
             "sourceNamespace": s("Where the client-key and mon_host Secrets live; empty: this release's namespace. For "
-                                 "ceph-rook, the CephCluster's namespace (its owner grants the copy store read access)."),
+                                 "ceph-rook, the CephCluster's namespace (its owner grants the copy store read access).",
+                                 pattern="^$|^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"),
             "clients": {"type": "object", "additionalProperties": False,
                         "description": "The Ceph user each consumer authenticates as (client.<name>); for ceph-rook, the CephClient name.",
                         "properties": {"cinder": s("cinder-volume's user, also libvirt's for attached volumes.", minLength=1),
@@ -238,10 +240,17 @@ def main():
             },
         },
     }
-    json.dump(schema, open(sp, "w"), indent=2)
-    open(sp, "a").write("\n")
+    text = json.dumps(schema, indent=2) + "\n"
+    if "--check" in sys.argv[1:]:
+        if open(sp).read() != text:
+            print(f"FAIL {sp} is not what this script writes: run it without --check and commit the result")
+            return 1
+        print(f"OK {sp} matches ({len(props)} components)")
+        return 0
+    open(sp, "w").write(text)
     print(f"\nwrote componentValues for {len(props)} components -> {sp}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
