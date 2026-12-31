@@ -384,7 +384,7 @@ refused() { # refused|allowed|error for a request that the schema or the policy 
   local out
   if out="$("$@" 2>&1)"; then echo allowed; return; fi
   case "$out" in
-    *"Only the platform may set or change spec.blueprintContract"*) echo refused ;;
+    *"Only the platform may set or change spec."*) echo refused ;;
     *"is invalid:"*) echo refused ;;
     *) echo "error: ${out:0:200}" ;;
   esac
@@ -469,9 +469,6 @@ row "plain adds one address of the contract to an order without one" refused "$(
 if patch holder bc-bare "$one" >/dev/null 2>&1; then
   row "an account bound to the right adds it later" allowed "$(refused patch "$JOB" bc-bare "$one")"
   row "the umbrella's controller adds it later" allowed "$(refused patch "$SA" bc-bare "$one")"
-  row "plain sets the three open fields alone" allowed "$(refused patch plain bc-bare "$three")"
-  got="$(patch plain bc-bare "$three" -o json 2>/dev/null | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["spec"], sort_keys=True))' || true)"
-  measure "the order with the three open fields as the API server would store it" "$got"
   obj "$W/bc-one.yaml" "$OS_V" Openstack bc-one "$(printf 'profile: identity\nblueprintContract:\n  sso:\n    logout:\n      backchannelLogoutUrl: https://horizon.example.com/auth/backchannel-logout/')"
   row "plain creates an order with one address of the contract" refused "$(refused k create --dry-run=server --as plain -f "$W/bc-one.yaml")"
   row "an account bound to the right creates it" allowed "$(try "$JOB" create "$W/bc-one.yaml")"
@@ -482,6 +479,36 @@ if patch holder bc-bare "$one" >/dev/null 2>&1; then
 else
   out="$(patch holder bc-bare "$one" 2>&1 || true)"
   measure "one address of the contract alone, sent by the holder" "${out:0:900}"
+fi
+if patch holder bc-bare "$three" >/dev/null 2>&1; then
+  row "plain adds the three open fields alone" allowed "$(refused patch plain bc-bare "$three")"
+  row "plain adds the category alone" allowed "$(refused patch plain bc-bare '{"spec":{"blueprintContract":{"ticketing":{"category":"network"}}}}')"
+  obj "$W/bc-three.yaml" "$OS_V" Openstack bc-three "$(printf 'profile: identity\nblueprintContract:\n  ticketing:\n    category: network')"
+  row "plain creates an order with the category alone" allowed "$(refused k create --as plain -f "$W/bc-three.yaml")"
+  measure "that order's contract as the API server stores it" "$(k -n "$NS" get openstack bc-three -o jsonpath='{.spec.blueprintContract}' 2>&1 || true)"
+  row "plain sets the other open fields later" allowed "$(refused patch plain bc-three "$three")"
+  row "plain adds a section of the platform to it" refused "$(refused patch plain bc-three '{"spec":{"blueprintContract":{"tagging":{"native":true}}}}')"
+  row "plain adds the help desk queue to it" refused "$(refused patch plain bc-three '{"spec":{"blueprintContract":{"ticketing":{"routing":{"queue":"other"}}}}}')"
+else
+  measure "the three open fields alone, sent by the holder" "$(patch holder bc-bare "$three" 2>&1 || true)"
+fi
+# console.horizonUrl is the platform's, the rest of console is open. A schema that does not have the field drops it.
+hz='{"spec":{"console":{"horizonUrl":"https://horizon.example.test"}}}'
+kept="$(patch holder bc-bare "$hz" -o jsonpath='{.spec.console.horizonUrl}' 2>&1 || true)"
+measure "console.horizonUrl sent by the holder, as the API server stores it" "${kept:-dropped}"
+if [ "$kept" = https://horizon.example.test ]; then
+  row "plain adds console.horizonUrl" refused "$(refused patch plain bc-bare "$hz")"
+  row "an account bound to the right adds it" allowed "$(refused patch "$JOB" bc-bare "$hz")"
+  row "plain sets console.url and console.label" allowed "$(refused patch plain bc-bare '{"spec":{"console":{"url":"https://c.example.test/","label":"Open"}}}')"
+  obj "$W/hz.yaml" "$OS_V" Openstack bc-hz "$(printf 'profile: identity\nconsole:\n  horizonUrl: https://horizon.example.test')"
+  row "plain creates an order with console.horizonUrl" refused "$(refused k create --dry-run=server --as plain -f "$W/hz.yaml")"
+  row "an account bound to the right creates it" allowed "$(refused k create --as "$JOB" -f "$W/hz.yaml")"
+  row "held already: plain sets console.url beside it" allowed "$(refused patch plain bc-hz '{"spec":{"console":{"url":"https://c.example.test/"}}}')"
+  row "held already: plain changes another field" allowed "$(refused patch plain bc-hz '{"spec":{"enabled":["keystone"]}}')"
+  for v in null '""' '"https://other.example.test"'; do
+    row "held already: plain sets console.horizonUrl to $v" refused "$(refused patch plain bc-hz "{\"spec\":{\"console\":{\"horizonUrl\":$v}}}")"
+  done
+  row "held already: plain sets console to null" refused "$(refused patch plain bc-hz '{"spec":{"console":null}}')"
 fi
 # An order that holds the platform's contract already.
 k create --as holder -f "$W/bc.yaml" >/dev/null
@@ -508,7 +535,7 @@ row "held already: plain replaces the order, the contract as it is" allowed "$(r
 row "held already: the holder changes it" allowed "$(refused patch holder bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
 row "held already: the umbrella's controller changes it" allowed "$(refused patch "$SA" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
 row "held already: an account of the controller's name in another namespace changes it" refused "$(refused patch "$SA_OTHER" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
-k -n "$NS" delete openstack bc bc-bare bc-one --ignore-not-found --wait=false >/dev/null
+k -n "$NS" delete openstack bc bc-bare bc-one bc-three bc-hz --ignore-not-found --wait=false >/dev/null
 
 for f in "$ROOT"/hack/fixtures/privileged-fields/*.yaml; do
   b="$(basename "$f" .yaml)"
@@ -581,9 +608,12 @@ done
 # The umbrella's node-label check (templates/compositions.yaml) wants the labels the selected components schedule on,
 # which no node of this cluster carries: label the nodes as its message says, for this case only, and remove the labels
 # after. A render that fails for another reason labels nothing and the row shows its error.
-hn_out="$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1 || true)"
-hn_labels="$(awk '/kubectl label --overwrite nodes --all /{sub(/.*kubectl label --overwrite nodes --all /, ""); print; exit}' \
-  <<<"$hn_out")"
+# Only from a refusal: a render that succeeds holds the same words in a ConfigMap.
+hn_labels=""
+if ! hn_out="$(helm --kube-context "$CTX" template t "$W/umbrella" -n "$NS" --dry-run=server -f "$W/hn-values.yaml" 2>&1)"; then
+  hn_labels="$(awk '/kubectl label --overwrite nodes --all /{sub(/.*kubectl label --overwrite nodes --all /, ""); print; exit}' \
+    <<<"$hn_out")"
+fi
 for l in $hn_labels; do k label --overwrite nodes --all "$l" >/dev/null; done
 measure "the node labels the umbrella's check asked for" "${hn_labels:-none}"
 row "render: the umbrella with pod.useHostNetwork allowed by the platform's ConfigMap" allowed "$(urender -f "$W/hn-values.yaml")"
@@ -648,13 +678,15 @@ else
   # a client without kubectl's strict field check (for example a controller) gets what the API server prunes
   kept="$(k create --dry-run=server --validate=false -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}{"|"}{.spec.componentValues.keystone.pod}' 2>&1 || true)"
   measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD, no field check)" "${kept:-nothing}"
-  # A merge patch that adds one address of the contract to an order without a contract: accepted, and nothing else
-  # differs. Compared leaf by leaf on the whole spec.
+  # A merge patch that adds an open field of the contract, and Horizon's address, to an order without a contract: accepted,
+  # and nothing else differs but the default the schema fills in beside the first. Compared leaf by leaf on the whole spec.
   printf 'apiVersion: pfsmoke.krateo.io/%s\nkind: Openstack\nmetadata:\n  name: os-one\n  namespace: %s\nspec:\n  profile: identity\n' "$pv" "$NS" > "$W/os-one.yaml"
   k create -f "$W/os-one.yaml" >/dev/null
   k -n "$NS" get openstacks.pfsmoke.krateo.io os-one -o json > "$W/one-before.json"
-  out="$(k -n "$NS" patch openstacks.pfsmoke.krateo.io os-one --type=merge -p "$one" 2>&1)" && got=accepted || got="refused: ${out:0:300}"
-  row "core-provider's CRD: a merge patch adds one address of the contract to an order without one" accepted "$got"
+  out="$(k -n "$NS" patch openstacks.pfsmoke.krateo.io os-one --type=merge \
+    -p '{"spec":{"blueprintContract":{"ticketing":{"category":"network","routing":{}}},"console":{"horizonUrl":"https://horizon.example.test"}}}' 2>&1)" \
+    && got=accepted || got="refused: ${out:0:300}"
+  row "core-provider's CRD: a merge patch adds the category and Horizon's address to an order without a contract" accepted "$got"
   k -n "$NS" get openstacks.pfsmoke.krateo.io os-one -o json > "$W/one-after.json"
   got="$(python3 - "$W/one-before.json" "$W/one-after.json" <<'EOF'
 import json
@@ -671,7 +703,8 @@ a, b = (leaves(json.load(open(f))["spec"]) for f in sys.argv[1:])
 print(" ".join(k for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)) or "nothing")
 EOF
 )"
-  row "core-provider's CRD: that address is all that differs in the order's spec" ".blueprintContract.sso.logout.backchannelLogoutUrl" "$got"
+  row "core-provider's CRD: that is all that differs in the order's spec" \
+    ".blueprintContract.ticketing.category .blueprintContract.ticketing.routing.defaultPriority .console.horizonUrl" "$got"
 fi
 
 k delete clusterrolebinding pf-smoke-every-composition-verb pf-smoke-holder --ignore-not-found >/dev/null

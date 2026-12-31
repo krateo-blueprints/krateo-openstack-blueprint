@@ -782,6 +782,9 @@ try:
           contract_open and sorted(contract_open) == sorted(released), f"open {contract_open}, released {released}")
     check("5 every open field of blueprintContract is a field of the umbrella's schema with no field below it",
           all((tuple(p.split(".")), False) in contract for p in contract_open), contract_open)
+    closed_console = {p[0] for p, _ in below(umbrella_schema["properties"]["console"])} - set(closed.get("console") or [])
+    check("5 of console, horizonUrl alone is the platform's", "console" in closed and closed_console == {"horizonUrl"},
+          closed_console)
     check("5 the contract's schema is read whole (sections and fields below them)",
           len(contract) > 30 and {("sso", "logout", "backchannelLogoutUrl"), ("ticketing", "routing", "queue")}
           <= {p for p, _ in contract}, len(contract))
@@ -966,6 +969,25 @@ try:
                           old={**bare, "blueprintContract": url}), [])
         add("contract: one address of the platform held already, the part replaced by the three is refused",
             policy.decide("Openstack", {**bare, "blueprintContract": three}, old={**bare, "blueprintContract": url}), BC)
+        # console: horizonUrl is the platform's, its neighbours are open.
+        own_ = {"horizonUrl": "https://horizon.test"}
+        opened = {"url": "https://c.test/", "label": "L", "projectId": "p", "requiresAcr": "1"}
+        CO = ["console"]
+        add("console.horizonUrl in a new order: refused", policy.decide("Openstack", {**bare, "console": own_}), CO)
+        add("console.horizonUrl in a new order: a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, granted=True), [])
+        add("console.horizonUrl added: refused", policy.decide("Openstack", {**bare, "console": own_}, old=bare), CO)
+        add("console.horizonUrl added later: a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, old=bare, granted=True), [])
+        add("console's other fields in a new order pass", policy.decide("Openstack", {**bare, "console": opened}), [])
+        add("console with the schema's defaults passes", policy.decide("Openstack", {**bare, "console": defaults["console"]}), [])
+        held_ = {**bare, "console": own_}
+        add("console.horizonUrl held already, the other fields changed pass",
+            policy.decide("Openstack", {**bare, "console": {**own_, **opened}}, old=held_), [])
+        for label_, value_ in (("changed", {"horizonUrl": "https://other.test"}), ("emptied", {"horizonUrl": ""}),
+                               ("null", {"horizonUrl": None}), ("removed", {}), ("with console null", None)):
+            add(f"console.horizonUrl held already, {label_}: refused",
+                policy.decide("Openstack", {**bare, "console": value_}, old=held_), CO)
         pod_fields = sorted(f for f in fields_all if f.startswith("pod."))
         # null, "" and []: Helm deletes or replaces a chart's default with them, so they count as set; {} is merged.
         add("extraObjects {} passes", policy.decide("Keystone", {"extraObjects": {}}), [])
