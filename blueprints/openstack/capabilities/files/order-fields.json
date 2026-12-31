@@ -35,8 +35,8 @@
     "sso": {
       "deepLink": {
         "preRedirect": {
-          "endpoint": false,
-          "type": false
+          "endpoint": true,
+          "type": true
         },
         "urlTemplate": false
       },
