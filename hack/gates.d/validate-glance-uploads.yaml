@@ -1,0 +1,8 @@
+# One slow upload blocked glance-api and got it killed on 0.3.89, and a client's 1 MiB chunk was refused. The gate reads
+# uwsgi's rendered options, runs the rendered liveness script against a stand-in for uwsgi, and plants each old fault.
+name: "Glance takes uploads side by side and is not killed while busy"
+job: capability-roles
+order: 45
+run: |
+  python3 hack/validate-glance-uploads.py --self-test
+  python3 hack/validate-glance-uploads.py .

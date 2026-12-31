@@ -12,20 +12,22 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- define "probeTemplate" }}
-{{- $health_path := tuple "image" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}
-{{- $health_port := tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-{{- if .Values.manifests.certificates }}
+{{/*
+Liveness: bin/_glance-live.py.tpl says why it is not a request to /healthcheck. It runs inside the container, so uwsgi's
+stats listen on 127.0.0.1 only and the kubelet does not need them.
+*/}}
+{{- define "livenessProbeTemplate" }}
+{{- $stats := .Values.conf.glance_api_uwsgi.uwsgi.stats | default "" | toString }}
+{{- if and $stats (not (regexMatch "^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)?:[0-9]+$" $stats)) }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.stats is %q. The liveness probe reads it, so it must be 127.0.0.1:<port> or 0.0.0.0:<port>, or null: then the probe asks /healthcheck alone and restarts glance-api while uploads hold every thread." $stats) }}
+{{- end }}
 exec:
-    command:
-    - python
-    - -c
-    - "import requests; r = requests.get('http://127.0.0.1:{{ $health_port }}{{ $health_path }}'); r.raise_for_status()"
-{{- else }}
-httpGet:
-  path: {{ $health_path }}
-  scheme: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-  port: {{ $health_port }}
+  command:
+    - python3
+    - /tmp/glance-live.py
+    - "http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}{{ tuple "image" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}"
+{{- if $stats }}
+    - "127.0.0.1:{{ regexFind "[0-9]+$" $stats }}"
 {{- end }}
 {{- end }}
 
@@ -257,7 +259,7 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "glance" "container" "glance_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
 {{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "readiness" "probeTemplate" (include "apiReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
-{{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "liveness" "probeTemplate" (include "probeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "liveness" "probeTemplate" (include "livenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           command:
             - /tmp/glance-api.sh
             - start
@@ -289,6 +291,10 @@ spec:
             - name: glance-bin
               mountPath: /tmp/glance-api.sh
               subPath: glance-api.sh
+              readOnly: true
+            - name: glance-bin
+              mountPath: /tmp/glance-live.py
+              subPath: glance-live.py
               readOnly: true
             - name: glance-etc
               mountPath: /etc/glance/glance-api.conf

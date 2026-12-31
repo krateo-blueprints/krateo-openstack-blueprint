@@ -485,6 +485,20 @@ Set `spec: {}` (or omit `componentValues.<name>`) to use the validated defaults.
 
 The commands that check the class are in the README section "Upgrading to 0.3.71 or later".
 
+### `componentValues.glance.conf.glance_api_uwsgi.uwsgi`: uploads side by side
+
+An upload or a download of an image holds one thread of glance-api to its last byte.
+
+| Field | Default | What it does |
+|---|---|---|
+| `threads` | `16` | Requests one process serves at the same time. When all are taken, further requests wait and glance-api is taken out of its Service until one ends; it is not restarted. |
+| `processes` | empty | Number of processes; empty takes `componentValues.glance.conf.glance.DEFAULT.workers` (`1`). One more costs about 240 MiB, of the container's 2 GiB. |
+| `chunked-input-limit` | `4194304` | Largest chunk of an upload in bytes, two bytes for its line end included. A client that sends larger ones gets an error. `python-glanceclient`, and so nova's snapshots, sends 1 MiB. |
+| `stats` | `127.0.0.1:1717` | Read by the liveness probe, in the container. `127.0.0.1:<port>`, `0.0.0.0:<port>` or null; anything else is refused. With null the probe asks `/healthcheck` alone, and uploads on every thread get the container restarted. |
+
+Any other uwsgi option can be added there. The liveness probe restarts glance-api when a thread is free and `/healthcheck` gets no answer,
+or when uwsgi itself does not answer.
+
 ## Upgrading an install that already uses OIDC
 
 Until the keystone chart gained `oidc.clientSecretRef` and `oidc.cryptoPassphraseRef`, the only
