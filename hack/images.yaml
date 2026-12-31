@@ -206,6 +206,30 @@ images:
     - linux/riscv64
     - linux/s390x
     digest: sha256:cc8dfc3346c62e18fef4a763004e6a4a09edbe23c2796b5a531bc416fea27439
+- image: docker.io/library/memcached:1.6.47-alpine3.25
+  registry: docker.io
+  repository: library/memcached
+  tag: 1.6.47-alpine3.25
+  tag_form: version
+  used_by:
+  - chart: memcached
+    rendered: defaults
+    keys:
+    - memcached
+  registry_facts:
+    observed: '2026-12-31'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/386
+    - linux/amd64
+    - linux/arm/v6
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    - linux/riscv64
+    - linux/s390x
+    digest: sha256:6cddaa7796e9322de7ca2778b48ed7878c51b6514acaa68773f3282a75c76f32
 - image: docker.io/nginx:1.30.9
   registry: docker.io
   repository: library/nginx
@@ -1234,23 +1258,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:482aca0f3580f079dc8b7118ed0df63137f45a9ff201f7b7fadaf653df504bf5
-- image: quay.io/airshipit/memcached:1.6.32
-  registry: quay.io
-  repository: airshipit/memcached
-  tag: 1.6.32
-  tag_form: version
-  used_by:
-  - chart: memcached
-    rendered: defaults
-    keys:
-    - memcached
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:387fd8d91c7e41eb2178715942dd6fd7974b8258b854972ebcdfeef637235a59
 - image: quay.io/airshipit/mistral:2026.1-ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/mistral
