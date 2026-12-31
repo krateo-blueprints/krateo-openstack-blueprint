@@ -56,9 +56,9 @@ images:
     cinder_volume: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
     cinder_volume_usage_audit: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
     cinder_db_purge: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    cinder_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    cinder_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     cinder_backup: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    cinder_backup_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    cinder_backup_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"

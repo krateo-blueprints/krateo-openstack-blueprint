@@ -709,10 +709,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:cd36a12cd06c91f2ab00466c84d52d95b1012af2de5812c211ad3cd8ef5ab9bb
-- image: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+- image: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
   registry: quay.io
   repository: airshipit/ceph-config-helper
-  tag: ubuntu_jammy_20.2.4-1-20260828
+  tag: ubuntu_noble_20.2.4-1-20261228
   tag_form: dated
   used_by:
   - chart: cinder
@@ -739,12 +739,12 @@ images:
     - nova_storage_init
     - nova_wait_for_computes_init
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:94296fae5de981a844da637564fa51faf9b5251995c88daebbfe5e3a8b5e0dab
+    digest: sha256:65d9524491431ed26ba3fef874789830634ece8c331515a68f693aff91445058
 - image: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/cinder

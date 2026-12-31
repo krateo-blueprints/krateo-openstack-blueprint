@@ -202,7 +202,7 @@ images:
     - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    ceph_config_helper: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    ceph_config_helper: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
     kubectl: docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830

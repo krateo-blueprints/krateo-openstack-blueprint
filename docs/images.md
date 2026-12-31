@@ -67,7 +67,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `ghcr.io/vexxhost/netoffload:v1.0.1` | version | VEXXHOST | yes | linux/amd64 | neutron (x) |
 | `quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d) |
 | `quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | blazar (d) |
-| `quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d), glance (d), gnocchi (x), libvirt (x), nova (d) |
+| `quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d), glance (d), gnocchi (x), libvirt (x), nova (d) |
 | `quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cinder (d) |
 | `quay.io/airshipit/cyborg:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | cyborg (d) |
 | `quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | designate (d) |
