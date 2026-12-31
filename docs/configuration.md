@@ -393,8 +393,9 @@ Notable per-component fields:
 
     **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
     trust. Heat creates one in the person's name for a stack, and in the upstream source so do Magnum (a
-    cluster), Mistral (a trigger) and Aodh (an alarm with a `trust+` action). @TRUST@ An install without
-    these services can set `conf.policy."identity:create_trust"` to `"!"`, which refuses trusts to everybody.
+    cluster), Mistral (a trigger) and Aodh (an alarm with a `trust+` action). Refusing trusts would
+    stop these. An install without them can set `"identity:create_trust": "!"` in `conf.policy`, which refuses
+    trusts to everybody.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.
