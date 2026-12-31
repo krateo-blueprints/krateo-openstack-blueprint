@@ -176,6 +176,12 @@ the check mounts read-only and has first on its PATH. Digests and versions are c
 | `docker.io/alpine/k8s:1.37.4` | `sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887` | kubectl v1.37.4, Python 3.14.11, bash 5.3.9 |
 | `docker.io/alpine/helm:3.22.2` | `sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca` | helm v3.22.2 |
 
+The orders are read only by this Job: there is no mode that takes them to another machine. For a test, make orders up on
+a kind cluster and give `--chart-dir <checkout>` for the charts of a checkout.
+
+`hack/validate-check-orders-render.py` (gate `validate-check-orders-render`) tests all of it on made-up orders, with one
+value planted in a field and one in a key. Neither may appear in what it prints.
+
 ## Open limits
 
 To be settled before the check is used on a cluster whose orders matter:
@@ -186,9 +192,3 @@ To be settled before the check is used on a cluster whose orders matter:
   project's registry. Both run in the Job, and `alpine/k8s` reads all orders.
 - **The look for namespaces that were not given.** Step 1 asks for the table of all orders, so the names and the
   metadata of every order reach the machine the wrapper runs on.
-
-The orders are read only by this Job: there is no mode that takes them to another machine. For a test, make orders up on
-a kind cluster and give `--chart-dir <checkout>` for the charts of a checkout.
-
-`hack/validate-check-orders-render.py` (gate `validate-check-orders-render`) tests all of it on made-up orders, with one
-value planted in a field and one in a key. Neither may appear in what it prints.
