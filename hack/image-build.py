@@ -26,6 +26,10 @@ the image it built:
   * User, Entrypoint, Cmd, WorkingDir and PATH are those of the image it replaces, and no Python package of that image is
     missing. Version differences are printed.
 
+`start` says who runs the image and what: `user` is the uid the chart sets, or `image` when the chart leaves the image's own
+user, and each of `commands` must exit 0 as that user, without network and on a read-only root file system. An entry that has
+to be built must have it; entries published before 2027-01-01 have none and are not built again.
+
 A published tag is never moved, so an entry whose target already pulls anonymously is neither rebuilt nor pushed, in both
 modes: a later commit upstream can't fail an image that is already out.
 """
@@ -83,7 +87,7 @@ def check(builds, run, mirrors=None):
         if missing:
             bad.append("%s: missing %s" % (where, ", ".join(missing)))
             continue
-        bad += check_common(b, where, seen, run)
+        bad += check_common(b, where, seen, run) + check_start(b, where)
         if minus:
             if not PINNED.match(str(b["from"])):
                 bad.append("%s: from is not pinned by digest: %s" % (where, b["from"]))
@@ -108,6 +112,32 @@ def check(builds, run, mirrors=None):
                 bad.append("%s: %s is not pinned by digest: %s" % (where, a, v))
         bad += ["%s: not a package requirement: %s" % (where, p) for p in b["packages"] if not PACKAGE.match(str(p))]
         bad += ["%s: not a Debian package name: %s" % (where, p) for p in b.get("system_packages") or [] if not DEB.match(str(p))]
+    return bad
+
+
+def check_start(b, where):
+    st = b.get("start")
+    if st is None:
+        return []
+    ok = (isinstance(st, dict) and set(st) == {"user", "commands"} and re.match(r"^(image|[0-9]+)$", str(st["user"]))
+          and isinstance(st["commands"], list) and st["commands"]
+          and all(isinstance(c, list) and c and all(isinstance(a, str) for a in c) for c in st["commands"]))
+    return [] if ok else ["%s: start needs a user (a uid, or image) and commands (lists of strings)" % where]
+
+
+def starts(b, image, run=None):
+    """Failures of the entry's start commands, each run as the user the chart gives the container."""
+    st = b.get("start")
+    if not st:
+        return ["%s: no start commands, so nothing shows that the image runs" % b["name"]]
+    run = run or (lambda *a: sh("docker", *a))
+    who = [] if str(st["user"]) == "image" else ["--user", "%s:%s" % (st["user"], st["user"])]
+    bad = []
+    for c in st["commands"]:
+        rc, out, err = run("run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp:mode=1777", *who, "--entrypoint", c[0], image, *c[1:])
+        print("   start as %s: %s -> exit %s" % (st["user"], " ".join(c), rc))
+        if rc != 0:
+            bad.append("%s: %s as user %s ended with %s: %s" % (b["name"], " ".join(c), st["user"], rc, (out + err).strip()[-400:]))
     return bad
 
 
@@ -295,6 +325,7 @@ def run_all(root, builds, publish):
                                    "package public once (package settings, Change visibility)" % (b["target"], status))
                         continue
                 local, fails = build(b, tmp)
+                fails = fails + starts(b, local)
                 bad += fails
                 if fails or not publish:
                     continue
@@ -334,6 +365,7 @@ def self_test():
     mg = dict(mu, deb={"bash"})
     good = {"config": {"User": "a", "PATH": "/p"}, "imports": {"cryptography"}, "project": "abcdef0 A commit", "pip": {"x": "1", "cryptography": "43"}}
     up = {"config": {"User": "a", "PATH": "/p"}, "imports": set(), "project": "abcdef0 A commit", "pip": {"x": "1"}}
+    st = {"user": 42424, "commands": [["a", "--help"]]}
     cases = [
         ("as it must be", check([ok], run), 0),
         ("the charts moved to the target", check([ok], {ok["target"]: None}), 0),
@@ -379,6 +411,13 @@ def self_test():
         ("another user", verify(ok, dict(good, config={"User": "root", "PATH": "/p"}), up), 1),
         ("a package lost", verify(ok, dict(good, pip={"cryptography": "43"}), up), 1),
         ("no package list", verify(ok, dict(good, pip={}), up), 1),
+        ("a start command", check([dict(ok, start=st)], run), 0),
+        ("a start command that is one string", check([dict(ok, start=dict(st, commands=["a --help"]))], run), 1),
+        ("a start user that is a name", check([dict(ok, start=dict(st, user="root"))], run), 1),
+        ("it starts", starts(dict(ok, start=st), "i", lambda *a: (0, "", "")), 0),
+        ("it does not start", starts(dict(ok, start=st), "i", lambda *a: (1, "", "no")), 1),
+        ("it starts only as root", starts(dict(ok, start=st), "i", lambda *a: (0 if "42424:42424" not in a else 1, "", "")), 1),
+        ("built without a start command", starts(ok, "i", lambda *a: (0, "", "")), 1),
         ("pip.txt forms", [] if pip_list("Foo_bar==1.2\nmasakari @ file:///tmp/masakari\n# c\n") ==
          {"foo-bar": "1.2", "masakari": "from source"} else ["x"], 0),
     ]
