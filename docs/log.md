@@ -13,6 +13,66 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.88.** The install installs 0.3.88, and the README says what it was run through.
+
+- **Now:** some fields of an order belong to the platform, for example images and the chart repository. Only the
+  umbrella's own controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them.
+  Roles that allow every action on every resource, such as `cluster-admin`, hold the right as well. This is on by
+  default in `openstack-capabilities` and applies only where `openstack-capabilities` is installed. README, "Fields that only the platform may set", lists the fields
+  and who may set each.
+- **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
+- Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
+  written as `True` or `False`; a key of `conf.horizon.local_settings.config.raw` is a Python name, alone or with
+  an index such as `["key"]`, and its value may span lines. libvirt's
+  `conf.dynamic_options.libvirt.listen_address` takes an address or a host name and `listen_interface` an interface
+  name; either may be empty. neutron's `network.interface.tunnel` takes an interface name (letters, digits, `_ . : -`,
+  at most 15) and `storage.ceph.sourceNamespace` a namespace name; both may stay empty. A longer value, a space or,
+  for the namespace, a capital never named an interface or a namespace, and is refused.
+- Horizon's `conf.horizon.local_settings.config.pwd_validator_regex` was written inside a Python `'...'` text, where a
+  doubled backslash was read as one; it is now taken as written, and the default, with single backslashes, is unchanged.
+- An order that is accepted today can be refused after the update if it sets or changes one of these fields without
+  the right.
+- **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields
+  today, bind `openstack-privileged-fields` for them. Images from other registries need the setting
+  `krateo-system/openstack-platform-limits`. During a version change, list the running version under
+  `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
+  an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
+  `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. An interface name
+  or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is one of these
+  fields.
+  After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
+  before any order is created. In our test on kind the policy refused 2 seconds after the first install and at once
+  after an update or going back; wait for the refusal rather than a number of seconds.
+- **Tested with:** kind (Kubernetes 1.36, one node), where core-provider does not serve the umbrella: the admission
+  check, accepted by the API server with no type-check warnings, about 60–70 ms for admission plus a server dry run of
+  a whole order; two updates of the policy, during which a refusal asked throughout never passed; the render-time check
+  and its ConfigMap in the component charts, and the umbrella's refusal; the orders of earlier versions. A `null` in
+  `componentValues` is kept by the API server as sent. Not measured: the refusal through core-provider's own render;
+  inside a customer's own platform (a virtual cluster per customer).
+
+- **Before:** the charts ran the openstack-helm images of 2026-11-17 (2026.1) and 2026-10-30 (MariaDB, Open vSwitch,
+  Selenium), built before the 2026.1 constraints moved keystonemiddleware to 12.1.1 (OSSA-2026-052) and before the
+  stable/2026.1 fixes for OSSA-2026-055 to -059 and -061. Our own builds (barbican, cloudkitty, masakari, ceilometer,
+  gnocchi) carried keystonemiddleware 12.1.0 as well; ironic's conductor ran nginx 1.13.3 (2017) (#617).
+- **Now:** `quay.io/airshipit/*` at `2026.1-ubuntu_noble-20261228` and `ubuntu_noble-20261228`; our own images at their
+  2026-12-29 rebuilds (#619, #623; keystonemiddleware 12.1.1 measured in each); ironic's nginx 1.30.9 (its conf passes
+  `nginx -t`) and dep_check on the noble kubernetes-entrypoint; octavia's openvswitch on noble; PowerDNS 4.9.21; the
+  ceph-config-helper at 20.2.4. `hack/openstack-constraints.yaml` pins requirements 0f83fba3 (the 12.1.1 bump) and the
+  inventory, versions and supply-chain notes are regenerated and re-measured.
+- **Left out:** OSSA-2026-060 (glance_store) has no 2026.1 release yet; the default glance store is not affected.
+  RabbitMQ 3.10.18 is out of support (#618).
+
+- **Before:** `blueprintContract` declared more than the chart and its companions do: CMP roles mapped to `admin`,
+  which sign-in never gives; reader roles without their condition; a realm (`org-realm`) nothing creates;
+  `tagging.remediation: true` with no template writing tags; usage dimensions (`flavor`, `volume_type`) and three
+  capacity metrics the usage collector does not send (the capacity calls are admin-only under the default policies,
+  which no chart here overrides). Reported by the CMP integration, read from source.
+- **Now:** `tenant-admin` and `org-admin` map to `member`; the reader roles say they apply only where a reader group is
+  configured for sign-in; `realmRef` is unset (the organisation's realm); `remediation: false` (here and in the order
+  defaults); the dimensions and the capacity metrics are gone.
+- **Still to do:** setting an instance's tags on the resources and carrying changes, and the back-channel logout switch,
+  as issues of their own; the two dimensions belong to the collector.
+
 - **Now:** chart scripts turn command tracing off around every command that carries a credential, as ks-user.sh
   already did.
 - **Also:** hack/validate-no-traced-secrets.py, a check in CI, keeps it that way.
