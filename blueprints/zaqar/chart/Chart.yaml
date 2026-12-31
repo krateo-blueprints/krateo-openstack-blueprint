@@ -18,7 +18,7 @@ name: zaqar
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/zaqar/
-icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/zaqar.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/9aa636fb1fd2f09700ffbd4268f869e4cc34168c/docs/icons/zaqar.png
 sources:
   - https://opendev.org/openstack/zaqar
   - https://github.com/krateo-blueprints/krateo-openstack-blueprint
