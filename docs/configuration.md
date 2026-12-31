@@ -369,6 +369,32 @@ Notable per-component fields:
     that signed the IdP's certificate, the token request went through; with an unrelated CA, or
     with no `caBundleRef`, mod_auth_openidc refused it (`SSL certificate problem: unable to get
     local issuer certificate`) and never reached the IdP.
+  - `oidc.memberLastingCredentials` (boolean, default `true`) — who may create application credentials,
+    EC2 credentials and one-time-password seeds in Keystone. `true` keeps Keystone's own rules: everybody,
+    each for themselves. `false` lets only administrators create them; everybody else is refused with HTTP
+    403. It needs no OIDC configuration.
+    ```yaml
+    spec:
+      componentValues:
+        keystone:
+          oidc:
+            memberLastingCredentials: false
+    ```
+    With `false` the chart adds four rules to Keystone's `policy.yaml`; a rule of the same name in
+    `conf.policy` wins:
+    ```yaml
+    "identity:create_application_credential": "rule:admin_required and user_id:%(user_id)s"
+    "identity:ec2_create_credential": "rule:admin_required"
+    "identity:create_credential": "rule:admin_required"
+    "identity:update_credential": "rule:admin_required"
+    ```
+    The rules cover creation and change. Existing credentials are not touched, and their owners can still
+    list and delete them. Changing the value rolls keystone-api.
+
+    **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
+    trust. Heat creates one in the person's name for a stack, and in the upstream source so do Magnum (a
+    cluster), Mistral (a trigger) and Aodh (an alarm with a `trust+` action). @TRUST@ An install without
+    these services can set `conf.policy."identity:create_trust"` to `"!"`, which refuses trusts to everybody.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.

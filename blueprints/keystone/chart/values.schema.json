@@ -107,6 +107,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "memberLastingCredentials": {
+          "type": "boolean",
+          "title": "Members may create lasting credentials",
+          "description": "Who may create application credentials, EC2 credentials and one-time-password seeds in Keystone. true, also when it is not set: everybody, each for themselves. false: administrators only. A rule of the same name in conf.policy wins."
         }
       },
       "additionalProperties": false
