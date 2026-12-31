@@ -1141,6 +1141,11 @@ kubectl -n team-a create rolebinding privileged-fields --clusterrole=openstack-p
   --serviceaccount=team-a:<account>
 ```
 
+To see beforehand which existing orders the new release's charts refuse, run `hack/check-orders-render.sh`
+(`hack/check-orders-render/README.md`). It renders the orders in a Job on their cluster and writes for each order and
+component `renders`, or the refused field paths with their rules, and no value of the order. An order that renders can
+still be refused by the live cluster; that page lists what the check does not cover.
+
 **The fields.** A path covers the field and everything below it; `*` stands for any one key. "anyone" means an integer
 value; "anyone may switch off" means `false`, while `true` is the platform's. The lists are `privilegedFields` in the
 values of `openstack-capabilities` and its `files/generated-fields.json`.
