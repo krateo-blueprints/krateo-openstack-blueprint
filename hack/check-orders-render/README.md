@@ -191,4 +191,5 @@ To be settled before the check is used on a cluster whose orders matter:
 - **The images.** The two third-party images above are pulled from docker.io by digest; there is no copy of them in this
   project's registry. Both run in the Job, and `alpine/k8s` reads all orders.
 - **The look for namespaces that were not given.** Step 1 asks for the table of all orders, so the names and the
-  metadata of every order reach the machine the wrapper runs on.
+  metadata of every order reach the machine the wrapper runs on. An annotation in that metadata, such as the one
+  `kubectl apply` stores, can hold the full order.
