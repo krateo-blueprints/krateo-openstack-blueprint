@@ -550,8 +550,8 @@ Not measured on a cluster yet (2026-11-18): see the README's "Monitoring" sectio
 ## `blueprintContract` (contract v2)
 
 The blueprint integration descriptor (published as the ConfigMap `<name>-blueprint-descriptor`, label `krateo.io/blueprint-descriptor`, data key `blueprintContract.yaml`). The v1 key `serviceContract` was retired in 0.3.76; a Composition created earlier still stores it and the render ignores it. Chart defaults are authoritative; deployments override
-only environment-specific fields (URLs, realm). All top-level keys are required:
-`version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
+only environment-specific fields (URLs, realm). An order sets the sections it changes and leaves the others out; the
+chart's values fill them in. The sections: `version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
 `tagging`, `ticketing`. `capabilities` is in the chart's values too, as a generated copy that a deployment cannot change.
 
 **Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own:

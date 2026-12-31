@@ -9,10 +9,14 @@ contract's own validator (krateo-platformops/blueprint-contract) is the authorit
   2. no capability asks for a verb outside the contract's list;
   3. with publicEndpoints on, no descriptor address is a placeholder and each is on the installation's domain;
   4. an address set by the deployment is published unchanged, and console.url wins for the deep link;
-  5. without a public address the descriptor is the stanza, unchanged (the positive control of 3).
+  5. without a public address the descriptor is the stanza, unchanged (the positive control of 3);
+  6. an order may carry one address of the contract alone: the schema asks for no neighbour in blueprintContract, its sso
+     and its sso.logout (the chart's values hold them, 1), and such an order renders the stanza with that one address.
 
 Usage: hack/validate-blueprint-contract.py [repo-root]
 """
+import copy
+import json
 import re
 import shutil
 import subprocess
@@ -93,6 +97,16 @@ with tempfile.TemporaryDirectory() as td:
                    "logout": {"backchannelLogoutUrl": "https://notexample.com/out"}}}
     got = addresses(descriptor(chart, {**PUBLIC, "blueprintContract": own}, td))
     check(got == ("https://own.test/{project}", want[1], "https://notexample.com/out"), f"a deployment's own addresses stay: {got}")
+
+    print("one address alone:")
+    one = {"sso": {"logout": {"backchannelLogoutUrl": "https://horizon.own.test/out"}}}
+    node = json.loads((CHART / "values.schema.json").read_text())["properties"]["blueprintContract"]
+    for name in ("blueprintContract", "sso", "logout"):
+        node = node if name == "blueprintContract" else node["properties"][name]
+        check(not node.get("required"), f"the schema asks for no neighbour in {name}: {node.get('required')}")
+    want = copy.deepcopy(stanza)
+    want["sso"]["logout"].update(one["sso"]["logout"])
+    check(descriptor(chart, {"blueprintContract": one}, td) == want, "the descriptor is the stanza with that address")
 
 print(f"\n{len(bad)} problem(s)" if bad else "\nthe stanza is complete and the descriptor's addresses are the installation's")
 sys.exit(1 if bad else 0)

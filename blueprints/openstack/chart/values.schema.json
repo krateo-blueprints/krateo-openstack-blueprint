@@ -350,17 +350,6 @@
     },
     "blueprintContract": {
       "type": "object",
-      "required": [
-        "version",
-        "blueprint",
-        "identity",
-        "roleMapping",
-        "sso",
-        "usage",
-        "health",
-        "tagging",
-        "ticketing"
-      ],
       "additionalProperties": false,
       "properties": {
         "version": {
@@ -519,10 +508,6 @@
         },
         "sso": {
           "type": "object",
-          "required": [
-            "deepLink",
-            "logout"
-          ],
           "additionalProperties": false,
           "properties": {
             "deepLink": {
@@ -581,9 +566,6 @@
             },
             "logout": {
               "type": "object",
-              "required": [
-                "mode"
-              ],
               "additionalProperties": false,
               "properties": {
                 "mode": {

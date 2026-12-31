@@ -647,6 +647,30 @@ else
   # a client without kubectl's strict field check (for example a controller) gets what the API server prunes
   kept="$(k create --dry-run=server --validate=false -f "$W/os-undeclared.yaml" -o jsonpath='{.spec.credentials}{"|"}{.spec.components}{"|"}{.spec.componentValues.keystone.pod}' 2>&1 || true)"
   measure "spec.credentials|spec.components|spec.componentValues.keystone.pod of an order as the API server keeps them (core-provider's CRD, no field check)" "${kept:-nothing}"
+  # A merge patch that adds one address of the contract to an order without a contract: accepted, and nothing else
+  # differs. Compared leaf by leaf on the whole spec.
+  printf 'apiVersion: pfsmoke.krateo.io/%s\nkind: Openstack\nmetadata:\n  name: os-one\n  namespace: %s\nspec:\n  profile: identity\n' "$pv" "$NS" > "$W/os-one.yaml"
+  k create -f "$W/os-one.yaml" >/dev/null
+  k -n "$NS" get openstacks.pfsmoke.krateo.io os-one -o json > "$W/one-before.json"
+  out="$(k -n "$NS" patch openstacks.pfsmoke.krateo.io os-one --type=merge -p "$one" 2>&1)" && got=accepted || got="refused: ${out:0:300}"
+  row "core-provider's CRD: a merge patch adds one address of the contract to an order without one" accepted "$got"
+  k -n "$NS" get openstacks.pfsmoke.krateo.io os-one -o json > "$W/one-after.json"
+  got="$(python3 - "$W/one-before.json" "$W/one-after.json" <<'EOF'
+import json
+import sys
+
+
+def leaves(x, path=""):
+    if isinstance(x, dict) and x:
+        return {k: v for a, b in x.items() for k, v in leaves(b, f"{path}.{a}").items()}
+    return {path: json.dumps(x)}
+
+
+a, b = (leaves(json.load(open(f))["spec"]) for f in sys.argv[1:])
+print(" ".join(k for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)) or "nothing")
+EOF
+)"
+  row "core-provider's CRD: that address is all that differs in the order's spec" ".blueprintContract.sso.logout.backchannelLogoutUrl" "$got"
 fi
 
 k delete clusterrolebinding pf-smoke-every-composition-verb pf-smoke-holder --ignore-not-found >/dev/null
