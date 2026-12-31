@@ -4,6 +4,7 @@
     hack/gen-image-inventory.py [repo-root]                    check, offline (per pull request)
     hack/gen-image-inventory.py [repo-root] --resolve          check, and re-ask every registry
     hack/gen-image-inventory.py [repo-root] --write            regenerate the two files
+    hack/gen-image-inventory.py --self-test                    the lag check judges a planted case, offline
     hack/gen-image-inventory.py [repo-root] --write --resolve  regenerate, re-asking every registry
         --max-load N   wait before each render until the 1-minute load average is below N
 
@@ -48,6 +49,11 @@ PINNING (#316, decided 2026-11-17; docs/supply-chain.md). Each image is pinned b
 "Pullable anonymously" means: with no credentials, as the kubelet pulls here, the registry serves the manifest in a
 type a current containerd accepts (not Docker Registry v1, #115), an index has a linux/amd64 entry, that entry's
 manifest resolves, and its config blob downloads. Layers are not fetched; that would be a pull.
+
+ONE BUILD PER LINE. Charts that pin the same repository on the same line (the tag with its build date or commit
+masked) must pin the same build: a bump that moves most charts and misses one leaves that one on the old build. With
+dated tags the older pin is named; two commit tags carry no order, so both sides are named. A different line (another
+OS base, another release series) is another decision and is not compared.
 
 Every image's registry namespace must have a publisher in hack/image-sources.yaml, and every entry there must match an
 image: where an image comes from is part of the inventory, so a new source is a decision someone writes down.
@@ -326,6 +332,72 @@ def source_of(image, sources):
     return best
 
 
+def build_line(image):
+    """((repository, masked tag), build) for a dated or commit tag, else None."""
+    host, repo, tag, digest = split_ref(image)
+    if digest or not tag:
+        return None
+    m = (re.search(r"(?<=[-_])20[0-9]{6}$", tag)
+         or re.search(r"(?:(?<=[-_])|^)[0-9a-f]{40}(?=[-_]|$)", tag))
+    if m is None:
+        return None
+    return (host + "/" + repo, tag[:m.start()] + "<build>" + tag[m.end():]), m.group()
+
+
+def lagging(usage):
+    """Failures for a repository line pinned at more than one build. usage: {image: {chart: ...}}."""
+    lines = {}
+    for image in usage:
+        found = build_line(image)
+        if found:
+            lines.setdefault(found[0], {})[found[1]] = (image, sorted(usage[image]))
+    out = []
+    for (repo, line), builds in sorted(lines.items()):
+        if len(builds) < 2:
+            continue
+        if all(len(b) == 8 for b in builds):
+            newest = max(builds)
+            for b in sorted(builds):
+                if b != newest:
+                    out.append("%s:%s: %s pin(s) the build %s while %s pin(s) the newer %s"
+                               % (repo, line, ", ".join(builds[b][1]), b, ", ".join(builds[newest][1]), newest))
+        else:
+            out.append("%s:%s is pinned at %d different builds: %s" % (repo, line, len(builds), "; ".join(
+                "%s by %s" % (b, ", ".join(builds[b][1])) for b in sorted(builds))))
+    return out
+
+
+def self_test():
+    client = "quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-"
+    point = "quay.io/airshipit/kubernetes-entrypoint:%s-ubuntu_noble"
+    clean = {
+        client + "20261228": {"glance": {}, "nova": {}},
+        # another OS base and another series are other lines, not an older build
+        "quay.io/airshipit/openstack-client:2026.1-ubuntu_jammy-20261018": {"octavia": {}},
+        "quay.io/airshipit/openstack-client:2025.2-ubuntu_noble-20260101": {"heat": {}},
+        point % ("a" * 40): {"glance": {}},
+        "quay.io/airshipit/memcached:1.6.32": {"keystone": {}},
+    }
+    cases = [
+        ("one build per line passes", clean, []),
+        ("a chart left on an older dated build fails, named",
+         dict(clean, **{client + "20261117": {"openstack-monitoring": {}}}),
+         ["openstack-monitoring pin(s) the build 20261117", "glance, nova pin(s) the newer 20261228"]),
+        ("a chart left on another commit fails, named",
+         dict(clean, **{point % ("b" * 40): {"ironic": {}}}),
+         ["2 different builds", "by ironic"]),
+    ]
+    bad = 0
+    for name, usage, want in cases:
+        got = lagging(usage)
+        ok = (got == []) if not want else (len(got) == 1 and all(w in got[0] for w in want))
+        print("%s: %s" % ("PASS" if ok else "FAIL", name))
+        if not ok:
+            bad += 1
+            print("      got %r" % got)
+    sys.exit(1 if bad else 0)
+
+
 def offline_entries(usage):
     entries = []
     for image in sorted(usage):
@@ -580,6 +652,7 @@ def main():
             failures.append("hack/image-sources.yaml: %s matches no image any chart runs; remove it" % s["prefix"])
 
     # Pinning, offline half: an immutable tag form, or a waiver that is in date.
+    failures += lagging(usage)
     today = datetime.datetime.now(datetime.timezone.utc).date()
     waivers, bad = load_waivers(today)
     failures += bad
@@ -682,4 +755,6 @@ def main():
                                          if RESOLVE else ""))
 
 
+if "--self-test" in FLAGS:
+    self_test()
 main()

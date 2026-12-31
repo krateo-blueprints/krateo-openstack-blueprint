@@ -1363,23 +1363,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:006ab783c428d8de498825a82a67247564477f65e605d69cf523be3a50ca8174
-- image: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
-  registry: quay.io
-  repository: airshipit/openstack-client
-  tag: 2026.1-ubuntu_noble-20261117
-  tag_form: dated
-  used_by:
-  - chart: openstack-monitoring
-    rendered: defaults
-    keys:
-    - ks_user
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:5316bc0f2955b670165743a10434238b79a52518b75bf987fc9ec6d2e83fcf43
 - image: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/openstack-client
@@ -1570,6 +1553,10 @@ images:
     - ks_user
     - octavia_health_manager_init
     - octavia_worker_init
+  - chart: openstack-monitoring
+    rendered: defaults
+    keys:
+    - ks_user
   - chart: placement
     rendered: defaults
     keys:

@@ -17,11 +17,11 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 
 ## Summary
 
-- **58 distinct images** across 39 published charts.
-- **By registry:** docker.io 8, ghcr.io 11, quay.io 39.
-- **Rendered at a chart's defaults:** 49. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
+- **57 distinct images** across 39 published charts.
+- **By registry:** docker.io 8, ghcr.io 11, quay.io 38.
+- **Rendered at a chart's defaults:** 48. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 41, commit 2, version 14, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 40, commit 2, version 14, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -89,8 +89,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | neutron (d) |
 | `quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | nova (d) |
 | `quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | octavia (d) |
-| `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | openstack-monitoring (d) |
-| `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), freezer (d), glance (d), gnocchi (d), heat (d), horizon (d), keystone (d), magnum (d), manila (d), mariadb (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), placement (d), powerdns (d), rabbitmq (d), skyline (d), tacker (d), watcher (d), zaqar (d) |
+| `quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), freezer (d), glance (d), gnocchi (d), heat (d), horizon (d), keystone (d), magnum (d), manila (d), mariadb (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), openstack-monitoring (d), placement (d), powerdns (d), rabbitmq (d), skyline (d), tacker (d), watcher (d), zaqar (d) |
 | `quay.io/airshipit/openvswitch:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | octavia (d), openvswitch (d) |
 | `quay.io/airshipit/osh-selenium:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | horizon (m) |
 | `quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | placement (d) |
