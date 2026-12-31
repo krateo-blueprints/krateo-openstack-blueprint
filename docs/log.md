@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **README for 0.3.89.** The install installs 0.3.89, and the README says what it was run through.
+
 - **README for 0.3.88.** The install installs 0.3.88, and the README says what it was run through.
 
 - **Now:** some fields of an order belong to the platform, for example images and the chart repository. Only the
