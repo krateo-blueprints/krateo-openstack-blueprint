@@ -72,6 +72,7 @@
     "virtType": false
   },
   "console": {
+    "horizonUrl": true,
     "label": false,
     "projectId": true,
     "requiresAcr": true,
