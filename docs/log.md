@@ -15,6 +15,16 @@ Curated history; release notes live in GitHub Releases.
 
 - **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
 
+- **Before:** the memcached chart ran `quay.io/airshipit/memcached:1.6.32` (memcached of October 2024 on Debian 12, linux/amd64
+  only), which OpenStack-Helm still names at b664a483. A Trivy 0.76.1 scan on 2026-12-31 found 7 CRITICAL and 63 HIGH.
+- **Now:** `docker.io/library/memcached:1.6.47-alpine3.25`: 0 CRITICAL and 3 HIGH in the same scan (the Debian 13 build of
+  1.6.47 has 53 HIGH), so the 7 allowlist entries are gone. Same user id (11211), entrypoint and SASL and TLS options;
+  also built for arm64 and others. The
+  chart's script, probes and security settings are unchanged. The toleration for `node-role.kubernetes.io/master` is
+  dropped, as upstream did.
+- **To act on:** an order that sets `images.tags.memcached` to the old repository is refused, unless the platform allows
+  that registry (README, fields that only the platform may set).
+
 - **Check a cluster's orders against a release before updating.** `hack/check-orders-render.sh` renders every
   `Openstack` order of the namespaces you name with a release's charts, in a Job on that cluster, and writes per order
   and component whether it renders, which fields are refused, or that it was not measured. No value of an order is
