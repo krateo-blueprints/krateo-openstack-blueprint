@@ -471,10 +471,8 @@ builds:
   - name: barbican
     from: quay.io/airshipit/barbican@sha256:5c57edd6aaa1d717d2492a7cb8d2e42e8a20c456b092825eb66e0e57dd2b6de7
     removes:
-      - libc-dev-bin
       - libc6-dev
       - libexpat1-dev
-      - libgcc-15-dev
       - libpython3-dev
       - libpython3.14-dev
       - linux-libc-dev
