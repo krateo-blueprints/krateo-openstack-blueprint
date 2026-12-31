@@ -440,6 +440,12 @@ Notable per-component fields:
   - `network.dashboard.service.annotations` — string map for cloud LB controls.
   - `network.node_port.port` — the port number with `type: NodePort` (default 31000). It must be free in the whole cluster.
   - `conf.horizon.local_settings.config.auth` — WebSSO overrides (preserve-unknown-fields).
+  - `conf.horizon.local_settings.config.cache_connect_timeout` and `cache_timeout` — time limits of
+    Horizon's memcached client, in seconds (defaults 2 and 3; fractions allowed, above 0): for opening
+    a connection, and for each send or receive on an open one. A request that runs into a limit answers
+    with an error instead of waiting; after a few failures a worker leaves memcached alone for 60 s, so
+    errors can last up to a minute after memcached is back. Written only with Django's `PyMemcacheCache`
+    as `cache_backend`; an order with its own `local_settings` template gets only what that template says.
   - `conf.horizon.local_settings.config.session_engine` — `django.contrib.sessions.backends.db`
     (default since this release): sessions live in Horizon's MariaDB, in the `django_session`
     table that the `horizon-db-sync` hook's `manage.py migrate` creates. Changing the engine
