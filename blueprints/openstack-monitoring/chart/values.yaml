@@ -33,7 +33,7 @@ images:
     # The Kubernetes distribution of the collector, not contrib: it holds the prometheus receiver and every processor this
     # chart uses, and none of contrib's ~200 other components. contrib 0.158.0 carried three CRITICAL CVEs in
     # github.com/rabbitmq/amqp091-go v1.12.0, through its RabbitMQ components (the image scan of 2026-11-18).
-    otel_collector: docker.io/otel/opentelemetry-collector-k8s:0.165.0
+    otel_collector: docker.io/otel/opentelemetry-collector-k8s:0.167.0
 
 labels:
   job:

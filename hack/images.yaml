@@ -234,10 +234,10 @@ images:
     - linux/riscv64
     - linux/s390x
     digest: sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
-- image: docker.io/otel/opentelemetry-collector-k8s:0.165.0
+- image: docker.io/otel/opentelemetry-collector-k8s:0.167.0
   registry: docker.io
   repository: otel/opentelemetry-collector-k8s
-  tag: 0.165.0
+  tag: 0.167.0
   tag_form: version
   used_by:
   - chart: openstack-monitoring
@@ -245,7 +245,7 @@ images:
     keys:
     - otel_collector
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -254,7 +254,7 @@ images:
     - linux/ppc64le
     - linux/riscv64
     - linux/s390x
-    digest: sha256:ce55d0a38923c83120e4ba613fbdf446786652d2ce9f29d1cd7879e5d869829f
+    digest: sha256:53f16a8cca602d54c74f5f54da68911ee3a18c04a7ad3be7ef8ec5877c50fa51
 - image: docker.io/powerdns/pdns-auth-49:4.9.21
   registry: docker.io
   repository: powerdns/pdns-auth-49
