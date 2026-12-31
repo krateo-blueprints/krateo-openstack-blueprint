@@ -98,5 +98,6 @@ change happens at the next successful sign-in; a person whom the mapping refuses
 
 On 2026-12-31, with blueprint 0.3.88 (Keystone 2026.1) on a kind cluster and Keycloak as the identity provider: each
 credential above except the Swift address was created by a member who had signed in through Keycloak, used, and used again
-after each kind of removal. The one-time-password seed was created but not tried as a sign-in. The Swift rows, and the advice on
-`identity:create_trust`, come from reading the chart and the upstream source.
+after each kind of removal. The one-time-password seed was created but not tried as a sign-in, and an application credential
+was tried with the provider disabled in Keystone, not deleted. The Swift rows, and the advice on `identity:create_trust`, come
+from reading the chart and the upstream source.
