@@ -1,0 +1,7 @@
+# MariaDB's backup claim had no user but its CronJob, so on a WaitForFirstConsumer class a fresh install with backups
+# on stopped after the first tier (#640).
+name: "A claim a CronJob mounts is also mounted at install"
+job: job-hooks
+order: 156
+run: |
+  python3 hack/validate-cron-claims.py .
