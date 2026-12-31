@@ -1367,6 +1367,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.gatewayClassName` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
+| `blueprintContract` | platform, its removal too; anyone: `ticketing.category`, `ticketing.subcategory`, `ticketing.routing.defaultPriority` |
 
 **When an order is placed.** `openstack-capabilities` refuses an `Openstack` object, or a component object (`Keystone`,
 `Nova` and the others), that sets or changes a field of the platform, unless the sender may `update`
@@ -1374,10 +1375,19 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
 `org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
-field as it is passes, and so does removing one: the chart's default then applies. `{}` passes, and so does the default
+field as it is passes, and so does removing one, outside `blueprintContract`: the chart's default then applies. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
 field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
 order that already holds such a value passes an update that leaves it as it is; the umbrella refuses it at render.
+
+**The integration declaration.** `blueprintContract` is the platform's as a whole: identity, role mapping, sign-in and
+sign-out addresses, usage, health, tagging, the help desk queue and every field a later version adds. Three fields of it
+stay open, the same ones `orderLimits` releases: `ticketing.category`, `ticketing.subcategory` and
+`ticketing.routing.defaultPriority`. Everything else in it is refused when it is set, changed or removed, also by
+replacing a section or the whole of it; `{}` in place of a section an order does not hold passes. An order that carries values the platform set can still be changed everywhere
+else, and in the three open fields. The list is `privilegedFields.openstackClosedFields`: a part of an `Openstack`
+object, and the paths below it that stay open. An account that adds an address of its own to an order, for example the
+sign-out address `blueprintContract.sso.logout.backchannelLogoutUrl`, needs the right above.
 
 **The umbrella's controller.** It holds the right by a ClusterRoleBinding that names its ServiceAccount exactly, never a
 namespace's group: `openstacks-v<version>` in the namespace core-provider runs in, `krateo-system` by default, where

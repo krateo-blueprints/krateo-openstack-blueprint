@@ -118,6 +118,23 @@
       },
       "description": "Paths of componentFields that hold switches: setting one to false passes, true is the platform's."
     },
+    "openstackClosedFields": {
+      "type": "object",
+      "propertyNames": {
+        "maxLength": 253,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^[A-Za-z0-9_-]+([.][A-Za-z0-9_-]+)*$"
+        }
+      },
+      "description": "Parts of an Openstack object, directly under spec, that only the platform may set, change or remove, except the dotted paths each lists."
+    },
     "openstackFields": {
       "type": "array",
       "uniqueItems": true,

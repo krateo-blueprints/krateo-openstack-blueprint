@@ -558,6 +558,9 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 `console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>` and
 `https://keystone.<baseDomain>`. An address you set to anything else is published as it is. Without a public address the
 placeholder remains. Set `blueprint.owner` and `ticketing.routing.queue` to names that exist where you install.
+
+**Who may set it.** The platform, except `ticketing.category`, `ticketing.subcategory` and
+`ticketing.routing.defaultPriority`, which are open to whoever may order. README, "Fields that only the platform may set".
 `identity.keycloak.client.realmRef` is unset by default, which means the organisation's realm; set it only for another realm.
 
 | Key | Shape | Purpose |

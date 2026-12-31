@@ -37,7 +37,7 @@ Neither object carries `helm.sh/resource-policy: keep`: turning the option off h
 {{- $component = append $component . -}}
 {{- end -}}
 {{- end -}}
-{{- $checks := include "privilegedFields.cel" (dict "component" $component "openstack" ($pf.openstackFields | default list) "defaults" $defaults "open" ($pf.componentOpenKeys | default dict) "off" ($pf.componentOffSwitches | default list)) | fromJsonArray -}}
+{{- $checks := include "privilegedFields.cel" (dict "component" $component "openstack" ($pf.openstackFields | default list) "defaults" $defaults "open" ($pf.componentOpenKeys | default dict) "off" ($pf.componentOffSwitches | default list) "closed" ($pf.openstackClosedFields | default dict)) | fromJsonArray -}}
 {{- if not $checks -}}
 {{- fail "privilegedFields.enabled is true but privilegedFields lists no field. List the fields, or remove your override so the chart default applies." -}}
 {{- end -}}
@@ -102,15 +102,23 @@ spec:
     - name: holder
       expression: "authorizer.group('approvals.openstack.krateo.io').resource('privilegedfields').namespace(object.metadata.namespace).name(object.metadata.name).check('update').allowed()"
   validations:
-    {{- range $checks }}
+    {{- range $check := $checks }}
+    {{- with $check }}
     # {{ .path }}
     - expression: {{ printf "variables.same || (%s) || variables.holder" .expression | quote }}
       {{- if eq .scope "component" }}
       message: {{ printf "Only the platform may set or change %s (in an Openstack object: spec.componentValues.<component>.%s; in a component object: spec.%s). It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole %s)." .path .path .path $name | quote }}
+      {{- else if eq .scope "closed" }}
+      {{- $except := "" }}
+      {{- range $i, $f := .open }}
+      {{- $except = printf "%s%sspec.%s.%s" $except (ternary ", except " ", " (eq $i 0)) $check.path $f }}
+      {{- end }}
+      message: {{ printf "Only the platform may set or change spec.%s of an Openstack object%s. Removing a field of it is a change. It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole %s)." .path $except $name | quote }}
       {{- else }}
       message: {{ printf "Only the platform may set or change spec.%s of an Openstack object. It needs the right to update privilegedfields.approvals.openstack.krateo.io (ClusterRole %s)." .path $name | quote }}
       {{- end }}
       reason: Forbidden
+    {{- end }}
     {{- end }}
 ---
 apiVersion: admissionregistration.k8s.io/v1

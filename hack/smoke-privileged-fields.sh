@@ -377,6 +377,138 @@ upd "$W/u-removed.yaml" "profile: identity"
 row "plain removes the listed field" allowed "$(try plain replace "$W/u-removed.yaml")"
 k -n "$NS" delete openstack os --wait=false >/dev/null
 
+# blueprintContract, the platform's as a whole but for the fields openstackClosedFields leaves open. The orders carry the
+# contract of the umbrella's values.yaml, so that they are valid where the cluster serves the umbrella's own schema; a
+# value that schema refuses before the policy is asked counts as refused too.
+refused() { # refused|allowed|error for a request that the schema or the policy refuses
+  local out
+  if out="$("$@" 2>&1)"; then echo allowed; return; fi
+  case "$out" in
+    *"Only the platform may set or change spec.blueprintContract"*) echo refused ;;
+    *"is invalid:"*) echo refused ;;
+    *) echo "error: ${out:0:200}" ;;
+  esac
+}
+contract() { # <file> <name> <python that changes the spec `s` with the contract `c` in it>
+  python3 - "$ROOT/blueprints/openstack/chart/values.yaml" "$1" "$OS_V" "$NS" "$2" "$3" <<'EOF'
+import sys
+import yaml
+values, out, version, ns, name, change = sys.argv[1:]
+c = yaml.safe_load(open(values))["blueprintContract"]
+c.pop("capabilities")
+c["blueprint"].pop("description", None)
+for item in c["roleMapping"] + c["usage"]["metrics"]:
+    item.pop("description", None)
+c["sso"]["logout"]["backchannelLogoutUrl"] = "https://horizon.example.com/platform/"
+s = {"profile": "identity", "blueprintContract": c}
+exec(change)
+yaml.safe_dump({"apiVersion": f"composition.krateo.io/{version}", "kind": "Openstack",
+                "metadata": {"name": name, "namespace": ns}, "spec": s}, open(out, "w"))
+EOF
+}
+cat <<EOF | k apply -f - >/dev/null
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pf-smoke-job
+  namespace: $NS
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: openstack-privileged-fields
+subjects:
+  - kind: ServiceAccount
+    namespace: $NS
+    name: pf-smoke-job
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pf-smoke-job-orders
+  namespace: $NS
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: pf-smoke-every-composition-verb
+subjects:
+  - kind: ServiceAccount
+    namespace: $NS
+    name: pf-smoke-job
+EOF
+JOB="system:serviceaccount:$NS:pf-smoke-job"
+contract "$W/bc.yaml" bc ""
+row "plain creates an order with the platform's contract" refused "$(refused k create --dry-run=server --as plain -f "$W/bc.yaml")"
+row "an account bound to the right in the namespace creates it" allowed "$(try "$JOB" create "$W/bc.yaml")"
+row "the umbrella's controller creates it" allowed "$(try "$SA" create "$W/bc.yaml")"
+measure "the contract's refusal as kubectl shows it" "$(k create --dry-run=server --as plain -f "$W/bc.yaml" 2>&1 || true)"
+for v in null '""' '[]' '"x"'; do
+  { printf 'apiVersion: composition.krateo.io/%s\nkind: Openstack\nmetadata:\n  name: bc-empty\n  namespace: %s\nspec:\n' "$OS_V" "$NS"
+    printf '  profile: identity\n  blueprintContract:\n    sso: %s\n' "$v"; } > "$W/bc-empty.yaml"
+  got="$(refused k create --dry-run=server --as plain -f "$W/bc-empty.yaml")"
+  # Where the schema declares the field, the API server drops a null of a new order before the policy sees it: nothing is
+  # set then, which is the other good answer. The stored contract says which it was.
+  if [ "$v" = null ] && [ "$got" = allowed ]; then
+    kept="$(k create --dry-run=server --as plain -f "$W/bc-empty.yaml" -o jsonpath='{.spec.blueprintContract}' 2>&1 || true)"
+    measure "blueprintContract.sso null in a new order: the contract as the API server stores it" "${kept:-absent}"
+    [ "$kept" = "{}" ] && got=refused
+  fi
+  row "plain creates an order with blueprintContract.sso $v (null: refused, or dropped with nothing stored)" refused "$got"
+done
+# One address of the contract alone, and the open fields alone. A schema that wants their neighbours refuses these
+# whoever sends them: then the rows are measured, not decided.
+one='{"spec":{"blueprintContract":{"sso":{"logout":{"backchannelLogoutUrl":"https://horizon.example.com/auth/backchannel-logout/"}}}}}'
+three='{"spec":{"blueprintContract":{"ticketing":{"category":"network","subcategory":"change","routing":{"defaultPriority":"high"}}}}}'
+patch() { # <identity> <order> <merge patch> [kubectl arguments...]
+  local who="$1" name="$2" body="$3"
+  shift 3
+  k -n "$NS" patch openstack "$name" --type=merge --dry-run=server --as "$who" -p "$body" "$@"
+}
+obj "$W/bare.yaml" "$OS_V" Openstack bc-bare "profile: identity"
+k create --as plain -f "$W/bare.yaml" >/dev/null
+row "plain adds one address of the contract to an order without one" refused "$(refused patch plain bc-bare "$one")"
+if patch holder bc-bare "$one" >/dev/null 2>&1; then
+  row "an account bound to the right adds it later" allowed "$(refused patch "$JOB" bc-bare "$one")"
+  row "the umbrella's controller adds it later" allowed "$(refused patch "$SA" bc-bare "$one")"
+  row "plain sets the three open fields alone" allowed "$(refused patch plain bc-bare "$three")"
+  got="$(patch plain bc-bare "$three" -o json 2>/dev/null | python3 -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["spec"], sort_keys=True))' || true)"
+  measure "the order with the three open fields as the API server would store it" "$got"
+  obj "$W/bc-one.yaml" "$OS_V" Openstack bc-one "$(printf 'profile: identity\nblueprintContract:\n  sso:\n    logout:\n      backchannelLogoutUrl: https://horizon.example.com/auth/backchannel-logout/')"
+  row "plain creates an order with one address of the contract" refused "$(refused k create --dry-run=server --as plain -f "$W/bc-one.yaml")"
+  row "an account bound to the right creates it" allowed "$(try "$JOB" create "$W/bc-one.yaml")"
+  k create --as "$JOB" -f "$W/bc-one.yaml" >/dev/null
+  row "plain sets the three open fields beside that address" allowed "$(refused patch plain bc-one "$three")"
+  row "plain changes that address" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":{"sso":{"logout":{"backchannelLogoutUrl":"https://other.example.com/"}}}}}')"
+  row "plain removes that address (null in a merge patch)" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":null}}')"
+else
+  measure "one address of the contract alone, sent by the holder" "$(patch holder bc-bare "$one" 2>&1 | head -c 900 || true)"
+fi
+# An order that holds the platform's contract already.
+k create --as holder -f "$W/bc.yaml" >/dev/null
+bc() { refused patch plain bc "{\"spec\":{\"blueprintContract\":$1}}"; }
+row "held already: plain changes another field" allowed "$(refused patch plain bc '{"spec":{"enabled":["keystone","horizon"]}}')"
+row "held already: plain changes labels and annotations" allowed "$(refused patch plain bc '{"metadata":{"labels":{"a":"b"},"annotations":{"c":"d"}}}')"
+row "held already: plain sets a finalizer" allowed "$(refused patch plain bc '{"metadata":{"finalizers":["smoke.example.com/x"]}}')"
+row "held already: plain changes the three open fields" allowed "$(refused patch plain bc "$three")"
+row "held already: plain changes ticketing.routing.queue" refused "$(bc '{"ticketing":{"routing":{"queue":"other"}}}')"
+for section in version blueprint identity roleMapping sso usage health tagging; do
+  row "held already: plain removes $section (null in a merge patch)" refused "$(bc "{\"$section\":null}")"
+  row "held already: plain sets $section to []" refused "$(bc "{\"$section\":[]}")"
+  row "held already: plain sets $section to \"\"" refused "$(bc "{\"$section\":\"\"}")"
+done
+row "held already: plain removes the contract (null in a merge patch)" refused "$(bc null)"
+for change in 's["blueprintContract"] = {"ticketing": c["ticketing"]}' 'c["sso"] = {"deepLink": c["sso"]["deepLink"], "logout": {"mode": "oidc-backchannel", "backchannelLogoutUrl": "https://other.example.com/"}}' \
+  'c["usage"]["interval"] = "9m"' 'c["roleMapping"] = c["roleMapping"][:1]' 'c["tagging"]["remediation"] = True' 'c["health"]["interval"] = "9m"' 'c["identity"]["keycloak"]["client"]["clientId"] = "other"' \
+  'c["blueprint"]["owner"] = "other"'; do
+  contract "$W/bc-put.yaml" bc "$change"
+  row "held already: plain replaces the order with $change" refused "$(refused k replace --dry-run=server --as plain -f "$W/bc-put.yaml")"
+done
+contract "$W/bc-put.yaml" bc 's["enabled"] = ["keystone"]'
+row "held already: plain replaces the order, the contract as it is" allowed "$(refused k replace --dry-run=server --as plain -f "$W/bc-put.yaml")"
+row "held already: the holder changes it" allowed "$(refused patch holder bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
+row "held already: the umbrella's controller changes it" allowed "$(refused patch "$SA" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
+row "held already: an account of the controller's name in another namespace changes it" refused "$(refused patch "$SA_OTHER" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
+k -n "$NS" delete openstack bc bc-bare bc-one --ignore-not-found --wait=false >/dev/null
+
 for f in "$ROOT"/hack/fixtures/privileged-fields/*.yaml; do
   b="$(basename "$f" .yaml)"
   obj "$W/mp-$b.yaml" "$OS_V" Openstack "mp-${b//./-}" "$(grep -v '^#' "$f")"

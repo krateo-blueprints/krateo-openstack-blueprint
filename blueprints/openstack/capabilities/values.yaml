@@ -341,6 +341,15 @@ privilegedFields:
   # Maps of switches below componentFields that anybody may turn off (false); turning one on is the platform's.
   componentOffSwitches:
     - manifests
+  # Parts of an `Openstack` object, directly under spec, that are the platform's as a whole: each lists the dotted paths
+  # below it that anybody may set. Every other field of the part is refused, one added to the schema later included, and
+  # so is removing one. The fields released here are the ones orderLimits.allowedFields releases of the same part;
+  # hack/validate-privileged-fields.py fails when the two differ.
+  openstackClosedFields:
+    blueprintContract:
+      - ticketing.category
+      - ticketing.subcategory
+      - ticketing.routing.defaultPriority
   # Dotted paths under spec of an `Openstack` object.
   openstackFields:
     - ociRepo
