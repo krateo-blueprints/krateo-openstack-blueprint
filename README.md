@@ -2749,6 +2749,7 @@ below. The
 orchestrator also carries a `blueprintContract` v2 stanza (the v1 `serviceContract` key was retired in 0.3.76; a Composition created earlier
 still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
+Events and alerts of the OpenStack services are not provided: nothing records them as `Event` objects on the instance.
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
 

@@ -549,10 +549,22 @@ only environment-specific fields (URLs, realm). All top-level keys are required:
 `version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
 `tagging`, `ticketing`. `capabilities` is in the chart's values too, as a generated copy that a deployment cannot change.
 
-**Addresses.** `sso` addresses under `*.example.com` are placeholders. The descriptor replaces them with the installation's own:
-`console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>` and
-`https://keystone.<baseDomain>`. An address you set to anything else is published as it is. Without a public address the
-placeholder remains. Set `blueprint.owner` and `ticketing.routing.queue` to names that exist where you install.
+**Addresses.** `sso` addresses under `*.example.com` are placeholders in the values and are never published. The descriptor
+replaces them with the installation's own, and leaves out a link it has no address for:
+
+- `sso.deepLink`: `console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected,
+  `https://horizon.<baseDomain>/auth/switch/{project}/`;
+- `sso.logout.backchannelLogoutUrl`: only with `publicEndpoints` on and Horizon selected.
+
+An address you set to anything else is published as it is. A descriptor without these two keys does not satisfy the contract
+v2 schema, which requires them: set the addresses where the platform needs a conforming one. The chart declares no step before
+the redirect (`preRedirect`): nothing rescopes a token. Set `blueprint.owner` and `ticketing.routing.queue` to names that exist
+where you install.
+
+**Events and alerts: none.** This blueprint records no `Event` of the OpenStack services on the instance, neither for events
+nor for alerts; health and usage are what the platform receives. The events the instance page shows are those of the
+Composition itself. The optional `monitoring` component creates alert-provider `Alert` resources, which show on the portal's
+alerts page and are not recorded on the instance.
 `identity.keycloak.client.realmRef` is unset by default, which means the organisation's realm; set it only for another realm.
 
 | Key | Shape | Purpose |

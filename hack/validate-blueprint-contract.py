@@ -9,7 +9,10 @@ contract's own validator (krateo-platformops/blueprint-contract) is the authorit
   2. no capability asks for a verb outside the contract's list;
   3. with publicEndpoints on, no descriptor address is a placeholder and each is on the installation's domain;
   4. an address set by the deployment is published unchanged, and console.url wins for the deep link;
-  5. without a public address the descriptor is the stanza, unchanged (the positive control of 3).
+  5. a link is published only when its address is set: without one, no deepLink, no backchannelLogoutUrl and no
+     example.com address anywhere in the descriptor, the rest being the stanza's (the positive control of 3);
+  6. no token-rescope step is declared or published, also when an instance still holds the one earlier charts defaulted:
+     nothing performs it.
 
 Usage: hack/validate-blueprint-contract.py [repo-root]
 """
@@ -60,7 +63,11 @@ def descriptor(chart, values, td):
 
 def addresses(c):
     s = c["sso"]
-    return s["deepLink"]["urlTemplate"], s["deepLink"]["preRedirect"]["endpoint"], s["logout"]["backchannelLogoutUrl"]
+    return (s.get("deepLink") or {}).get("urlTemplate"), s["logout"].get("backchannelLogoutUrl")
+
+
+def pre_redirect(c):
+    return (c["sso"].get("deepLink") or {}).get("preRedirect")
 
 
 stanza = yaml.safe_load((CHART / "values.yaml").read_text())["blueprintContract"]
@@ -71,6 +78,8 @@ queue = ((stanza.get("ticketing") or {}).get("routing") or {}).get("queue") or "
 check(bool(re.fullmatch(r"[a-z0-9_-]{1,63}", queue)), f"ticketing.routing.queue is well formed: {queue!r}")
 verbs = {v for c in stanza.get("capabilities") or [] for r in c["rules"] for v in r["verbs"]}
 check(bool(verbs) and verbs <= VERBS, f"capabilities use the contract's verbs only: {sorted(verbs)}")
+pre = ((stanza.get("sso") or {}).get("deepLink") or {}).get("preRedirect") or {}
+check(pre.get("type") != "token-rescope", "no token-rescope step is declared")
 
 with tempfile.TemporaryDirectory() as td:
     chart = Path(td) / "chart"
@@ -82,17 +91,31 @@ with tempfile.TemporaryDirectory() as td:
         shutil.copytree(ROOT / "charts/helm-toolkit", chart / "charts/helm-toolkit", dirs_exist_ok=True)
 
     print("descriptor:")
-    check(descriptor(chart, {}, td) == stanza, "without public addresses it is the stanza, unchanged")
-    got = addresses(descriptor(chart, PUBLIC, td))
-    want = ("https://horizon.cloud.test/auth/switch/{project}/", "https://keystone.cloud.test/v3/auth/tokens",
-            "https://horizon.cloud.test/auth/backchannel-logout/")
-    check(got == want, f"with public addresses: {got}")
+    got = descriptor(chart, {}, td)
+    unset = yaml.safe_load(yaml.safe_dump(stanza))
+    del unset["sso"]["deepLink"]
+    del unset["sso"]["logout"]["backchannelLogoutUrl"]
+    check(got == unset, f"without public addresses it is the stanza without the two links: {got['sso']}")
+    check(not re.search(r"example[.]com", yaml.safe_dump(got)), "without public addresses no example address is published")
+    got = descriptor(chart, PUBLIC, td)
+    want = ("https://horizon.cloud.test/auth/switch/{project}/", "https://horizon.cloud.test/auth/backchannel-logout/")
+    check(addresses(got) == want, f"with public addresses: {addresses(got)}")
+    check(pre_redirect(got) is None, "no step before the redirect is published")
+    got = addresses(descriptor(chart, {"console": {"url": "https://console.test/x"}}, td))
+    check(got == ("https://console.test/x", None), f"console.url alone gives the deep link and no logout address: {got}")
     got = addresses(descriptor(chart, {**PUBLIC, "console": {"url": "https://console.test/x"}}, td))
-    check(got == ("https://console.test/x",) + want[1:], f"console.url wins for the deep link: {got[0]}")
+    check(got == ("https://console.test/x", want[1]), f"console.url wins for the deep link: {got[0]}")
     own = {"sso": {"deepLink": {"urlTemplate": "https://own.test/{project}"},
                    "logout": {"backchannelLogoutUrl": "https://notexample.com/out"}}}
     got = addresses(descriptor(chart, {**PUBLIC, "blueprintContract": own}, td))
-    check(got == ("https://own.test/{project}", want[1], "https://notexample.com/out"), f"a deployment's own addresses stay: {got}")
+    check(got == ("https://own.test/{project}", "https://notexample.com/out"), f"a deployment's own addresses stay: {got}")
+    stored = {"sso": {"deepLink": {"preRedirect": {"type": "token-rescope",
+                                                   "endpoint": "https://keystone.openstack.example.com/v3/auth/tokens"}}}}
+    for values in ({"blueprintContract": stored}, {**PUBLIC, "blueprintContract": stored}):
+        check(pre_redirect(descriptor(chart, values, td)) is None, "a stored token-rescope step is not published")
+    custom = {"type": "custom", "endpoint": "https://step.test/x"}
+    got = pre_redirect(descriptor(chart, {**PUBLIC, "blueprintContract": {"sso": {"deepLink": {"preRedirect": custom}}}}, td))
+    check(got == custom, f"a deployment's own custom step stays: {got}")
 
-print(f"\n{len(bad)} problem(s)" if bad else "\nthe stanza is complete and the descriptor's addresses are the installation's")
+print(f"\n{len(bad)} problem(s)" if bad else "\nthe stanza is complete and the descriptor publishes only the installation's addresses")
 sys.exit(1 if bad else 0)
