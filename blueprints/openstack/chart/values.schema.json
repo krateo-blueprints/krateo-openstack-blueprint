@@ -508,6 +508,10 @@
         },
         "sso": {
           "type": "object",
+          "required": [
+            "deepLink",
+            "logout"
+          ],
           "additionalProperties": false,
           "properties": {
             "deepLink": {
@@ -566,6 +570,9 @@
             },
             "logout": {
               "type": "object",
+              "required": [
+                "mode"
+              ],
               "additionalProperties": false,
               "properties": {
                 "mode": {
