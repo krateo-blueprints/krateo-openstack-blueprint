@@ -83,6 +83,11 @@
 {{- /* ha.enabled needs haTopology.minNodes nodes carrying the control-plane label (#309), refused here for the same
        reasons and with the same unmeasured case as the labels above. */ -}}
 {{- include "osh.requireHaNodes" (list $ $nodes) -}}
+{{- /* RabbitMQ 3.10 to 4.x (#618): refused while the old broker runs and messaging.replaceBroker is not set. Three named
+       reads per render, only with rabbitmq selected. */ -}}
+{{- if has "rabbitmq" $sel }}
+{{- include "osh.requireBrokerReplacement" (list $ $sel (include "osh.lookupNamed" (list $ "apps/v1" "StatefulSet" .Values.haTopology.messagingLegacyStatefulset) | fromJson) (include "osh.lookupNamed" (list $ "apps/v1" "StatefulSet" .Values.haTopology.messagingStatefulset) | fromJson) (include "osh.lookupNamed" (list $ "v1" "PersistentVolumeClaim" (printf "rabbitmq-data-%s-0" .Values.haTopology.messagingStatefulset)) | fromJson)) -}}
+{{- end }}
 {{- /* Selected components this render does NOT emit (their dependencies are not Ready yet, or their CRD
        is not served yet). While any remain, the ConfigMap openstack-install-pending below is emitted,
        and the CompositionDefinition's statusDataTemplate projects health Ready=False/Creating from its
@@ -322,18 +327,16 @@ data:
 {{- if and (has $c.name (list "keystone" "nova")) ($.Values.kogCredentials | default dict).enabled }}
 {{- $ov = mergeOverwrite (dict "kog_credentials" (dict "enabled" true)) (deepCopy $ov) }}
 {{- end }}
-{{- /* High availability (#309): the RabbitMQ host count to every component that builds a transport URL, and with
-       ha.enabled memcached's replicas and their list to every component that builds a memcache server list
-       (osh.haValues says what, and what it refuses). Off, with one RabbitMQ replica: nothing is passed. Merged UNDER
+{{- /* High availability (#309): with ha.enabled, memcached's replicas and their list to every component that builds a
+       memcache server list (osh.haValues says what, and what it refuses). Off: nothing is passed. Merged UNDER
        componentValues. hack/validate-ha-propagation.py renders this span. */ -}}
 {{- with include "osh.haValues" (list $ $c) | fromYaml }}
 {{- $ov = mergeOverwrite . (deepCopy $ov) }}
 {{- end }}
-{{- /* RabbitMQ cluster-operator (#309 H2b): with messaging.backend operator, the RabbitmqCluster to the rabbitmq chart,
-       its pods to every component that lists RabbitMQ hosts, and quorum queues to every component that builds a
-       transport URL (osh.messagingOperatorValues says what, and what it refuses). Chart mode: nothing. Merged UNDER
-       componentValues. hack/validate-messaging-operator.py renders this span. */ -}}
-{{- with include "osh.messagingOperatorValues" (list $ $c) | fromYaml }}
+{{- /* RabbitMQ 4.x (#309 H2b, #618): the broker's hosts to every component that lists them, and quorum queues to every
+       component that builds a transport URL, for both messaging backends (osh.messagingValues says what, and what it
+       refuses). Merged UNDER componentValues. hack/validate-messaging-operator.py renders this span. */ -}}
+{{- with include "osh.messagingValues" (list $ $c $sel) | fromYaml }}
 {{- $ov = mergeOverwrite . (deepCopy $ov) }}
 {{- end }}
 {{- /* Storage backend (#196, #308): a component that requires block-storage receives storage.backend as its

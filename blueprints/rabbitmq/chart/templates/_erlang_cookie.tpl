@@ -39,10 +39,10 @@ its peer has stopped, and it boots as the node that stopped last.
 {{- define "rabbitmq.erlang_cookie_values_name" -}}{{ printf "%s-erlang-cookie" .deployment_name }}{{- end -}}
 {{- define "rabbitmq.erlang_cookie_generated_name" -}}{{ printf "%s-erlang-cookie-generated" .deployment_name }}{{- end -}}
 
-{{/* The live StatefulSet as JSON ({} when there is none). The only lookup: hack/validate-credentials.py
-     replaces this expression with stand-in objects. */}}
+{{/* The live StatefulSet as JSON ({} when there is none): this broker's own (_broker.tpl), never the RabbitMQ 3.10 one,
+     with which it forms no cluster. */}}
 {{- define "rabbitmq.erlang_cookie_live" -}}
-{{- lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-rabbitmq" .deployment_name) | toJson -}}
+{{- include "rabbitmq.broker_live" . -}}
 {{- end -}}
 
 {{/* "" (normal), "hold", or fails (refused). Only meaningful with erlang_cookie_from. */}}

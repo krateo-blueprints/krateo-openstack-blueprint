@@ -29,6 +29,16 @@ cannot hold), and a username rendered by two charts gets one root passed to both
 
 {{- define "helm-toolkit.utils.transport_dropin_file" -}}88-transport.conf{{- end -}}
 
+{{/* (tuple $envAll $service): the drop-in Secret's name, <service>-transport, plus "-" and
+     endpoints.oslo_messaging.secret_suffix when set. The umbrella sets it to the hosts the URL lists (StatefulSet and
+     replica count, #618): under one fixed name a pod of the new release could start on the Secret the previous release
+     left, with the previous hosts, and nothing would restart it when External Secrets Operator writes the new URL. */}}
+{{- define "helm-toolkit.utils.transport_dropin_name" -}}
+{{- $envAll := index . 0 -}}{{- $service := index . 1 -}}
+{{- $suffix := ($envAll.Values.endpoints.oslo_messaging | default dict).secret_suffix -}}
+{{- printf "%s-transport%s" $service (ternary (printf "-%s" $suffix) "" (not (empty $suffix))) -}}
+{{- end -}}
+
 {{/* (tuple $envAll $user): "true" when endpoints.oslo_messaging.auth.<user>.passwordFrom names a root. */}}
 {{- define "helm-toolkit.utils.mq_from_root" -}}
 {{- $envAll := index . 0 -}}{{- $user := index . 1 -}}
@@ -97,7 +107,7 @@ cannot hold), and a username rendered by two charts gets one root passed to both
 {{- $envAll := .envAll -}}
 {{- $active := include "helm-toolkit.utils.transport_dropin_active" (tuple $envAll .entries) | fromJsonArray -}}
 {{- if $active }}
-{{- $name := printf "%s-transport" .service -}}
+{{- $name := include "helm-toolkit.utils.transport_dropin_name" (tuple $envAll .service) -}}
 {{- $sections := dict -}}
 {{- $keys := dict -}}
 {{- $store := "" -}}
@@ -163,7 +173,7 @@ spec:
 {{- define "helm-toolkit.snippets.transport_dropin_etc_source" -}}
 {{- $envAll := index . 0 -}}{{- $entries := index . 1 -}}{{- $service := index . 2 -}}
 {{- if (include "helm-toolkit.utils.transport_dropin_active" (tuple $envAll $entries) | fromJsonArray) -}}
-{{- dict "secret" (dict "name" (printf "%s-transport" $service)) | toJson -}}
+{{- dict "secret" (dict "name" (include "helm-toolkit.utils.transport_dropin_name" (tuple $envAll $service))) | toJson -}}
 {{- end -}}
 {{- end -}}
 
@@ -185,7 +195,7 @@ spec:
 {{- if (include "helm-toolkit.utils.transport_dropin_active" (tuple $envAll $entries) | fromJsonArray) }}
 - name: {{ printf "%s-transport" $service }}
   secret:
-    secretName: {{ printf "%s-transport" $service }}
+    secretName: {{ include "helm-toolkit.utils.transport_dropin_name" (tuple $envAll $service) }}
     defaultMode: 0444
 {{- end }}
 {{- end -}}

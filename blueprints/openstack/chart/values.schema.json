@@ -1585,7 +1585,7 @@
         "null"
       ],
       "title": "Messaging backend",
-      "description": "backend: chart (the rabbitmq chart's StatefulSet, the default) or operator (a RabbitmqCluster from krateo-blueprints/rabbitmq-operator-blueprint, fresh installs only, with quorum queues for every client). #309.",
+      "description": "backend: chart (the rabbitmq chart's StatefulSet, the default) or operator (a RabbitmqCluster from krateo-blueprints/rabbitmq-operator-blueprint, fresh installs only). Both run RabbitMQ 4.x with quorum queues for every client. replaceBroker: agrees to replace a RabbitMQ 3.10 broker. #309, #618.",
       "additionalProperties": false,
       "properties": {
         "backend": {
@@ -1594,6 +1594,11 @@
             "chart",
             "operator"
           ]
+        },
+        "replaceBroker": {
+          "type": "boolean",
+          "title": "Replace a RabbitMQ 3.10 broker",
+          "description": "Needed once, on an install that still runs RabbitMQ 3.10: agrees that a new, empty RabbitMQ 4.x broker takes its place. Requests under way between OpenStack services at that moment are lost; the old broker's volume stays. Without it the update is refused and changes nothing. #618."
         }
       }
     },

@@ -53,7 +53,6 @@
     "quay.io/airshipit/osh-selenium",
     "quay.io/airshipit/placement",
     "quay.io/airshipit/porthole-mysqlclient-utility",
-    "quay.io/airshipit/rabbitmq",
     "quay.io/airshipit/skyline",
     "quay.io/airshipit/swift",
     "quay.io/airshipit/tacker",

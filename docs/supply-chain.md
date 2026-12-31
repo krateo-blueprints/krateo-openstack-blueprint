@@ -59,7 +59,7 @@ Trivy 0.76.1, linux/amd64, run 44188443677.
   - `quay.io/airshipit/memcached:1.6.32`: 7.
   - Each of the four Kolla gnocchi images: 6.
 - **Past end of support** (Trivy's OS metadata): `nginx:1.13.3` (Debian 9), `xrally-openstack:2.0.0` (Ubuntu 18.04),
-  `airshipit/rabbitmq:3.10.18` and `-management` and `kubernetes-entrypoint:…-ubuntu_focal` (Ubuntu 20.04),
+  `kubernetes-entrypoint:…-ubuntu_focal` (Ubuntu 20.04),
   `docker:17.07.0` (Alpine 3.6) and `airshipit/docker:27.5.0` (Alpine 3.21).
 
 Since 2026-12-24 every `image_repo_sync` names `docker:29.10.2-cli` instead of the two Docker images above (#331).
@@ -85,6 +85,8 @@ merges.
   `ubuntu_noble-20261228`), which carries the stable/2026.1 fixes since 2026-11-17 and keystonemiddleware 12.1.1
   (OSSA-2026-052). The inventory and the allowlist were re-derived from the scan of the new references.
 - **rabbitmq:** `docker.io/rabbitmq:3.13-management` became `3.13.7-management`, which serves the same digest.
+- **RabbitMQ 4.3 (#618):** the broker, its Jobs and every rabbit-init run `docker.io/rabbitmq:4.3.9`, the newest patch of the
+  line OpenStack-Helm runs with OpenStack 2026.1. `airshipit/rabbitmq:3.10.18` (Ubuntu 20.04, past end of support) is gone.
 - **Kolla gnocchi:** since 2026-11-24 the chart runs our builds of the 4 images: the recorded, mirrored digests minus
   compile-time Debian packages (#454, `hack/image-build.yaml`). Their tags are dated, so the waivers are gone (#334).
 - **Overrides still work:** every image remains overridable per component through `componentValues` (`images.tags`),

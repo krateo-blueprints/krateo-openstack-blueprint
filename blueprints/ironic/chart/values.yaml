@@ -44,7 +44,7 @@ images:
     ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
     ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
     ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     ironic_api: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
     ironic_conductor: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
     ironic_pxe: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228

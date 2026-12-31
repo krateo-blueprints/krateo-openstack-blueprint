@@ -43,7 +43,7 @@ images:
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     watcher_db_sync: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
     db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228

@@ -40,7 +40,7 @@ TOOLKIT = os.path.join(ROOT, "charts", "helm-toolkit")
 # component -> its one-replica server, and the credential files its pod template hashes
 SERVERS = {
     "mariadb": ("mariadb-server", ("secret-dbadmin-password.yaml", "secret-sst-password.yaml", "secret-dbaudit-password.yaml")),
-    "rabbitmq": ("rabbitmq-rabbitmq", ("secret-rabbit-admin.yaml", "secret-erlang-cookie.yaml")),
+    "rabbitmq": ("openstack-rabbitmq", ("secret-rabbit-admin.yaml", "secret-erlang-cookie.yaml")),
 }
 fails = []
 

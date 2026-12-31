@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""messaging.backend operator: a RabbitmqCluster, its pods in every client's host list, quorum queues for every client,
-and chart mode unchanged (issue #309, phase H2b).
+"""RabbitMQ 4.x for both messaging backends: the broker, its pods in every client's host list, quorum queues for every
+client (issues #309 phase H2b, #618).
 
     hack/validate-messaging-operator.py [repo-root]
 
-With messaging.backend operator the rabbitmq chart renders a RabbitmqCluster (krateo-blueprints/rabbitmq-operator-
-blueprint) instead of its StatefulSet. The cluster-operator's RabbitMQ is 4.x (the chart pins rabbitmq:4.3.4), which
-refuses the transient non-exclusive queues oslo.messaging declares unless they are quorum queues, and refuses policies
-naming classic mirroring (ha-*). So operator mode is three changes that only work together: the broker, the clients'
-host lists, and the clients' queue settings.
+messaging.backend chart (the default) renders the rabbitmq chart's StatefulSet; operator renders a RabbitmqCluster
+(krateo-blueprints/rabbitmq-operator-blueprint) instead. Both run RabbitMQ 4.x, which refuses the transient non-exclusive
+queues oslo.messaging declares unless they are quorum queues, and refuses policies naming classic mirroring (ha-*). So
+each mode is three changes that only work together: the broker, the clients' host lists, and the clients' queue settings.
 
   1. THE LISTS ARE THE CHARTS'. haTopology.messagingQuorum is exactly the charts whose templates build a transport URL,
-     and haTopology.messagingOperator.name is the rabbitmq chart's operator.name default.
+     haTopology.messagingOperator.name is the rabbitmq chart's operator.name default, and both brokers, the clients'
+     rabbit-init image and the chart's cluster-wait image are RabbitMQ 4.x of one version.
   2. THE UMBRELLA SPECS. The lines of compositions.yaml that build a component's spec are rendered for every component:
-       a. chart mode (messaging absent, or backend chart): every spec equals the spec built without this block;
+       a. chart mode (messaging absent, or backend chart), with one and with three RabbitMQ replicas: rabbitmq gains
+          nothing (broker.replaceExisting with messaging.replaceBroker); every component in haTopology.messaging gains
+          hosts.default messagingService and statefulset {messagingStatefulset, N}; every one in messagingByService and
+          messagingScrape the hosts; every one in messagingQuorum quorum_queues, the settings of b, and secret_suffix
+          <statefulset>-<N>; nothing else moves. Without the rabbitmq component (profile identity) nothing moves at all;
        b. operator mode, with one and with three RabbitMQ replicas: rabbitmq gains operator {enabled, name}; every
           component in haTopology.messaging gains hosts.default <name>-nodes and statefulset {<name>-server, N}; every
           one in messagingByService gains the hosts; every one in messagingQuorum gains quorum_queues and
@@ -26,13 +30,14 @@ host lists, and the clients' queue settings.
      live cluster: no rabbitmqclusters CRD is refused, naming the blueprint; the chart-mode StatefulSet present is
      refused as not a fresh install; the CRD present and no StatefulSet renders. At its defaults it renders no
      RabbitmqCluster.
-  4. THE CLIENTS. Every chart in messagingQuorum is rendered with the operator spec:
+  4. THE CLIENTS. Every chart in messagingQuorum is rendered with the operator spec and with the chart spec:
        - every transport URL it renders lists exactly the cluster's pods (statefulset holders) or its headless Service;
        - every [oslo_messaging_rabbit] it renders has no rabbit_ha_queues true, and at least one has every
          messagingQuorumConf value;
        - a rabbit-init's RABBITMQ_AUXILIARY_CONFIGURATION, where one is still rendered, has no ha-* key and keeps
          message-ttl (in operator mode rabbit-init is replaced by topology resources, whose Policies
-         hack/validate-messaging-topology.py checks); the chart-mode render still carries ha-mode, unchanged.
+         hack/validate-messaging-topology.py checks);
+       - in chart mode, no <chart>-transport Secret is rendered or named without the suffix.
 
 Fails when helm or PyYAML is missing, and when any part finds nothing to check.
 """
@@ -199,16 +204,45 @@ def part1(uv, tmp):
         fail("1: the rabbitmq chart's operator.name is %r, the umbrella's haTopology.messagingOperator.name %r"
              % ((rv.get("operator") or {}).get("name"), topo["messagingOperator"]["name"]))
     counts["1"] = len(builds)
+    part1_versions(topo)
     return builds
 
 
 # --- 2 ---
+def version_of(image):
+    m = re.search(r":(\d+)\.(\d+)\.(\d+)(?:[-@].*)?$", str(image or ""))
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def part1_versions(topo):
+    """One RabbitMQ version, 4.x, in the server, the clients that administer it, and the operator's cluster."""
+    rv = yaml.safe_load(open(os.path.join(BP, "rabbitmq", "chart", "values.yaml")))
+    seen = {"rabbitmq images.tags.rabbitmq": rv["images"]["tags"].get("rabbitmq"),
+            "rabbitmq images.tags.scripted_test": rv["images"]["tags"].get("scripted_test"),
+            "rabbitmq operator.image": (rv.get("operator") or {}).get("image")}
+    for c in topo["messagingQuorum"]:
+        v = yaml.safe_load(open(os.path.join(BP, c, "chart", "values.yaml")))
+        tag = ((v.get("images") or {}).get("tags") or {}).get("rabbit_init")
+        if tag:
+            seen["%s images.tags.rabbit_init" % c] = tag
+    want = version_of(seen["rabbitmq images.tags.rabbitmq"])
+    if not want or want[0] < 4:
+        fail("1: the rabbitmq chart's server image %s is not a pinned RabbitMQ 4.x" % seen["rabbitmq images.tags.rabbitmq"])
+    for k, img in sorted(seen.items()):
+        if version_of(img) != want:
+            fail("1: %s is %s, not the server's version %s: one RabbitMQ version in the broker and in what administers it"
+                 % (k, img, ".".join(map(str, want or ()))))
+        if k != "rabbitmq images.tags.rabbitmq" and not str(img).endswith("-management"):
+            fail("1: %s is %s: only the -management image carries rabbitmqadmin" % (k, img))
+    counts["versions"] = len(seen)
+
+
 def spans():
     comp = open(os.path.join(UMBRELLA, "templates", "compositions.yaml")).read()
     start = comp.find("{{- $ov := ")
     ha = comp.find('include "osh.haValues"', start)
     ha_end = comp.find("{{- end }}", ha) if ha >= 0 else -1
-    op = comp.find('include "osh.messagingOperatorValues"', start)
+    op = comp.find('include "osh.messagingValues"', start)
     op_end = comp.find("{{- end }}", op) if op >= 0 else -1
     if min(start, ha, ha_end, op, op_end) < 0 or op < ha_end:
         return None, None
@@ -233,8 +267,8 @@ def part2(uv, tmp):
     names = [c["name"] for c in uv["components"]]
     base_span, op_span = spans()
     if base_span is None:
-        fail("2: compositions.yaml builds no spec through osh.messagingOperatorValues after the ha merge")
-        return None
+        fail("2: compositions.yaml builds no spec through osh.messagingValues after the ha merge")
+        return None, None
     u = stage(UMBRELLA, tmp, "umbrella")
     open(os.path.join(u, "templates", "zz-gate-mq-probe.yaml"), "w").write(
         '{{- $sel := splitList " " (include "osh.selected" (list $)) }}\n'
@@ -242,56 +276,74 @@ def part2(uv, tmp):
         '{{- end }}\n{{- range $c := .Values.components }}\n' + op_span +
         '\n# OPSPEC {{ $c.name }} {{ $ov | toJson }}\n{{- end }}\n')
     mq3 = {"rabbitmq": {"pod": {"replicas": {"server": 3}}}}
+    chart, svc = topo["messagingStatefulset"], topo["messagingService"]
+    nodes = "%s-nodes" % name
+    server = "%s-server" % name
+    # label: (values, operator mode, hosts, StatefulSet, replicas, what the rabbitmq component gains); None: nothing moves
     cases = {
-        "absent": {"profile": "full", "messaging": None},
-        "chart": {"profile": "full", "messaging": {"backend": "chart"}},
-        "op1": {"profile": "full", "messaging": {"backend": "operator"}},
-        "op3": {"profile": "full", "messaging": {"backend": "operator"}, "componentValues": mq3},
+        "absent": ({"profile": "full", "messaging": None}, False, svc, chart, 1, {}),
+        "chart1": ({"profile": "full", "messaging": {"backend": "chart"}}, False, svc, chart, 1, {}),
+        "chart3": ({"profile": "full", "messaging": {"backend": "chart"}, "componentValues": mq3}, False, svc, chart, 3, {}),
+        "replace": ({"profile": "full", "messaging": {"replaceBroker": True}}, False, svc, chart, 1,
+                    {"broker": {"replaceExisting": True}}),
+        "op1": ({"profile": "full", "messaging": {"backend": "operator"}}, True, nodes, server, 1,
+                {"operator": {"enabled": True, "name": name}}),
+        "op3": ({"profile": "full", "messaging": {"backend": "operator"}, "componentValues": mq3}, True, nodes, server, 3,
+                {"operator": {"enabled": True, "name": name}}),
+        "identity": ({"profile": "identity"}, None, None, None, None, None),
     }
     specs = {}
-    for k, v in cases.items():
-        s, err = probe(u, v)
+    for k, c in cases.items():
+        s, err = probe(u, c[0])
         if s is None:
             fail("2: the umbrella probe does not render with %s: %s" % (k, err.strip()[:300]))
-            return None
+            return None, None
         specs[k] = s
     for n in names:
-        for k in ("absent", "chart"):
-            if specs[k]["OP"].get(n) != specs[k]["BASE"].get(n):
-                fail("2a: in chart mode (%s) %s's spec changes: %s" % (k, n, json.dumps(specs[k]["OP"].get(n))[:200]))
-        for k, reps in (("op1", 1), ("op3", 3)):
+        for k, (_, operator, hosts, sts, reps, broker) in cases.items():
             want = specs[k]["BASE"].get(n) or {}
-            add = {}
-            om = {}
-            if n == "rabbitmq":
-                add["operator"] = {"enabled": True, "name": name}
-            if n in topo["messaging"]:
-                om["hosts"] = {"default": "%s-nodes" % name}
-                om["statefulset"] = {"name": "%s-server" % name, "replicas": reps}
-            if n in (topo.get("messagingByService") or []):
-                om["hosts"] = {"default": "%s-nodes" % name}
-            if n in topo["messagingQuorum"]:
-                om["quorum_queues"] = True
-                # Its service user (#309 C2): its entrypoint waits name its own User and Permission only.
-                om["operator"] = {"cluster": name, "serviceUser": n.replace("_", "-")}
-                # The umbrella writes this component's user projection when its rabbit-init runs (components[]
-                # rabbitmqInit and rabbitmqSecret not false; option 4), and passes the name the chart imports.
-                cc = next((c for c in uv["components"] if c["name"] == n), {})
-                if str(cc.get("rabbitmqInit")).lower() != "false" and str(cc.get("rabbitmqSecret")).lower() != "false":
-                    om["operator"]["userSecret"] = "%s-rabbitmq-topology-user" % n.replace("_", "-")
-                add["conf"] = {n: {"oslo_messaging_rabbit": topo["messagingQuorumConf"]}}
-            if om:
-                add["endpoints"] = {"oslo_messaging": om}
-            want = merged(want, add)
+            if operator is not None:
+                add = dict(broker) if n == "rabbitmq" else {}
+                om = {}
+                if n in topo["messaging"]:
+                    om["hosts"] = {"default": hosts}
+                    om["statefulset"] = {"name": sts, "replicas": reps}
+                if n in (topo.get("messagingByService") or []) + (topo.get("messagingScrape") or []):
+                    om["hosts"] = {"default": hosts}
+                if n in topo["messagingQuorum"]:
+                    om["quorum_queues"] = True
+                    if operator:
+                        # Its service user (#309 C2): its entrypoint waits name its own User and Permission only.
+                        om["operator"] = {"cluster": name, "serviceUser": n.replace("_", "-")}
+                        # The umbrella writes this component's user projection when its rabbit-init runs (components[]
+                        # rabbitmqInit and rabbitmqSecret not false; option 4), and passes the name the chart imports.
+                        cc = next((c for c in uv["components"] if c["name"] == n), {})
+                        if str(cc.get("rabbitmqInit")).lower() != "false" and str(cc.get("rabbitmqSecret")).lower() != "false":
+                            om["operator"]["userSecret"] = "%s-rabbitmq-topology-user" % n.replace("_", "-")
+                    else:
+                        om["secret_suffix"] = "%s-%d" % (sts, reps)
+                    add["conf"] = {n: {"oslo_messaging_rabbit": topo["messagingQuorumConf"]}}
+                if om:
+                    add["endpoints"] = {"oslo_messaging": om}
+                want = merged(want, add)
             if (specs[k]["OP"].get(n) or {}) != want:
-                fail("2b: with operator mode (%s) %s's spec is %s, want %s" % (
-                    k, n, json.dumps(specs[k]["OP"].get(n))[:300], json.dumps(want)[:300]))
+                fail("2%s: with %s %s's spec is %s, want %s" % (
+                    "b" if operator else "a", k, n, json.dumps(specs[k]["OP"].get(n))[:300], json.dumps(want)[:300]))
     counts["2"] = len(names)
     for label, vals, needle in (
             ("rabbit_ha_queues true in nova's componentValues",
              {"messaging": {"backend": "operator"},
               "componentValues": {"nova": {"conf": {"nova": {"oslo_messaging_rabbit": {"rabbit_ha_queues": True}}}}}},
              "rabbit_ha_queues is true"),
+            ("rabbit_ha_queues true in nova's componentValues, chart mode",
+             {"profile": "full",
+              "componentValues": {"nova": {"conf": {"nova": {"oslo_messaging_rabbit": {"rabbit_ha_queues": True}}}}}},
+             "rabbit_ha_queues is true"),
+            ("the RabbitMQ 3.10 broker's name in nova's componentValues, chart mode",
+             {"profile": "full",
+              "componentValues": {"nova": {"endpoints": {"oslo_messaging": {"statefulset": {
+                  "name": topo["messagingLegacyStatefulset"], "replicas": 1}}}}}},
+             "the RabbitMQ host list is the umbrella's"),
             ("a statefulset override in keystone's componentValues",
              {"messaging": {"backend": "operator"},
               "componentValues": {"keystone": {"endpoints": {"oslo_messaging": {"statefulset": {
@@ -305,7 +357,7 @@ def part2(uv, tmp):
     rc, _, _ = helm_template(u, "openstack-gate", {"messaging": {"backend": "kafka"}})
     if rc == 0:
         fail("2c: messaging.backend kafka renders; the schema must allow only chart and operator")
-    return specs["op3"]["OP"]
+    return specs["op3"]["OP"], specs["chart3"]["OP"]
 
 
 # --- 3 ---
@@ -373,64 +425,84 @@ def part3(uv, spec, tmp):
     if rc != 0 or any(d and d.get("kind") == "RabbitmqCluster" for d in yaml.safe_load_all(out)):
         fail("3: at its defaults the rabbitmq chart renders a RabbitmqCluster, or does not render")
     # The live-cluster refusals, with the lookups replaced by stand-ins.
-    tpl = os.path.join(r, "templates", "_operator.tpl")
-    orig = open(tpl).read()
-    sts = json.dumps({"metadata": {"name": "rabbitmq-rabbitmq"}})
+    tpls = [os.path.join(r, "templates", f) for f in ("_operator.tpl", "_broker.tpl")]
+    orig = {t: open(t).read() for t in tpls}
     crd = json.dumps({"metadata": {"name": "rabbitmqclusters.rabbitmq.com"}})
+    new_name, old_name = uv["haTopology"]["messagingStatefulset"], uv["haTopology"]["messagingLegacyStatefulset"]
 
-    def with_lookups(crd_json, sts_json):
-        """_operator.tpl with each lookup replaced by a raw-string constant: the live-cluster witness true, and the
-        CRD and the StatefulSet as the given JSON ({} for absent)."""
-        s = orig
+    def sts(n):
+        return json.dumps({"metadata": {"name": n}})
+
+    def with_lookups(crd_json, own_json, legacy_json):
+        """Both files with each lookup replaced by a raw-string constant: the live-cluster witness true, and the CRD and
+        the two StatefulSets as the given JSON ({} for absent)."""
         pats = (
             (r'lookup "apiextensions\.k8s\.io/v1" "CustomResourceDefinition" "" "compositiondefinitions\.core\.krateo\.io"',
              '`true`'),
             (r'lookup "apiextensions\.k8s\.io/v1" "CustomResourceDefinition" "" "rabbitmqclusters\.rabbitmq\.com" \| toJson',
              '`%s`' % crd_json),
-            (r'lookup "apps/v1" "StatefulSet" \.Release\.Namespace \(printf "%s-rabbitmq" \.deployment_name\) \| toJson',
-             '`%s`' % sts_json),
+            (r'lookup "apps/v1" "StatefulSet" \.Release\.Namespace \(include "rabbitmq\.broker_name" \.\) \| toJson',
+             '`%s`' % own_json),
+            (r'lookup "apps/v1" "StatefulSet" \.Release\.Namespace \(include "rabbitmq\.broker_legacy_name" \.\) \| toJson',
+             '`%s`' % legacy_json),
         )
+        done = dict(orig)
         for pat, rep in pats:
-            s, n = re.subn(pat, lambda _m: rep, s)
-            if n != 1:
+            hits = 0
+            for t in done:
+                done[t], n = re.subn(pat, lambda _m: rep, done[t])
+                hits += n
+            if hits != 1:
                 return False
-        if re.search(r"\blookup \"", s):
+        if any(re.search(r"\blookup \"", x) for x in done.values()):
             return False
-        open(tpl, "w").write(s)
+        for t, x in done.items():
+            open(t, "w").write(x)
         return True
 
-    for label, crd_json, sts_json, needle in (
-            ("no rabbitmqclusters CRD", "{}", "{}", "rabbitmq-operator-blueprint"),
-            ("the chart-mode StatefulSet present", crd, sts, "fresh installs"),
-            ("the CRD present and no StatefulSet", crd, "{}", None)):
-        if not with_lookups(crd_json, sts_json):
-            fail("3: the stand-in lookups could not replace every lookup in _operator.tpl; the refusals were not checked")
+    for label, crd_json, own, legacy, needle in (
+            ("no rabbitmqclusters CRD", "{}", "{}", "{}", "rabbitmq-operator-blueprint"),
+            ("the chart-mode StatefulSet present", crd, sts(new_name), "{}", "fresh installs"),
+            ("the RabbitMQ 3.10 StatefulSet present", crd, "{}", sts(old_name), "fresh installs"),
+            ("the CRD present and no StatefulSet", crd, "{}", "{}", None)):
+        if not with_lookups(crd_json, own, legacy):
+            fail("3: the stand-in lookups could not replace every lookup in _operator.tpl and _broker.tpl; the refusals "
+                 "were not checked")
             break
         rc, _, err = helm_template(r, "rabbitmq", spec)
         if needle is None and rc != 0:
             fail("3: %s is refused: %s" % (label, err.strip()[:200]))
         elif needle is not None and (rc == 0 or needle not in err):
             fail("3: %s must be refused naming %r; rc %d: %s" % (label, needle, rc, err.strip()[:200]))
-    open(tpl, "w").write(orig)
+    for t, x in orig.items():
+        open(t, "w").write(x)
     counts["3"] = True
 
 
 # --- 4 ---
-def part4(uv, specs_op, builds, tmp):
+def part4(uv, specs_op, builds, tmp, mode, sts, svc):
     topo = uv["haTopology"]
-    name = topo["messagingOperator"]["name"]
-    want_pods = sorted("%s-server-%d.%s-nodes.%s:5672" % (name, i, name, SUFFIX) for i in range(3))
-    want_svc = ["%s-nodes.%s:5672" % (name, SUFFIX)]
+    want_pods = sorted("%s-%d.%s.%s:5672" % (sts, i, svc, SUFFIX) for i in range(3))
+    want_svc = ["%s.%s:5672" % (svc, SUFFIX)]
     qconf = {k: str(v).lower() for k, v in topo["messagingQuorumConf"].items()}
     seen = {}
     for chart in sorted(topo["messagingQuorum"]):
-        w = stage(os.path.join(BP, chart, "chart"), tmp, "c-" + chart)
+        w = stage(os.path.join(BP, chart, "chart"), tmp, "c-%s-%s" % (mode, chart))
         rc, out, err = helm_template(w, chart + "-gate1234", specs_op.get(chart) or {})
         if rc != 0:
-            fail("4: %s does not render with the operator spec: %s" % (chart, err.strip()[:200]))
+            fail("4: %s does not render with the %s spec: %s" % (chart, mode, err.strip()[:200]))
             continue
         docs = [d for d in yaml.safe_load_all(out) if d]
-        LEDGER.check("%s (operator mode)" % chart, docs)
+        LEDGER.check("%s (%s mode)" % (chart, mode), docs)
+        if mode == "chart":
+            suffixed = "%s-transport-%s-3" % (chart.replace("_", "-"), sts)
+            if suffixed in out:
+                counts["suffix"] = counts.get("suffix", 0) + 1
+            named = [d["metadata"]["name"] for d in docs if d.get("kind") in ("Secret", "ExternalSecret")
+                     and "-transport" in d["metadata"]["name"]]
+            if [x for x in named if x != suffixed]:
+                fail("4: %s renders the transport Secret %s, want %s: under a fixed name a pod can start on the previous "
+                     "release's hosts" % (chart, named, suffixed))
         want = want_svc if chart in (topo.get("messagingByService") or []) else want_pods
         nurl = nsec = 0
         complete = False
@@ -474,12 +546,7 @@ def part4(uv, specs_op, builds, tmp):
         if not complete:
             fail("4: %s renders no [oslo_messaging_rabbit] with every quorum setting (%d section(s) seen)" % (chart, nsec))
         seen[chart] = (nurl, nsec)
-    # Chart mode keeps the policies as they were.
-    w = os.path.join(tmp, "c-nova")
-    rc, out, _ = helm_template(w, "nova-gate1234", {})
-    if rc == 0 and '\\"ha-mode\\"' not in out and '"ha-mode"' not in out:
-        fail("4: nova at its defaults no longer imports its ha-mode policy: chart mode must stay unchanged")
-    counts["4"] = seen
+    counts["4 " + mode] = seen
 
 
 # --- 5. the umbrella holds a component until its user projection exists (#309 H2 run 4, option 4) -----------------
@@ -542,12 +609,15 @@ def main():
         sys.exit(2)
     with tempfile.TemporaryDirectory() as tmp:
         builds = part1(uv, tmp)
-        specs = part2(uv, tmp)
+        specs, chart_specs = part2(uv, tmp)
         if specs is not None:
+            topo = uv["haTopology"]
+            name = topo["messagingOperator"]["name"]
             part3(uv, specs.get("rabbitmq") or {}, tmp)
-            part4(uv, specs, builds, tmp)
+            part4(uv, specs, builds, tmp, "operator", "%s-server" % name, "%s-nodes" % name)
+            part4(uv, chart_specs, builds, tmp, "chart", topo["messagingStatefulset"], topo["messagingService"])
         part5(tmp)
-    for k in ("1", "2", "3", "4", "5"):
+    for k in ("1", "versions", "2", "3", "4 operator", "4 chart", "suffix", "5"):
         if not counts.get(k):
             fail("part %s checked nothing" % k)
     for f in LEDGER.report():
@@ -556,11 +626,13 @@ def main():
         for f in failures:
             print("FAIL: " + f)
         sys.exit(1)
-    print("OK: messaging.backend operator: %d transport-URL charts listed; %d component specs (chart mode passes nothing, "
-          "operator mode moves only the broker and its clients); the RabbitmqCluster and its refusals; %d client chart(s) "
-          "list the cluster's pods and run quorum queues, their policies without ha-*; the umbrella holds a component until "
+    print("OK: RabbitMQ 4.x, both backends: %d transport-URL charts listed, %d image(s) of one version; %d component specs "
+          "(only the broker and its clients move, identity-only installs not at all); the RabbitmqCluster and its "
+          "refusals; %d + %d client chart renders list the broker's pods and run quorum queues, their policies without "
+          "ha-*, %d transport Secrets named after their hosts; the umbrella holds a component until "
           "its user projection exists, labelled (%d verdicts, lookup stood in); identity: %s" % (
-              counts["1"], counts["2"], len(counts["4"]), counts["5"], LEDGER.summary()))
+              counts["1"], counts["versions"], counts["2"], len(counts["4 operator"]), len(counts["4 chart"]),
+              counts["suffix"], counts["5"], LEDGER.summary()))
 
 
 main()

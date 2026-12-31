@@ -162,7 +162,7 @@ placement:
 powerdns:
 - powerdns
 rabbitmq:
-- rabbitmq
+- openstack-rabbitmq
 - rabbitmq-mgr-7b1733
 redis:
 - redis

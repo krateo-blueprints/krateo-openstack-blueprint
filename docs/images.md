@@ -17,11 +17,11 @@ The pinning policy and the scan's allowlist are in [supply-chain.md](supply-chai
 
 ## Summary
 
-- **58 distinct images** across 39 published charts.
-- **By registry:** docker.io 9, ghcr.io 11, quay.io 38.
-- **Rendered at a chart's defaults:** 49. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
+- **57 distinct images** across 39 published charts.
+- **By registry:** docker.io 10, ghcr.io 11, quay.io 36.
+- **Rendered at a chart's defaults:** 48. **Only with off-by-default manifests on:** 4. **Declared in `images.tags`, rendered by neither:** 5.
 - **Not pullable anonymously:** 0.
-- **Pinned by tag form:** dated 41, commit 2, version 14, digest 1. **Not pinned, waived:** 0.
+- **Pinned by tag form:** dated 41, commit 2, version 13, digest 1. **Not pinned, waived:** 0.
 - **Charts that run no image:** openstack, openstack-capabilities.
 
 "Pullable anonymously" was measured without credentials, as the kubelet pulls here: the manifest is served
@@ -53,7 +53,8 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `docker.io/otel/opentelemetry-collector-k8s:0.165.0` | version | OpenTelemetry project | yes | linux/amd64, linux/arm64, linux/ppc64le, linux/riscv64, linux/s390x | openstack-monitoring (d) |
 | `docker.io/powerdns/pdns-auth-49:4.9.21` | version | PowerDNS | yes | linux/amd64, linux/arm64 | powerdns (d) |
 | `docker.io/prom/mysqld-exporter:v0.12.1` | version | Prometheus project | yes | linux/amd64 | mariadb (x) |
-| `docker.io/rabbitmq:3.13.7-management` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), glance (m), heat (d), ironic (d), keystone (m), magnum (d), manila (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), tacker (d), trove (d), watcher (d) |
+| `docker.io/rabbitmq:4.3.9` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | rabbitmq (d) |
+| `docker.io/rabbitmq:4.3.9-management` | version | Docker Official Images | yes | linux/amd64, linux/arm/v7, linux/arm64/v8, linux/ppc64le, linux/riscv64, linux/s390x | aodh (d), barbican (d), blazar (d), ceilometer (d), cinder (d), cloudkitty (d), cyborg (d), designate (d), glance (m), heat (d), ironic (d), keystone (m), magnum (d), manila (d), masakari (d), mistral (d), neutron (d), nova (d), octavia (d), rabbitmq (d), tacker (d), trove (d), watcher (d) |
 | `docker.io/xrally/xrally-openstack:2.0.0` | version | OpenStack Rally project | yes | linux/amd64 | blazar (m), cinder (m), freezer (x), glance (m), heat (m), keystone (m), mistral (m), neutron (m), nova (m), octavia (x), trove (m), watcher (m), zaqar (x) |
 | `ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261229` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | barbican (d) |
 | `ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229` | dated | this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies) | yes | linux/amd64 | ceilometer (d) |
@@ -95,8 +96,6 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/osh-selenium:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | horizon (m) |
 | `quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | placement (d) |
 | `quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy` | commit | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mariadb (m) |
-| `quay.io/airshipit/rabbitmq:3.10.18` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | rabbitmq (d) |
-| `quay.io/airshipit/rabbitmq:3.10.18-management` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | rabbitmq (d) |
 | `quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | skyline (d) |
 | `quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | swift (d) |
 | `quay.io/airshipit/tacker:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | tacker (d) |
