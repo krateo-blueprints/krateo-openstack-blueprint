@@ -8,6 +8,10 @@ read openstack-viewer / openstack-operator / openstack-admin, matching neither t
 predefined roles nor any declared capability. A mapping keyed on roles that do not exist is as
 inert as a label naming a role that does not exist, and reads just as plausibly.
 
+It also checks what each entry is mapped to: sign-in federation gives `member` or `reader` only, so a `nativeRole` of
+`admin` (what the defaults said for tenant-admin and org-admin up to 0.3.88) or any other role declares a binding that
+nothing makes.
+
 This checks the chart's own declaration, not any deployment: the deployer's descriptor is merged
 over these defaults at install time and the CMP reads the merged values. The declaration is
 still worth protecting, because it is what a reader consults to learn which roles the service
@@ -69,6 +73,15 @@ allowed = roles | cap_names
 bad = [e.get("cmpRole") for e in mapping
        if isinstance(e, dict) and e.get("cmpRole") not in allowed]
 
+GIVEN = {"member", "reader"}
+never = [(e.get("cmpRole"), e.get("nativeRole")) for e in mapping
+         if isinstance(e, dict) and e.get("nativeRole") not in GIVEN]
+if never:
+    print(f"FAIL: {len(never)} roleMapping entry(ies) declare a role sign-in never gives (it gives member or reader)")
+    for cmp_role, native in never:
+        print(f"      {cmp_role!r} -> {native!r}")
+    sys.exit(1)
+
 if bad:
     print(f"FAIL: {len(bad)} roleMapping cmpRole name(s) match no CMP role or capability")
     for name in bad:
@@ -80,4 +93,4 @@ if bad:
     print("      capabilities: " + ", ".join(sorted(cap_names)))
     sys.exit(1)
 
-print(f"OK: all {len(mapping)} roleMapping entries name a real CMP role or capability")
+print(f"OK: all {len(mapping)} roleMapping entries name a real CMP role or capability and a role sign-in gives")
