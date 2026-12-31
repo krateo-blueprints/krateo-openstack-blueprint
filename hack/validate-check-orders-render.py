@@ -521,6 +521,41 @@ os.execv(%r, ["helm"] + a)
         rc, out, err = run(some, namespaces=("team-a",), path=d + os.pathsep + fake_path)
         check("3 a check that ended early after %s: exit 2, and the result says so" % name, rc == 2
               and out.splitlines()[-1].startswith("tool error: the check ended early"), out)
+    # A result cut off while it is written (no space, no memory): a python3 that writes these bytes and ends so.
+    INC = "INCOMPLETE: not every order was measured"
+    head = "check-orders-render: run validate1; charts x; bundle sha256 y; helm v3.22.2; z"
+    start = [head, "control: passed", "namespace fixtures: 2 orders", "fixtures/a read at v0-0-0",
+             "fixtures/a openstack renders", "fixtures/a keystone renders"]
+    all_orders = start + ["fixtures/b read at v0-0-0", "fixtures/b openstack renders"]
+    closing = ["note: \"renders\" means helm renders the charts.", "summary: 2 orders, 2 render, 0 refused, 0 not measured"]
+
+    def lines_of(x):
+        return "".join(y + "\n" for y in x)
+
+    def stub(text, end):
+        open(os.path.join(tmp, "stub.txt"), "w").write(text)
+        open(os.path.join(d, "python3"), "w").write("#!/bin/sh\ncat '%s'\n%s\n" % (os.path.join(tmp, "stub.txt"), end))
+        return run(some, namespaces=("team-a",), path=d + os.pathsep + fake_path)
+    rc, out, err = stub(lines_of(all_orders + closing), "exit 0")
+    check("3 the whole result of that python3 is left as it is", rc == 0 and out == lines_of(all_orders + closing), out)
+    for name, text, end in (
+            ("in the middle of an order, the process killed", lines_of(start[:-1]) + "fixtures/a keysto", "kill -9 $$"),
+            ("in the middle of an order, after a whole line", lines_of(start[:-1]), "exit 1"),
+            ("in the middle of an order, exit 0", lines_of(start[:-1]) + "fixtures/a keysto", "exit 0"),
+            ("after the last order, before the closing line", lines_of(all_orders), "exit 1"),
+            ("after the last order, before the closing line, exit 0", lines_of(all_orders), "exit 0"),
+            ("in the middle of the closing line", lines_of(all_orders + closing[:1]) + "summary: 2 orders, 2 ren", "exit 0"),
+            ("by a write error the check caught", lines_of(start[:-1] + [
+                "tool error: OSError", "fixtures/b not measured", "summary: 2 orders, 0 render, 0 refused, 2 not measured"]),
+             "exit 2")):
+        rc, out, err = stub(text, end)
+        check("3 a result cut off %s: INCOMPLETE first, exit 2, no order line, no closing sentence" % name,
+              rc == 2 and out.splitlines()[:2] == [INC, head] and not any(
+                  x.startswith(("fixtures/", "note:", "summary:")) for x in out.splitlines())
+              and out.splitlines()[-1].startswith("tool error: the check ended early"), out)
+    rc, out, err = stub("check-orders-ren", "exit 1")
+    check("3 a result cut off in its first line: INCOMPLETE, nothing of the cut line", rc == 2
+          and out.splitlines()[0] == INC and "check-orders-ren\n" not in out and len(out.splitlines()) == 2, out)
     open(os.path.join(d, "python3"), "w").write("#!/bin/sh\necho 'summary: 1 orders'; echo %s >&2; exit 0\n" % PLANT_V)
     rc, out, err = run(some, namespaces=("team-a",), path=d + os.pathsep + fake_path)
     check("3 text on the check's stderr: exit 2, said, not shown", rc == 2 and "wrote to stderr (withheld)" in out
@@ -697,8 +732,19 @@ if a[0] == "create":
         objs += new[:3]; save(); err("boom")
     if not dry:
         objs += new
-        if new[0]["kind"] == "Namespace" and S.get("intruder"):
-            objs.append({"kind": "RoleBinding", "metadata": {"name": "intruder", "namespace": new[0]["metadata"]["name"]}})
+        if new[0]["kind"] == "Namespace":
+            n = new[0]["metadata"]["name"]
+            # What Kubernetes makes itself in a new namespace.
+            objs += [{"kind": "ServiceAccount", "metadata": {"name": "default", "namespace": n}},
+                     {"kind": "ConfigMap", "metadata": {"name": "kube-root-ca.crt", "namespace": n}}]
+            if S.get("intruder"): objs.append({"kind": "RoleBinding", "metadata": {"name": "intruder", "namespace": n}})
+        for o in new:
+            if o["kind"] == "Job":
+                m = o["metadata"]; m["uid"] = "uid-of-the-job"
+                objs.append({"kind": "Pod", "metadata": {"name": m["name"] + "-abcde", "namespace": m["namespace"],
+                             "labels": m["labels"], "ownerReferences": [{"kind": "Job", "uid": m["uid"]}]}})
+                if S.get("late"):                  # something else, after the first look
+                    x = json.loads(json.dumps(S["late"])); x["metadata"]["namespace"] = m["namespace"]; objs.append(x)
         save()
 elif a[0] == "delete":
     if S.get("stuck"): err("timed out")
@@ -713,11 +759,17 @@ elif a[0] == "exec":
     if not run or S.get("silent"): sys.exit(1)
     if S.get("hang"): time.sleep(1); sys.exit(1)
     first = "check-orders-render: run %%s; charts %%s; bundle sha256 %%s; helm v3.22.2; x\\n"
+    if S.get("incomplete"):
+        S["rc"] = 2
+        S["text"] = "INCOMPLETE: not every order was measured\\n" + first %% (run[0].rsplit("-", 1)[1], "0.0.0-local",
+            %r) + "team-a/x openstack renders\\ntool error: the check ended early\\n"
     text = S["text"] if "text" in S else first %% (S.get("run", run[0].rsplit("-", 1)[1]), S.get("version", "0.0.0-local"),
         S.get("sha", %r)) + "team-a/x openstack renders\\nsummary: 1 orders, 1 render, 0 refused, 0 not measured\\n"
     if a[-1].endswith("/exit"): print(S.get("rc", 0), hashlib.sha256(text.encode()).hexdigest())
     elif a[-1].endswith("/output"): sys.stdout.write(text[:S.get("cut")])
     elif a[-1].endswith("/fetched"): open(D + "/fetched", "w").close()
+elif a[0] == "get" and a[1] == "job" and "jsonpath={.metadata.uid}" in a:
+    print("".join(o["metadata"].get("uid", "") for o in objs if o["kind"] == "Job"), end="")
 elif a[0] == "get" and a[1] == "job":
     if S.get("no_api"): err("refused")
     if run: print("job " + S.get("ended", ""), end="")
@@ -731,9 +783,16 @@ elif a[0] == "get" and a[1] == "namespace":
 elif a[0] == "get" and a[1] == "namespaces": [print(said(o)) for o in objs if o["kind"] == "Namespace" and match(o)]
 elif a[0] == "get":
     if S.get("blind") and "-A" in a: err("forbidden")
-    [print(said(o)) for o in objs if o["kind"] != "Namespace" and match(o) and (not ns or o["metadata"].get("namespace") == ns)]
+    got = [o for o in objs if o["kind"] != "Namespace" and match(o) and (not ns or o["metadata"].get("namespace") == ns)]
+    if a[1].startswith("serviceaccounts,secrets,"):           # the wrapper's look into the run's namespace
+        if open(D + "/log").read().count("get serviceaccounts,secrets,") == S.get("look_fails"): err("forbidden")
+        for o in got:
+            by = (o["metadata"].get("ownerReferences") or [{}])[0]
+            print("\\t".join((o["kind"], o["metadata"]["name"], o["metadata"].get("uid", ""), by.get("kind", ""),
+                             by.get("uid", ""))))
+    else: [print(said(o)) for o in got]
 else: err("unknown " + " ".join(a))
-""" % (sys.executable, cl, SHA))
+""" % (sys.executable, cl, SHA, SHA))
     os.chmod(os.path.join(cl, "bin", "kubectl"), 0o755)
     cl_env = dict(os.environ, PATH=os.path.join(cl, "bin") + os.pathsep + os.environ["PATH"], CHECK_ORDERS_POLL_SECONDS="0.2",
                   CHECK_ORDERS_CLEAN_TRIES="3")
@@ -778,14 +837,22 @@ else: err("unknown " + " ".join(a))
     check("5 a failed pull: not measured, exit 2, the Job deleted", rc == 2 and "container check cannot start" in out
           and json.load(open(os.path.join(cl, "objects.json"))) == [], out)
 
+    INC = "INCOMPLETE: not every order was measured"
+    for name, run_id in (("", RUN), (" whose first line is of another run", "old00001")):
+        rc, out = waited({"rc": 2, "text": "%s\ncheck-orders-render: run %s; charts %s; bundle sha256 %s; helm v3.22.2; x\n"
+                          "team-a/x openstack renders\ntool error: the check ended early\n" % (INC, run_id, VERSION, SHA)})
+        check("5 an incomplete result%s: INCOMPLETE first, no order line, exit 2" % name, rc == 2
+              and out.splitlines()[0] == INC and "renders" not in out and "old00001" not in out
+              and "tool error: the check ended early" in out, out)
+
     outs = os.path.join(tmp, "outs")
     os.makedirs(outs)
 
-    def wrapped(mode, *extra, objects=(), abort=None):
+    def wrapped(mode, *extra, objects=(), abort=None, tool=TOOL):
         """(exit, terminal, result file, kubectl calls, objects left) of the wrapper."""
         cluster(mode, objects)
         f = os.path.join(outs, "%d.txt" % len(os.listdir(outs)))
-        p = subprocess.Popen(["bash", TOOL, "--context", "kind-made-up", "--orders-namespace", "team-a", "--bundle", bundle,
+        p = subprocess.Popen(["bash", tool, "--context", "kind-made-up", "--orders-namespace", "team-a", "--bundle", bundle,
                               "--version", VERSION, "--out", f] + digests + list(extra), stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, env=cl_env,
                              # A background job inherits these ignored, and bash cannot trap what it got ignored.
@@ -827,6 +894,40 @@ else: err("unknown " + " ".join(a))
     rc, said, res, calls, left = wrapped({"intruder": 1})
     check("6 something else in the run's new namespace: refused, deleted", rc == 2 and "something else put objects" in said
           and left == [] and len([c for c in calls if " create " in c]) == 2, [said, left])
+    # The second look, before the result is taken.
+    looks = [c for c in wrapped({})[3] if " get serviceaccounts,secrets," in c]
+    check("6 it looks into the run's namespace twice, and what Kubernetes and the Job made there does not stop it",
+          len(looks) == 2 and all(x in looks[0] for x in ("rolebindings.", "pods", "configmaps", "jobs.batch")), looks)
+    for kind, obj, extra in (
+            ("a RoleBinding", "theirs", {}), ("a Role", "theirs", {}), ("a ServiceAccount", "theirs", {}),
+            ("a ConfigMap", "theirs", {}), ("a Secret", "theirs", {}), ("a NetworkPolicy", "theirs", {}),
+            ("a Pod", "theirs", {}), ("a Pod", "like-the-job-s", {"ownerReferences": [{"kind": "Job", "uid": "another"}]})):
+        k = kind.split(" ")[1]
+        rc, said, res, calls, left = wrapped({"late": {"kind": k, "metadata": dict({"name": obj}, **extra)}})
+        check("6 %s%s added after the first look: exit 2, the result is not taken, all deleted" % (
+                  kind, " of another Job" if extra else ""),
+              rc == 2 and "so the result is not taken" in said and "%s/%s" % (k, obj) in res and "renders" not in res
+              and left == [] and len([c for c in calls if " create " in c]) == 4, [said, res, left])
+    rc, said, res, calls, left = wrapped({"look_fails": 2})
+    check("6 a second look that cannot be made: exit 2, the result is not taken", rc == 2 and "cannot be read again" in said
+          and "renders" not in res and left == [], [said, res])
+    rc, said, res, calls, left = wrapped({"silent": 1, "waiting": "check ErrImagePull\n"})
+    check("6 a Job that wait.sh deleted: its pod is still the run's, the reason stays the failed pull", rc == 2
+          and "container check cannot start" in res and "something else" not in said + res, [said, res])
+
+    # A result that is not whole, as the wrapper writes it.
+    rc, said, res, calls, left = wrapped({"incomplete": 1, "table": "team-a x 1d\nteam-z y 1d"}, "--partial")
+    check("6 an incomplete result: INCOMPLETE first in the file and said, no order line, exit 2", rc == 2
+          and res.splitlines()[0] == INC and INC in said and "renders" not in res and "NOT CHECKED" in res, [said, res])
+    broken = os.path.join(tmp, "broken")
+    shutil.copytree(HERE, os.path.join(broken, "check-orders-render"))
+    shutil.copy(TOOL, broken)
+    open(os.path.join(broken, "check-orders-render", "wait.sh"), "w").write(
+        "printf 'x\\nteam-a/x openstack renders\\nteam-a/x keyst'\nexit 1\n")
+    rc, said, res, calls, left = wrapped({}, tool=os.path.join(broken, os.path.basename(TOOL)))
+    check("6 a result that could be written only in part: INCOMPLETE, nothing of it in the file, exit 2", rc == 2
+          and res.splitlines()[0] == INC and INC in said and "renders" not in res and left == [], [said, res])
+
     rc, said, res, calls, left = wrapped({"refuse": 1})
     check("6 an object the API server refuses: nothing else is created, the namespace is deleted", rc == 2 and left == []
           and "refuses an object" in said and len([c for c in calls if " create " in c]) == 3, [said, left])

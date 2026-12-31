@@ -36,6 +36,9 @@ summary: 3 orders, 1 render, 2 refused, 0 not measured
   was refused.
 - Exit 0 when every order was measured, whatever was found. Exit 2 when an order was not measured, a control failed, or
   a namespace has no order (`--allow-empty` allows that).
+- A result that is not whole, because writing it was cut off (no space, no memory) or the check failed in a way it does
+  not foresee, starts with `INCOMPLETE: not every order was measured`, ends with exit 2, and has no line of any order and
+  no closing lines: none of its orders counts as measured. Run it again.
 
 Two control orders are built in. One must render and one must be refused; if either does otherwise, the run stops with
 exit 2 and every order is `not measured`: a check that refuses nothing proves nothing.
@@ -101,10 +104,11 @@ hack/check-orders-render.sh --context <context> --version 0.3.89 \
    names it. `--partial` goes on without it, and still says so.
 2. It makes the bundle of the release's charts and a run id, and reads the API server's addresses.
 3. It creates a namespace for this run, `check-orders-render-<run id>`, and the objects below. The API server checks each
-   of them first (`kubectl create --dry-run=server`). A namespace of that name that exists, or anything that something
-   else puts into the new one, stops the run.
+   of them first (`kubectl create --dry-run=server`). A namespace of that name that exists stops the run, and so does an
+   object of something else in the new one (see "The two looks into the run's namespace").
 4. It waits for the result (`wait.sh`). The result's first line must name this run, the version and the bundle's sha256,
-   so nothing of an earlier run or another release can be read as this one's.
+   so nothing of an earlier run or another release can be read as this one's. Before the result is taken into the file of
+   `--out`, it looks into the run's namespace again.
 5. It deletes everything it made, whatever happened: after an error, Ctrl-C, a hang-up or SIGTERM too. Then it reads by
    label that nothing is left; if it cannot tell, or something is left, it says so and ends with exit 2.
 
@@ -115,6 +119,23 @@ Only `kill -9` or a lost machine leaves the objects behind. This finds them:
 to the Job's log, which a cluster may collect, not to an Event, not to the terminal, which gets counts. Step 1 asks the
 API server for a table of names; the orders' specs are not in it, but their metadata is, and with it any annotation in
 which `kubectl apply` stored the order.
+
+## The two looks into the run's namespace
+
+The wrapper lists what is in the run's namespace twice: right after it creates the namespace, and after the result has
+arrived, before it writes it to `--out`. This is two looks, not constant watching.
+
+- It lists ServiceAccounts, Secrets, ConfigMaps, Services, PersistentVolumeClaims, Pods, Deployments, StatefulSets,
+  DaemonSets, ReplicaSets, Jobs, CronJobs, Roles, RoleBindings, NetworkPolicies and, where the cluster has Cilium's
+  CRDs, CiliumNetworkPolicies.
+- Allowed are the `default` ServiceAccount and the ConfigMap `kube-root-ca.crt`, which Kubernetes makes itself, and at
+  the second look the run's own objects by name and the Job's pod by the Job's uid. Events are not listed.
+- Anything else, or a look that cannot be made, means `not measured`: the result is not taken, everything the run made is
+  deleted and the exit is 2. A cluster that puts its own objects into every new namespace stops the run too.
+
+Not seen: an object that is added and removed between the two looks, or added after the second; a change to one of the
+run's own objects; other kinds of object; and anything outside the namespace, such as a ClusterRoleBinding or a
+cluster-wide network policy.
 
 ## What it creates
 
@@ -154,6 +175,17 @@ the check mounts read-only and has first on its PATH. Digests and versions are c
 |---|---|---|
 | `docker.io/alpine/k8s:1.37.4` | `sha256:cab28545efcaa712d0493994d01040683f625ee4db65aa43c37d8e666a65a887` | kubectl v1.37.4, Python 3.14.11, bash 5.3.9 |
 | `docker.io/alpine/helm:3.22.2` | `sha256:2dba0a1e8a094be67eeb5e816998dcf21d7ca3b717382f85a14263824bcc2cca` | helm v3.22.2 |
+
+## Open limits
+
+To be settled before the check is used on a cluster whose orders matter:
+
+- **The integration descriptor.** The result has no line that says whether an order's blueprint integration descriptor
+  is published after the update.
+- **The images.** The two third-party images above are pulled from docker.io by digest; there is no copy of them in this
+  project's registry. Both run in the Job, and `alpine/k8s` reads all orders.
+- **The look for namespaces that were not given.** Step 1 asks for the table of all orders, so the names and the
+  metadata of every order reach the machine the wrapper runs on.
 
 The orders are read only by this Job: there is no mode that takes them to another machine. For a test, make orders up on
 a kind cluster and give `--chart-dir <checkout>` for the charts of a checkout.

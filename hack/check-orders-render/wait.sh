@@ -7,6 +7,8 @@
 #
 # usage: wait.sh --context <kube context> --run-id <id> --version <charts' version> --bundle-sha256 <hex>
 #                [--timeout-seconds 3900]
+# A result job.sh marks "INCOMPLETE: not every order was measured" is printed with that line first and no line of an
+# order.
 # Exit: 0 when every order was measured (whatever was found), 2 otherwise.
 set -euo pipefail
 ctx=""; id=""; version=""; sha=""; limit=3900; poll=${CHECK_ORDERS_POLL_SECONDS:-5}
@@ -63,6 +65,14 @@ in_job touch /work/result/fetched || true     # the container ends; if not, the 
 
 rc=${ended%% *}
 first=${result%%$'\n'*}
+# job.sh says that the result is not whole: nothing about an order is taken from it, whatever it holds.
+incomplete="INCOMPLETE: not every order was measured"
+if [ "$first" = "$incomplete" ]; then
+  printf '%s\n' "$incomplete"
+  printf '%s\n' "$result" | awk -v head="check-orders-render: run $id; charts $version; bundle sha256 $sha; " \
+    'index($0, head) == 1 || /^tool error: /'
+  exit 2
+fi
 case "$first" in
   "check-orders-render: run $id; charts $version; bundle sha256 $sha; "*) ;;
   *) # A run that stopped before its first line says why itself; any other text is not this run's result.
