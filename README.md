@@ -1513,6 +1513,8 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   console proxy. Each route sends to that component's ClusterIP Service. Every response carries
   `Strict-Transport-Security: max-age=31536000`. Every request gets `X-Forwarded-Proto: https`, overwriting what the
   client sent, so the services' proxy-header parsing cannot be lied to.
+- **Server console sessions:** a console closes when its session time ends, 600 seconds after its address was issued
+  by default. See docs/configuration.md, "Server console sessions".
 - **Never routed:** nova-metadata, RabbitMQ (and its management UI), MariaDB, memcached.
 - **Each component's public endpoint** (`endpoints.<type>.host_fqdn_override.public`, scheme `https`, port 443) moves to
   its hostname. Its `[oslo_middleware] enable_proxy_headers_parsing` is set, so version-discovery links say `https`.

@@ -168,6 +168,30 @@ With these settings:
 Measured with OpenStack 0.3.82, Keycloak and Chromium, with Horizon, Keystone, Keycloak and the portal at addresses
 under one domain, two Horizon pods and one Keystone API pod (`componentValues.keystone.pod.replicas.api: 1`; the default of two was not measured).
 
+## Server console sessions
+
+A server console closes when its session time ends. Nova's console proxies (`nova-novncproxy`, `nova-spicehtml5proxy`,
+`nova-serialproxy`) close an open connection `token_ttl` seconds after the console address was issued, not after the
+browser connected. To go on, ask for a new console address (in Horizon, open the console tab again). The chart sets
+this on by default; Nova's own default is off.
+
+| nova chart value | Default | Purpose |
+| --- | --- | --- |
+| `conf.nova.consoleauth.enforce_session_timeout` | `true` | The console proxy closes the session at the server end when the token expires. `false` leaves an open console connected. |
+| `conf.nova.consoleauth.token_ttl` | unset (Nova's default, `600`) | Seconds a console address is valid, and so the longest session while the setting above is on. A longer value also keeps each issued address usable for longer. |
+
+On an Openstack object the same keys go under `componentValues.nova`:
+
+```yaml
+spec:
+  componentValues:
+    nova:
+      conf:
+        nova:
+          consoleauth:
+            token_ttl: 3600
+```
+
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
 The instance publishes it as `status.ticketing.queue`, so that a portal can send a request raised from this composition to the
