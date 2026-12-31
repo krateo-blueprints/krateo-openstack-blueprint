@@ -159,14 +159,13 @@ with tempfile.TemporaryDirectory() as td:
     print("without both addresses:")
     reason = ("console.url", "blueprintContract.sso.logout.backchannelLogoutUrl", "publicEndpoints", "Horizon")
     for name, values in (("nothing set", {}), ("console.url alone", CONSOLE), ("the logout address alone", OWN_LOGOUT),
-                         ("public addresses without Horizon", {**PUBLIC, "profile": "identity"}),
-                         ("saml-slo without sloUrl", {**PUBLIC, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo"}}}})):
+                         ("public addresses without Horizon", {**PUBLIC, "enabled": ["keystone"]})):
         got, _, notes = render(chart, values, td)
         check(got is None, f"{name}: no descriptor is rendered")
         check(all(w in notes for w in reason) and len(notes.splitlines()) == 1, f"{name}: NOTES.txt names the settings")
 
     print("with both addresses:")
-    got, others, notes = render(chart, PUBLIC, td)
+    got, _, notes = render(chart, PUBLIC, td)
     if got is None:
         sys.exit("FAILED MEASUREMENT: no descriptor with public addresses")
     want = ("https://horizon.cloud.test/auth/switch/{project}/", "https://horizon.cloud.test/auth/backchannel-logout/")
@@ -192,10 +191,13 @@ with tempfile.TemporaryDirectory() as td:
         rc, out = validate(binary, got, td)
         check(rc == 0, f"the released validator accepts it: {out}")
 
+    saml = {**CONSOLE, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo", "sloUrl": "https://console.test/slo"}}}}
+    got = descriptor(chart, saml, td)
+    rc, out = validate(binary, got, td)
+    check(rc == 0, f"saml-slo with console.url and sloUrl is published and accepted: {out}")
+
     print("what does not depend on the descriptor:")
     check(render(chart, CONSOLE, td)[1] == with_others, "console.url with and without a descriptor: every other object is the same")
-    saml = {**PUBLIC, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo"}}}}
-    check(render(chart, saml, td)[1] == others, "public addresses with and without a descriptor: every other object is the same")
     cd = yaml.safe_load((ROOT / "blueprints/openstack/compositiondefinition.yaml").read_text())
     exprs = [e["expression"] for e in cd["spec"]["statusDataTemplate"] if e["forPath"] == "ticketing.queue"]
     check(len(exprs) == 1 and ".spec.blueprintContract.ticketing" in exprs[0] and "sso" not in exprs[0]
