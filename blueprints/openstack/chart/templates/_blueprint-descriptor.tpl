@@ -15,6 +15,10 @@ deletes the chart's own) is caught here.
 {{- $whole = false -}}
 {{- end -}}
 {{- end -}}
+{{- /* The schema lets an order set the ticket's category alone, so the queue can be emptied too. */ -}}
+{{- if not (($contract.ticketing | default dict).routing | default dict).queue -}}
+{{- $whole = false -}}
+{{- end -}}
 {{- if $whole -}}
 {{- $placeholder := include "openstack.addressPlaceholder" . -}}
 {{- $pe := .Values.publicEndpoints | default dict -}}
