@@ -3031,11 +3031,12 @@ Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or 
   kubectl -n <namespace> annotate openstack <name> openstack.krateo.io/compute-approved=yes
   ```
 
-- **The console and deep-link addresses.** From 0.3.80 the descriptor replaces the `*.example.com` placeholders with the
-  installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>` and
-  `https://keystone.<baseDomain>` when `publicEndpoints` is on and Horizon is selected. With neither, the placeholders stay
-  and the platform's link does not open anything. Note that `console.url` is what the link opens, so a console address
-  there opens the console, not a project.
+- **The console and deep-link addresses.** The descriptor (`<name>-blueprint-descriptor`) replaces the `*.example.com`
+  placeholders with the installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>`
+  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.89,
+  without both no descriptor is published, and one published by an earlier release is removed. With `console.url` and no
+  public endpoints, set `blueprintContract.sso.logout.backchannelLogoutUrl` as well. Note that `console.url` is what the
+  platform's link opens, so a console address there opens the console, not a project.
 
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
 
@@ -3120,6 +3121,7 @@ below. The
 orchestrator also carries a `blueprintContract` v2 stanza (the v1 `serviceContract` key was retired in 0.3.76; a Composition created earlier
 still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
+Events and alerts of the OpenStack services are not provided: nothing records them as `Event` objects on the instance.
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
 
