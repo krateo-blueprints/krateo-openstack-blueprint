@@ -21,6 +21,7 @@ generated from it or from the umbrella:
                                              set the key (templates/_capabilities.tpl).
   capabilities/portal-visibility.schema.json hand-written, merged into the schema.
   capabilities/order-limits.schema.json      hand-written, merged into the schema.
+  capabilities/privileged-fields.schema.json hand-written, merged into the schema.
   capabilities/files/order-defaults.json     every `default` of the umbrella's spec schema, which
                                              templates/order-limits.yaml compares an order with.
   capabilities/files/order-fields.json       every field of the umbrella's spec schema: an object with declared properties
@@ -162,6 +163,7 @@ def generate(root: Path) -> dict:
                  if k not in ("required", "additionalProperties")}
     pv_schema = json.loads((target / "portal-visibility.schema.json").read_text())
     ol_schema = json.loads((target / "order-limits.schema.json").read_text())
+    pf_schema = json.loads((target / "privileged-fields.schema.json").read_text())
     schema = {
         "$schema": schema_in.get("$schema", "http://json-schema.org/draft-07/schema"),
         "type": "object",
@@ -191,6 +193,7 @@ def generate(root: Path) -> dict:
             },
             "portalVisibility": pv_schema,
             "orderLimits": ol_schema,
+            "privilegedFields": pf_schema,
         },
         "definitions": defs,
     }

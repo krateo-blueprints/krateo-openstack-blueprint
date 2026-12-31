@@ -1,0 +1,140 @@
+# spec of child-sso-federation 0.4.1-openstack-cr-external (helm/child-sso-federation/files/*.yaml at that tag), placeholders filled with
+# plausible values. A must-pass input of hack/validate-privileged-fields.py.
+# Exactly Keystone and Horizon (the closure adds MariaDB and Memcached): no Glance, no Nova, no Neutron, no RabbitMQ.
+# `enabled` overrides `profile`.
+enabled:
+  - keystone
+  - horizon
+network:
+  underlayMTU: 1500
+# The button that opens the console, in the portal: the instance publishes it as status.url and status.urlLabel (openstack >= 0.3.77), and
+# the portal's composition page shows "Open" with that address once the instance is up. The address is Keystone's own sign-in entry for the
+# platform's issuer, which sends the browser to the issuer (a user who is signed in there passes without typing anything) and then to Horizon,
+# signed in, in the one project the user holds: the user does not type a Keystone or Horizon address.
+console:
+  url: "https://placeholder/v3/auth/OS-FEDERATION/identity_providers/platform/protocols/openid/websso?origin=https%3A%2F%2Fplaceholder%2Fauth%2Fwebsso%2F"
+  label: Open the OpenStack console
+componentValues:
+  keystone:
+    # ONE Keystone API pod (the chart's default is two): the Apache module keeps its sessions in the memory of its pod, so a back-channel
+    # logout reaches only the pod that received it. With one pod the module's session is the one that gets the logout.
+    pod:
+      replicas:
+        api: 1
+    oidc:
+      cryptoPassphraseRef:
+        name: keystone-oidc-crypto
+        key: OIDC_CRYPTO_PASSPHRASE
+    images:
+      tags:
+        keystone_api: ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble-0.2.0@sha256:9518ae8bdab7c8c80db59b310285c48df03b90feb232627c5854c05dc7a7e2af
+    conf:
+      keystone:
+        auth:
+          methods: password,token,openid
+        openid:
+          remote_id_attribute: HTTP_OIDC_ISS
+        federation:
+          trusted_dashboard:
+            - "https://placeholder/auth/websso/"
+          sso_callback_template: /etc/keystone/sso_callback_template.html
+        token:
+          # The access lasts this long after it is granted; the Horizon session ends with the token.
+          expiration: 3600
+      # Nobody (not even a member) creates a credential that outlives the group: an application credential, a trust and an
+      # EC2 credential are each a permanent way in that signing out and losing the group do not end. "!" is the rule nobody satisfies.
+      policy:
+        "identity:create_application_credential": "!"
+        "identity:create_trust": "!"
+        "identity:ec2_create_credential": "!"
+        "identity:create_credential": "!"
+      software:
+        apache2:
+          a2enmod:
+            - auth_openidc
+      wsgi_keystone: |
+        {{- $portInt := tuple "identity" "service" "api" $ | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+        Listen 0.0.0.0:{{ $portInt }}
+        ErrorLog /dev/stdout
+        CustomLog /dev/stdout combined
+        OIDCClaimPrefix "OIDC-"
+        OIDCClaimDelimiter ";"
+        OIDCXForwardedHeaders "X-Forwarded-Proto"
+        OIDCResponseType "code"
+        OIDCScope "openid profile"
+        OIDCProviderMetadataURL placeholder/.well-known/openid-configuration
+        OIDCClientID placeholder
+        OIDCRedirectURI https://placeholder/v3/auth/OS-FEDERATION/identity_providers/platform/protocols/openid/redirect_uri
+        OIDCPKCEMethod S256
+        # The module's own session is short (identityProvider.external.moduleSessionSeconds, 60 by default). Without this it lives 8
+        # hours: a browser whose session at the issuer was ended, or whose user left the group, would fetch a new Keystone token from
+        # it without signing in again, because the module keeps the groups from the sign-in and does not ask the issuer. The issuer
+        # signs a user in again silently while their session there exists, so a normal user does not notice.
+        OIDCSessionMaxDuration 60
+        <VirtualHost *:{{ $portInt }}>
+          WSGIDaemonProcess keystone-public processes=1 threads=1 user=keystone group=keystone display-name=%{GROUP}
+          WSGIProcessGroup keystone-public
+          WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py
+          WSGIApplicationGroup %{GLOBAL}
+          WSGIPassAuthorization On
+          ErrorLog /dev/stdout
+          CustomLog /dev/stdout combined
+          <Location ~ "/v3/auth/OS-FEDERATION/identity_providers/platform/protocols/openid/websso">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+          <Location ~ "/v3/auth/OS-FEDERATION/websso/openid">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+          <Location ~ "/v3/auth/OS-FEDERATION/identity_providers/platform/protocols/openid/redirect_uri">
+            Require valid-user
+            AuthType openid-connect
+          </Location>
+        </VirtualHost>
+  horizon:
+    conf:
+      horizon:
+        # The issuer's back-channel logout reaches this receiver on Horizon's public address; it ends the Horizon session,
+        # revokes its Keystone tokens and forwards the token to mod_auth_openidc on Keystone. The Keystone mapping sets the
+        # user's id from the OIDC `sub`, which the logout token carries.
+        backchannel_logout:
+          enabled: true
+          issuer: placeholder
+          audience: placeholder
+          jwks_url: placeholder
+          forward_url: placeholder
+          identity_provider: platform
+        local_settings:
+          config:
+            use_ssl: "True"
+            csrf_cookie_secure: "True"
+            session_cookie_secure: "True"
+            session_cookie_httponly: "True"
+            secure_proxy_ssl_header: true
+            csrf_trusted_origins:
+              - https://placeholder
+            # Horizon posts the sign-in token to Keystone to check it. With WEBSSO_USE_HTTP_REFERER on (Horizon's default) it asks Keystone at the
+            # address in the browser's Referer header, which is Keystone's PUBLIC address: the Horizon pod would have to reach it from inside
+            # (DNS, gateway, certificate, network rule), and a page on any other site could choose the address Horizon contacts. Off, Horizon
+            # always asks Keystone at the address it is configured with (the internal one). 0, not false: the chart writes the value into
+            # the Python file as it is.
+            raw:
+              WEBSSO_USE_HTTP_REFERER: 0
+            auth:
+              sso:
+                enabled: true
+                initial_choice: "openid"
+                websso_keystone_url: "https://placeholder/v3"
+              idp_mapping:
+                - name: openid
+                  label: "Single sign-on"
+                  idp: platform
+                  protocol: openid
+    # Reached through the tenant edge Service only: no fixed NodePort on the host nodes.
+    network:
+      dashboard:
+        service:
+          type: ClusterIP
+      node_port:
+        enabled: false

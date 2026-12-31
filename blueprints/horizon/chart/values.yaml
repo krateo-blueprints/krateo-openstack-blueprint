@@ -164,7 +164,7 @@ conf:
         ssl_no_verify: 'True'
         use_ssl: 'False'
       template: "import os\n\nfrom django.utils.translation import gettext_lazy as\
-        \ _\n\nfrom openstack_dashboard import exceptions\n\nDEBUG = {{ .Values.conf.horizon.local_settings.config.debug\
+        \ _\n\nfrom openstack_dashboard import exceptions\n\nDEBUG = {{ include \"horizon.pybool\" (list \"debug\" .Values.conf.horizon.local_settings.config.debug)\
         \ }}\nTEMPLATE_DEBUG = DEBUG\n\nCOMPRESS_OFFLINE = True\nCOMPRESS_CSS_HASHING_METHOD\
         \ = \"hash\"\n\n# WEBROOT is the location relative to Webserver root\n# should\
         \ end with a slash.\nWEBROOT = '/'\n# LOGIN_URL = WEBROOT + 'auth/login/'\n\
@@ -175,8 +175,7 @@ conf:
         \ is running in production (DEBUG is False), set this\n# with the list of\
         \ host/domain names that the application can serve.\n# For more information\
         \ see:\n# https://docs.djangoproject.com/en/dev/ref/settings/#allowed-hosts\n\
-        ALLOWED_HOSTS = [{{ include \"helm-toolkit.utils.joinListWithCommaAndSingleQuotes\"\
-        \ .Values.conf.horizon.local_settings.config.allowed_hosts }},'%s' % (os.environ.get(\"\
+        ALLOWED_HOSTS = {{ .Values.conf.horizon.local_settings.config.allowed_hosts | default list | toStrings | toJson }} + ['%s' % (os.environ.get(\"\
         MY_POD_IP\"))]\n\n# Set SSL proxy settings:\n# For Django 1.4+ pass this header\
         \ from the proxy after terminating the SSL,\n# and don't forget to strip it\
         \ from the client's request.\n# For more information see:\n# https://docs.djangoproject.com/en/1.4/ref/settings/#secure-proxy-ssl-header\n\
@@ -185,14 +184,13 @@ conf:
         \ }}\nSECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')\n{{- end\
         \ }}\n\n# If Horizon is being served through SSL, then uncomment the following\
         \ two\n# settings to better secure the cookies from security exploits\nUSE_SSL\
-        \ = {{ .Values.conf.horizon.local_settings.config.use_ssl }}\nCSRF_COOKIE_SECURE\
-        \ = {{ .Values.conf.horizon.local_settings.config.csrf_cookie_secure }}\n\
-        CSRF_COOKIE_HTTPONLY = {{ .Values.conf.horizon.local_settings.config.csrf_cookie_httponly\
-        \ }}\nSESSION_COOKIE_SECURE = {{ .Values.conf.horizon.local_settings.config.session_cookie_secure\
-        \ }}\n\nSESSION_COOKIE_HTTPONLY = {{ .Values.conf.horizon.local_settings.config.session_cookie_httponly\
+        \ = {{ include \"horizon.pybool\" (list \"use_ssl\" .Values.conf.horizon.local_settings.config.use_ssl) }}\nCSRF_COOKIE_SECURE\
+        \ = {{ include \"horizon.pybool\" (list \"csrf_cookie_secure\" .Values.conf.horizon.local_settings.config.csrf_cookie_secure) }}\n\
+        CSRF_COOKIE_HTTPONLY = {{ include \"horizon.pybool\" (list \"csrf_cookie_httponly\" .Values.conf.horizon.local_settings.config.csrf_cookie_httponly)\
+        \ }}\nSESSION_COOKIE_SECURE = {{ include \"horizon.pybool\" (list \"session_cookie_secure\" .Values.conf.horizon.local_settings.config.session_cookie_secure)\
+        \ }}\n\nSESSION_COOKIE_HTTPONLY = {{ include \"horizon.pybool\" (list \"session_cookie_httponly\" .Values.conf.horizon.local_settings.config.session_cookie_httponly)\
         \ }}\n\n# https://docs.djangoproject.com/en/dev/ref/settings/#csrf-trusted-origins\n\
-        CSRF_TRUSTED_ORIGINS = [{{ include \"helm-toolkit.utils.joinListWithCommaAndSingleQuotes\"\
-        \ .Values.conf.horizon.local_settings.config.csrf_trusted_origins }}]\n\n\
+        CSRF_TRUSTED_ORIGINS = {{ .Values.conf.horizon.local_settings.config.csrf_trusted_origins | default list | toStrings | toJson }}\n\n\
         # Overrides for OpenStack API versions. Use this setting to force the\n# OpenStack\
         \ dashboard to use a specific API version for a given service API.\n# Versions\
         \ specified here should be integers or floats, not strings.\n# NOTE: The version\
@@ -200,20 +198,17 @@ conf:
         \ example, The identity service APIs have inconsistent\n# use of the decimal\
         \ point, so valid options would be 2.0 or 3.\n#OPENSTACK_API_VERSIONS = {\n\
         #    \"data-processing\": 1.1,\n#    \"identity\": 3,\n#    \"volume\": 2,\n\
-        #}\n\nOPENSTACK_API_VERSIONS = {\n    \"identity\": 3,\n    \"container-infra\"\
-        : \"{{ .Values.conf.horizon.local_settings.config.openstack_api_versions.container_infra\
-        \ }}\"\n}\n\n# Set this to True if running on multi-domain model. When this\
+        #}\n\nOPENSTACK_API_VERSIONS = {\n    \"identity\": 3,\n    \"container-infra\": {{ list .Values.conf.horizon.local_settings.config.openstack_api_versions.container_infra | join \"\" | toJson }}\n}\n\n# Set this to True if running on multi-domain model. When this\
         \ is enabled, it\n# will require user to enter the Domain name in addition\
-        \ to username for login.\nOPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_support\
-        \ }}\nOPENSTACK_KEYSTONE_DOMAIN_DROPDOWN = {{ .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown\
+        \ to username for login.\nOPENSTACK_KEYSTONE_MULTIDOMAIN_SUPPORT = {{ include \"horizon.pybool\" (list \"keystone_multidomain_support\" .Values.conf.horizon.local_settings.config.keystone_multidomain_support)\
+        \ }}\nOPENSTACK_KEYSTONE_DOMAIN_DROPDOWN = {{ include \"horizon.pybool\" (list \"keystone_multidomain_dropdown\" .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown)\
         \ }}\n{{- $multiDomainDropdown := eq (lower .Values.conf.horizon.local_settings.config.keystone_multidomain_dropdown)\
         \ \"true\" }}\n{{- if $multiDomainDropdown }}\nOPENSTACK_KEYSTONE_DOMAIN_CHOICES\
         \ = (\n{{- range $key, $label := .Values.conf.horizon.local_settings.config.keystone_domains\
-        \ }}\n    ('{{ $key }}', _('{{ $label }}')),\n{{- end }}\n)\n{{- end }}\n\n\
+        \ }}\n    ({{ $key | toString | toJson }}, _({{ list $label | join \"\" | toJson }})),\n{{- end }}\n)\n{{- end }}\n\n\
         # Overrides the default domain used when running on single-domain model\n\
         # with Keystone V3. All entities will be created in the default domain.\n\
-        OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = '{{ .Values.conf.horizon.local_settings.config.keystone_default_domain\
-        \ }}'\n\n# Set Console type:\n# valid options are \"AUTO\"(default), \"VNC\"\
+        OPENSTACK_KEYSTONE_DEFAULT_DOMAIN = {{ list .Values.conf.horizon.local_settings.config.keystone_default_domain | join \"\" | toJson }}\n\n# Set Console type:\n# valid options are \"AUTO\"(default), \"VNC\"\
         , \"SPICE\", \"RDP\", \"SERIAL\" or None\n# Set to None explicitly if you\
         \ want to deactivate the console.\n#CONSOLE_TYPE = \"AUTO\"\n\n# Default OpenStack\
         \ Dashboard configuration.\nHORIZON_CONFIG = {\n    'user_home': 'openstack_dashboard.views.get_user_home',\n\
@@ -225,16 +220,14 @@ conf:
         \ exceptions.UNAUTHORIZED},\n    'modal_backdrop': 'static',\n    'angular_modules':\
         \ [],\n    'js_files': [],\n    'js_spec_files': [],\n}\n\n{{- if .Values.conf.horizon.local_settings.config.enable_pwd_validator\
         \ }}\n# Specify a regular expression to validate user passwords.\nHORIZON_CONFIG[\"\
-        password_validator\"] = {\n    \"regex\": '{{ .Values.conf.horizon.local_settings.config.pwd_validator_regex\
-        \ }}',\n    \"help_text\": {{ .Values.conf.horizon.local_settings.config.pwd_validator_help_text\
+        password_validator\"] = {\n    \"regex\": {{ list .Values.conf.horizon.local_settings.config.pwd_validator_regex | join \"\" | toJson }},\n    \"help_text\": {{ .Values.conf.horizon.local_settings.config.pwd_validator_help_text\
         \ }},\n}\n{{- end }}\n\n# Disable simplified floating IP address management\
         \ for deployments with\n# multiple floating IP pools or complex network requirements.\n\
         #HORIZON_CONFIG[\"simple_ip_management\"] = False\n\n# Turn off browser autocompletion\
         \ for forms including the login form and\n# the database creation workflow\
-        \ if so desired.\nHORIZON_CONFIG[\"password_autocomplete\"] = '{{ .Values.conf.horizon.local_settings.config.password_autocomplete\
-        \ }}'\n\n# Setting this to True will disable the reveal button for password\
+        \ if so desired.\nHORIZON_CONFIG[\"password_autocomplete\"] = {{ list .Values.conf.horizon.local_settings.config.password_autocomplete | join \"\" | toJson }}\n\n# Setting this to True will disable the reveal button for password\
         \ fields,\n# including on the login form.\nHORIZON_CONFIG[\"disable_password_reveal\"\
-        ] = {{ .Values.conf.horizon.local_settings.config.disable_password_reveal\
+        ] = {{ include \"horizon.pybool\" (list \"disable_password_reveal\" .Values.conf.horizon.local_settings.config.disable_password_reveal)\
         \ }}\n\nLOCAL_PATH = '/tmp'\n\n# Set custom secret key:\n# You can either\
         \ set it to a specific value or you can let horizon generate a\n# default\
         \ secret key that is unique on this machine, e.i. regardless of the\n# amount\
@@ -243,23 +236,13 @@ conf:
         \ multiple dashboard instances are distributed on different machines\n# (usually\
         \ behind a load-balancer). Either you have to make sure that a session\n#\
         \ gets all requests routed to the same dashboard instance or you set the same\n\
-        # SECRET_KEY for all of them.\nSECRET_KEY='{{ .Values.conf.horizon.local_settings.config.horizon_secret_key\
-        \ }}'\n\nCACHES = {\n    'default': {\n        'BACKEND': '{{ .Values.conf.horizon.local_settings.config.cache_backend\
-        \ }}',\n        'LOCATION': '{{ tuple \"oslo_cache\" \"internal\" \"memcache\"\
-        \ . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\"\
-        \ }}',\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
-        \ here\n        'ENGINE': 'django.db.backends.mysql',\n        'NAME': '{{\
-        \ .Values.endpoints.oslo_db.path | base }}',\n        'USER': '{{ .Values.endpoints.oslo_db.auth.horizon.username\
-        \ }}',\n        'PASSWORD': '{{ .Values.endpoints.oslo_db.auth.horizon.password\
-        \ }}',\n        'HOST': '{{ tuple \"oslo_db\" \"internal\" . | include \"\
-        helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup\" }}',\n        'default-character-set':\
+        # SECRET_KEY for all of them.\nSECRET_KEY={{ .Values.conf.horizon.local_settings.config.horizon_secret_key | toString | toJson }}\n\nCACHES = {\n    'default': {\n        'BACKEND': {{ list .Values.conf.horizon.local_settings.config.cache_backend | join \"\" | toJson }},\n        'LOCATION': {{ tuple \"oslo_cache\" \"internal\" \"memcache\" . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\" | toJson }},\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
+        \ here\n        'ENGINE': 'django.db.backends.mysql',\n        'NAME': {{ .Values.endpoints.oslo_db.path | base | toString | toJson }},\n        'USER': {{ list .Values.endpoints.oslo_db.auth.horizon.username | join \"\" | toJson }},\n        'PASSWORD': {{ .Values.endpoints.oslo_db.auth.horizon.password | toString | toJson }},\n        'HOST': {{ tuple \"oslo_db\" \"internal\" . | include \"helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup\" | toJson }},\n        'default-character-set':\
         \ 'utf8',\n        {{- if .Values.manifests.certificates }}\n        'OPTIONS':{\n\
         \            'ssl': {\n                'ca': '/etc/mysql/certs/ca.crt',\n\
         \                'cert': '/etc/mysql/certs/tls.crt',\n                'key':\
         \ '/etc/mysql/certs/tls.key'\n            }\n        },\n        {{- end }}\n\
-        \        'PORT': '{{ tuple \"oslo_db\" \"internal\" \"mysql\" . | include\
-        \ \"helm-toolkit.endpoints.endpoint_port_lookup\" }}'\n    }\n}\nSESSION_ENGINE\
-        \ = '{{ .Values.conf.horizon.local_settings.config.session_engine }}'\n\n\
+        \        'PORT': {{ tuple \"oslo_db\" \"internal\" \"mysql\" . | include \"helm-toolkit.endpoints.endpoint_port_lookup\" | toJson }}\n    }\n}\nSESSION_ENGINE = {{ list .Values.conf.horizon.local_settings.config.session_engine | join \"\" | toJson }}\n\n\
         # Send email to the console by default\nEMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'\n\
         # Or send them to /dev/null\n#EMAIL_BACKEND = 'django.core.mail.backends.dummy.EmailBackend'\n\
         \n# Configure these for your outgoing email host\n#EMAIL_HOST = 'smtp.my-company.com'\n\
@@ -267,20 +250,16 @@ conf:
         \ = 'top-secret!'\n\n# For multiple regions uncomment this configuration,\
         \ and add (endpoint, title).\n#AVAILABLE_REGIONS = [\n#    ('http://cluster1.example.com:5000/v2.0',\
         \ 'cluster1'),\n#    ('http://cluster2.example.com:5000/v2.0', 'cluster2'),\n\
-        #]\n\nOPENSTACK_KEYSTONE_URL = \"{{ tuple \"identity\" \"internal\" \"api\"\
-        \ . | include \"helm-toolkit.endpoints.keystone_endpoint_uri_lookup\" }}\"\
+        #]\n\nOPENSTACK_KEYSTONE_URL = {{ tuple \"identity\" \"internal\" \"api\" . | include \"helm-toolkit.endpoints.keystone_endpoint_uri_lookup\" | toJson }}\
         \nOPENSTACK_KEYSTONE_DEFAULT_ROLE = \"member\"\n\n# This setting specifies\
         \ the name of the header with remote IP address. If not present,\n# then REMOTE_ADDR\
         \ header is used. The commom value for this setting is HTTP_X_REAL_IP\n# or\
         \ HTTP_X_FORWARDED_FORx\nSECURE_PROXY_ADDR_HEADER = 'HTTP_X_FORWARDED_FOR'\n\
         \n{{- if .Values.conf.horizon.local_settings.config.auth.sso.enabled }}\n\
         # Enables keystone web single-sign-on if set to True.\nWEBSSO_ENABLED = True\n\
-        \n# Determines which authentication choice to show as default.\nWEBSSO_INITIAL_CHOICE\
-        \ = \"{{ .Values.conf.horizon.local_settings.config.auth.sso.initial_choice\
-        \ }}\"\n\n{{- if .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
+        \n# Determines which authentication choice to show as default.\nWEBSSO_INITIAL_CHOICE = {{ list .Values.conf.horizon.local_settings.config.auth.sso.initial_choice | join \"\" | toJson }}\n\n{{- if .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
         \ }}\n# The full auth URL for the Keystone endpoint used for web single-sign-on\
-        \ authentication.\nWEBSSO_KEYSTONE_URL = \"{{ .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url\
-        \ }}\"\n{{- end }}\n\n# The list of authentication mechanisms\n# which include\
+        \ authentication.\nWEBSSO_KEYSTONE_URL = {{ list .Values.conf.horizon.local_settings.config.auth.sso.websso_keystone_url | join \"\" | toJson }}\n{{- end }}\n\n# The list of authentication mechanisms\n# which include\
         \ keystone federation protocols.\n# Current supported protocol IDs are 'saml2'\
         \ and 'oidc'\n# which represent SAML 2.0, OpenID Connect respectively.\n#\
         \ Do not remove the mandatory credentials mechanism.\nWEBSSO_CHOICES = (\n\
@@ -291,7 +270,7 @@ conf:
         \ }}\n    {{ $sso.name | quote}}: ({{ $sso.idp | quote }}, {{ $sso.protocol\
         \ | quote }}),\n  {{- end }}\n}\n\n{{- end }}\n\n# Disable SSL certificate\
         \ checks (useful for self-signed certificates):\nOPENSTACK_SSL_NO_VERIFY =\
-        \ {{ .Values.conf.horizon.local_settings.config.ssl_no_verify }}\n\n{{- if\
+        \ {{ include \"horizon.pybool\" (list \"ssl_no_verify\" .Values.conf.horizon.local_settings.config.ssl_no_verify) }}\n\n{{- if\
         \ .Values.manifests.certificates }}\n# The CA certificate to use to verify\
         \ SSL connections\nOPENSTACK_SSL_CACERT = '/etc/openstack-dashboard/certs/ca.crt'\n\
         {{- end }}\n\n# The OPENSTACK_KEYSTONE_BACKEND settings can be used to identify\
@@ -303,9 +282,9 @@ conf:
         \    'can_edit_project': True,\n    'can_edit_domain': True,\n    'can_edit_role':\
         \ True,\n}\n\n# Setting this to True, will add a new \"Retrieve Password\"\
         \ action on instance,\n# allowing Admin session password retrieval/decryption.\n\
-        OPENSTACK_ENABLE_PASSWORD_RETRIEVE = {{ .Values.conf.horizon.local_settings.config.openstack_enable_password_retrieve\
+        OPENSTACK_ENABLE_PASSWORD_RETRIEVE = {{ include \"horizon.pybool\" (list \"openstack_enable_password_retrieve\" .Values.conf.horizon.local_settings.config.openstack_enable_password_retrieve)\
         \ }}\n# Controls whether the keystone openrc file is accessible from the user\
-        \ menu and the api access panel.\nSHOW_OPENRC_FILE = {{ .Values.conf.horizon.local_settings.config.show_openrc_file\
+        \ menu and the api access panel.\nSHOW_OPENRC_FILE = {{ include \"horizon.pybool\" (list \"show_openrc_file\" .Values.conf.horizon.local_settings.config.show_openrc_file)\
         \ }}\n# The Launch Instance user experience has been significantly enhanced.\n\
         # You can choose whether to enable the new launch instance experience,\n#\
         \ the legacy experience, or both. The legacy experience will be removed\n\
@@ -322,19 +301,19 @@ conf:
         \ = {\n    'can_set_mount_point': False,\n    'can_set_password': False,\n\
         }\n\n# The OPENSTACK_CINDER_FEATURES settings can be used to enable optional\n\
         # services provided by cinder that is not exposed by its extension API.\n\
-        OPENSTACK_CINDER_FEATURES = {\n    'enable_backup': {{ .Values.conf.horizon.local_settings.config.openstack_cinder_features.enable_backup\
+        OPENSTACK_CINDER_FEATURES = {\n    'enable_backup': {{ include \"horizon.pybool\" (list \"openstack_cinder_features.enable_backup\" .Values.conf.horizon.local_settings.config.openstack_cinder_features.enable_backup)\
         \ }},\n}\n\n# The OPENSTACK_NEUTRON_NETWORK settings can be used to enable\
         \ optional\n# services provided by neutron. Options currently available are\
         \ load\n# balancer service, security groups, quotas, VPN service.\nOPENSTACK_NEUTRON_NETWORK\
-        \ = {\n    'enable_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_router\
-        \ }},\n    'enable_quotas': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_quotas\
-        \ }},\n    'enable_ipv6': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ipv6\
-        \ }},\n    'enable_distributed_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_distributed_router\
-        \ }},\n    'enable_ha_router': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ha_router\
-        \ }},\n    'enable_lb': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_lb\
-        \ }},\n    'enable_firewall': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_firewall\
-        \ }},\n    'enable_vpn': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_vpn\
-        \ }},\n    'enable_fip_topology_check': {{ .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_fip_topology_check\
+        \ = {\n    'enable_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_router)\
+        \ }},\n    'enable_quotas': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_quotas\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_quotas)\
+        \ }},\n    'enable_ipv6': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_ipv6\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ipv6)\
+        \ }},\n    'enable_distributed_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_distributed_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_distributed_router)\
+        \ }},\n    'enable_ha_router': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_ha_router\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_ha_router)\
+        \ }},\n    'enable_lb': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_lb\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_lb)\
+        \ }},\n    'enable_firewall': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_firewall\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_firewall)\
+        \ }},\n    'enable_vpn': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_vpn\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_vpn)\
+        \ }},\n    'enable_fip_topology_check': {{ include \"horizon.pybool\" (list \"openstack_neutron_network.enable_fip_topology_check\" .Values.conf.horizon.local_settings.config.openstack_neutron_network.enable_fip_topology_check)\
         \ }},\n\n    # The profile_support option is used to detect if an external\
         \ router can be\n    # configured via the dashboard. When using specific plugins\
         \ the\n    # profile_support can be turned on if needed.\n    'profile_support':\
@@ -368,12 +347,10 @@ conf:
         \ to allow users to upload images to glance via\n# Horizon server. When enabled,\
         \ a file form field will appear on the create\n# image form. If set to 'off',\
         \ there will be no file form field on the create\n# image form. See documentation\
-        \ for deployment considerations.\nHORIZON_IMAGES_UPLOAD_MODE = '{{ .Values.conf.horizon.local_settings.config.horizon_images_upload_mode\
-        \ }}'\n\n# OPENSTACK_ENDPOINT_TYPE specifies the endpoint type to use for\
+        \ for deployment considerations.\nHORIZON_IMAGES_UPLOAD_MODE = {{ list .Values.conf.horizon.local_settings.config.horizon_images_upload_mode | join \"\" | toJson }}\n\n# OPENSTACK_ENDPOINT_TYPE specifies the endpoint type to use for\
         \ the endpoints\n# in the Keystone service catalog. Use this setting when\
         \ Horizon is running\n# external to the OpenStack environment. The default\
-        \ is 'publicURL'.\nOPENSTACK_ENDPOINT_TYPE = \"{{ .Values.conf.horizon.local_settings.config.endpoint_type\
-        \ }}\"\n\n# SECONDARY_ENDPOINT_TYPE specifies the fallback endpoint type to\
+        \ is 'publicURL'.\nOPENSTACK_ENDPOINT_TYPE = {{ list .Values.conf.horizon.local_settings.config.endpoint_type | join \"\" | toJson }}\n\n# SECONDARY_ENDPOINT_TYPE specifies the fallback endpoint type to\
         \ use in the\n# case that OPENSTACK_ENDPOINT_TYPE is not present in the endpoints\n\
         # in the Keystone service catalog. Use this setting when Horizon is running\n\
         # external to the OpenStack environment. The default is None.  This\n# value\
@@ -395,7 +372,7 @@ conf:
         \ my_awesome_callback_method,\n#    'reverse': False,\n#}\n\n# Set this to\
         \ True to display an 'Admin Password' field on the Change Password\n# form\
         \ to verify that it is indeed the admin logged-in who wants to change\n# the\
-        \ password.\nENFORCE_PASSWORD_CHECK = {{ .Values.conf.horizon.local_settings.config.enforce_password_check\
+        \ password.\nENFORCE_PASSWORD_CHECK = {{ include \"horizon.pybool\" (list \"enforce_password_check\" .Values.conf.horizon.local_settings.config.enforce_password_check)\
         \ }}\n\n# Modules that provide /auth routes that can be used to handle different\
         \ types\n# of user authentication. Add auth plugins that require extra route\
         \ handling to\n# this list.\n#AUTHENTICATION_URLS = [\n#    'openstack_auth.urls',\n\
@@ -427,31 +404,18 @@ conf:
         \  # by default.\n        'django.db.backends': {\n            'handlers':\
         \ ['null'],\n            'propagate': False,\n        },\n        'requests':\
         \ {\n            'handlers': ['null'],\n            'propagate': False,\n\
-        \        },\n        'horizon': {\n            'handlers': ['console'],\n\
-        \            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'openstack_dashboard':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'novaclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'cinderclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'glanceclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'neutronclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'heatclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'troveclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'swiftclient':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'openstack_auth':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'nose.plugins.manager':\
-        \ {\n            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'django': {\n\
-        \            'handlers': ['console'],\n            'level': '{{ .Values.conf.horizon.local_settings.config.log_level\
-        \ }}',\n            'propagate': False,\n        },\n        'iso8601': {\n\
+        \        },\n        'horizon': {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'openstack_dashboard':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'novaclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'cinderclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'glanceclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'neutronclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'heatclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'troveclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'swiftclient':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'openstack_auth':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'nose.plugins.manager':\
+        \ {\n            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'django': {\n\
+        \            'handlers': ['console'],\n            'level': {{ list .Values.conf.horizon.local_settings.config.log_level | join \"\" | toJson }},\n            'propagate': False,\n        },\n        'iso8601': {\n\
         \            'handlers': ['null'],\n            'propagate': False,\n    \
         \    },\n        'scss': {\n            'handlers': ['null'],\n          \
         \  'propagate': False,\n        },\n    }\n}\n\n# 'direction' should not be\
@@ -523,7 +487,7 @@ conf:
         \ Cross-Frame\n# Scripting (XFS) vulnerability, so this option allows extra\
         \ security hardening\n# where iframes are not used in deployment. Default\
         \ setting is True.\n# For more information see:\n# http://tinyurl.com/anticlickjack\n\
-        DISALLOW_IFRAME_EMBED = {{ .Values.conf.horizon.local_settings.config.disallow_iframe_embed\
+        DISALLOW_IFRAME_EMBED = {{ include \"horizon.pybool\" (list \"disallow_iframe_embed\" .Values.conf.horizon.local_settings.config.disallow_iframe_embed)\
         \ }}\n\nSTATIC_ROOT = '/var/www/html/horizon'\n\n{{- range $option, $value\
         \ := .Values.conf.horizon.local_settings.config.raw }}\n{{ $option }} = __import__('json').loads({{\
         \ $value | toJson | toJson }})\n{{- end }}\n"

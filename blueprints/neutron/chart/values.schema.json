@@ -31,7 +31,8 @@
             "tunnel": {
               "type": "string",
               "title": "Tunnel interface",
-              "description": "Host NIC used as the VXLAN tunnel endpoint. Empty: the interface of the route to network.interface.tunnel_network_cidr (the default route)."
+              "description": "Host NIC used as the VXLAN tunnel endpoint. Empty: the interface of the route to network.interface.tunnel_network_cidr (the default route). An interface name: letters, digits, _ . : -, at most 15.",
+              "pattern": "^[A-Za-z0-9_.:-]{0,15}$"
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
