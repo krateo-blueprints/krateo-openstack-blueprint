@@ -95,7 +95,8 @@ find . -type f -name Chart.yaml -not -path '*/charts/*' -print0 | while IFS= rea
   # Up to 2026-11-18 this was a blind three-attempt `helm`-push loop, written after the 0.3.13 release died on
   #   failed to perform "Tag" on destination: sha256:405b...: not found
   # for one chart (#76). That error is GHCR's read-after-write race on the tag step. push.sh retries exactly that
-  # error, once the registry serves the digest, and fails if the tag would land on another digest. Every other error
+  # error, once the registry serves the digest, and fails if the tag would land on another digest. Since 3.23.0 it
+  # retries "manifest blob unknown" the same way, for a blob the registry does not serve yet. Every other error
   # fails on the first attempt, where the loop retried anything three times. No retry here, then: a failure stops the
   # release, and the check below never sees a partial push reported as complete.
   if ! bash "${CHART_PUSH}" "${name}-${VERSION}.tgz" "${OCI_REPO}"; then

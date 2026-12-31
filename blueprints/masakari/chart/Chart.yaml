@@ -18,7 +18,7 @@ name: masakari
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/developer/masakari
-icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/masakari.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/9aa636fb1fd2f09700ffbd4268f869e4cc34168c/docs/icons/masakari.png
 sources:
   - https://opendev.org/openstack/masakari
   - https://opendev.org/openstack/masakari-monitors

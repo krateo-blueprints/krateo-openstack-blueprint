@@ -354,3 +354,8 @@ privilegedFields:
     - publicEndpoints.gatewayClassName
     - monitoring.otlpEndpoint
     - external.uplinks
+    - accessEndLimitSeconds
+  # Fields of openstackFields whose removal is the platform's too: without the field there is no limit, so removing it is
+  # not a return to a safe default. Top-level fields only.
+  openstackKeepFields:
+    - accessEndLimitSeconds

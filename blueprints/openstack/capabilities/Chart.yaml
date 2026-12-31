@@ -18,7 +18,7 @@ type: application
 version: CHART_VERSION
 appVersion: "2026.1"
 home: https://krateo.io
-icon: https://raw.githubusercontent.com/krateo-platformops/.github/main/brand/logo.svg
+icon: https://raw.githubusercontent.com/krateo-platformops/.github/f3ec1b9a1b91c76c58a4957a17c19a72c1e852f1/brand/logo.svg
 keywords:
   - openstack
   - rbac

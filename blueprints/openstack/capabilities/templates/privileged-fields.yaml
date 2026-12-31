@@ -37,9 +37,14 @@ Neither object carries `helm.sh/resource-policy: keep`: turning the option off h
 {{- $component = append $component . -}}
 {{- end -}}
 {{- end -}}
-{{- $checks := include "privilegedFields.cel" (dict "component" $component "openstack" ($pf.openstackFields | default list) "defaults" $defaults "open" ($pf.componentOpenKeys | default dict) "off" ($pf.componentOffSwitches | default list)) | fromJsonArray -}}
+{{- $checks := include "privilegedFields.cel" (dict "component" $component "openstack" ($pf.openstackFields | default list) "defaults" $defaults "open" ($pf.componentOpenKeys | default dict) "off" ($pf.componentOffSwitches | default list) "keep" ($pf.openstackKeepFields | default list)) | fromJsonArray -}}
 {{- if not $checks -}}
 {{- fail "privilegedFields.enabled is true but privilegedFields lists no field. List the fields, or remove your override so the chart default applies." -}}
+{{- end -}}
+{{- range ($pf.openstackKeepFields | default list) -}}
+{{- if not (has . ($pf.openstackFields | default list)) -}}
+{{- fail (printf "privilegedFields.openstackKeepFields lists %s, which openstackFields does not: list it in both." .) -}}
+{{- end -}}
 {{- end -}}
 {{- $kinds := list -}}
 {{- range ($pf.kinds | default list) -}}

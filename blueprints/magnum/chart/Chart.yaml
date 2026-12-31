@@ -18,7 +18,7 @@ name: magnum
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/magnum/latest/
-icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/main/docs/icons/magnum.png
+icon: https://raw.githubusercontent.com/krateo-blueprints/krateo-openstack-blueprint/9aa636fb1fd2f09700ffbd4268f869e4cc34168c/docs/icons/magnum.png
 sources:
   - https://opendev.org/openstack/magnum
   - https://opendev.org/openstack/openstack-helm
