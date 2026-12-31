@@ -1671,10 +1671,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:46ed907308c75f1be86f65d3035753eb1cd9f2e2c6d95b2412c3b719aabe13e9
-- image: quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+- image: quay.io/airshipit/porthole-mysqlclient-utility:c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
   registry: quay.io
   repository: airshipit/porthole-mysqlclient-utility
-  tag: d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+  tag: c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
   tag_form: commit
   used_by:
   - chart: mariadb
@@ -1682,12 +1682,12 @@ images:
     keys:
     - mariadb_backup
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:d2fa5e2d9142586187519bc55c5504f8516c7953539c01b3e1a64c51523a3fde
+    digest: sha256:647fb5bbc018059c5cca10706cc483e4277c96802bb8bf704a5ffa090c913d46
 - image: quay.io/airshipit/rabbitmq:3.10.18
   registry: quay.io
   repository: airshipit/rabbitmq

@@ -93,7 +93,7 @@ digest); the digest each tag served when recorded is in `hack/images.yaml`, and 
 | `quay.io/airshipit/openvswitch:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | octavia (d), openvswitch (d) |
 | `quay.io/airshipit/osh-selenium:ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | horizon (m) |
 | `quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | placement (d) |
-| `quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy` | commit | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mariadb (m) |
+| `quay.io/airshipit/porthole-mysqlclient-utility:c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble` | commit | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | mariadb (m) |
 | `quay.io/airshipit/rabbitmq:3.10.18` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | rabbitmq (d) |
 | `quay.io/airshipit/rabbitmq:3.10.18-management` | version | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | rabbitmq (d) |
 | `quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228` | dated | OpenStack-Helm (OpenInfra Airship) | yes | linux/amd64 | skyline (d) |

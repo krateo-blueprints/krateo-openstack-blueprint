@@ -436,7 +436,7 @@ images:
     hook_cleanup: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     image_repo_sync: docker.io/docker:29.10.2-cli
     mariadb: quay.io/airshipit/mariadb:ubuntu_noble-20261228
-    mariadb_backup: quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+    mariadb_backup: quay.io/airshipit/porthole-mysqlclient-utility:c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
     mariadb_controller: quay.io/airshipit/mariadb:ubuntu_noble-20261228
     prometheus_create_mysql_user: quay.io/airshipit/mariadb:11.4.8-noble
     prometheus_mysql_exporter: docker.io/prom/mysqld-exporter:v0.12.1
