@@ -1,0 +1,27 @@
+{{- /*
+Fields that only the platform may set, refused when the order is rendered and not only when a component is
+(templates/_platform-limits.tpl, the same file as helm-toolkit's): each spec.componentValues.<component>, and
+spec.ociRepo other than its default, and the rest of the spec for characters a value or a key may not hold and for
+one-line fields (foundSpec). Nothing is rendered here.
+
+Here the values are the order's own, without the charts' defaults, so a field of `orderSet`, `scriptFields` or
+`multiLine` is refused when the order sets it at all ("order" true), and so is a line break outside the fields that
+hold text.
+
+An installation whose order already holds such a field stops at its running revision: the render fails, so nothing is
+upgraded and nothing is removed, and the message names the field.
+*/ -}}
+{{- $data := include "helm-toolkit.platform_limits.data" . | fromJson -}}
+{{- $found := list -}}
+{{- $cv := .Values.componentValues | default dict -}}
+{{- range $c := keys $cv | sortAlpha -}}
+{{- $v := get $cv $c -}}
+{{- if kindIs "map" $v -}}
+{{- $found = concat $found (include "helm-toolkit.platform_limits.found" (dict "values" $v "prefix" (printf "spec.componentValues.%s." $c) "order" true) | fromJsonArray) -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.ociRepo (ne (toString .Values.ociRepo) $data.ociRepo) -}}
+{{- $found = append $found (dict "id" "ociRepo" "field" "spec.ociRepo") -}}
+{{- end -}}
+{{- $found = concat $found (include "helm-toolkit.platform_limits.foundSpec" (dict "values" .Values) | fromJsonArray) -}}
+{{- include "helm-toolkit.platform_limits.enforce" (dict "found" $found) -}}

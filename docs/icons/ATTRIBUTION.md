@@ -8,7 +8,7 @@ tags:
   - marketplace
   - licence
   - attribution
-timestamp: 2026-11-10T00:00:00Z
+timestamp: 2026-12-29T00:00:00Z
 ---
 
 # Marketplace icons: sources and licences
@@ -57,8 +57,11 @@ file only with a newer official one from the Foundation. Each file is byte-for-b
 | `watcher.png` | Watcher | watcher |
 | `zaqar.png` | Zaqar | zaqar |
 | `telemetry.png` | Telemetry (the project team that owns aodh and ceilometer) | aodh, ceilometer |
+| `openstack-helm.png` | Openstack-helm | helm-toolkit |
 
-Downloaded 2026-11-10.
+openstack-helm.png is the exception to that pattern: it is `.../project-mascots/Openstack-helm/OpenStack_Project_OpenStackHelm_mascot.png`.
+
+Downloaded 2026-11-10; openstack-helm.png on 2026-12-29.
 
 ## Charts without an OpenStack mascot
 

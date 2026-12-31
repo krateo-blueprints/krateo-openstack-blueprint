@@ -389,7 +389,7 @@ def check_horizon(docs):
         return out + [("horizon-settings", "horizon renders no local_settings")]
     want = ["USE_SSL = True", "CSRF_COOKIE_SECURE = True", "SESSION_COOKIE_SECURE = True",
             "SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')",
-            "CSRF_TRUSTED_ORIGINS = ['https://horizon.%s']" % DOMAIN]
+            "CSRF_TRUSTED_ORIGINS = [\"https://horizon.%s\"]" % DOMAIN]
     for w in want:
         if w not in settings:
             out.append(("horizon-settings", "horizon's local_settings lacks `%s`" % w))

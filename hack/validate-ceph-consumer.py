@@ -667,7 +667,9 @@ def check29(tmp, uv):
         name = "componentValues.%s.%s" % (comp, path)
         if rc == 0:
             fail("29: %s (storage.backend %s) renders; the umbrella must refuse it" % (name, storage["backend"]))
-        elif name not in err:
+        elif name not in err and not any("%s [" % ".".join(name.split(".")[:i]) in err
+                                         for i in range(3, name.count(".") + 1)):
+            # Named itself, or the field of "fields that only the platform may set" that holds it (with its id).
             fail("29: %s is refused without naming it: %s" % (name, err.strip()[-250:]))
         count("29")
     for comp, path, val in (("libvirt", "conf.ceph.enabled", False), ("glance", "storage", "pvc")):

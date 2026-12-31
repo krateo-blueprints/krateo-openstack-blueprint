@@ -234,6 +234,138 @@
           }
         }
       }
+    },
+    "privilegedFields": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Fields that only the platform may set. With enabled, a user who may not update privilegedfields.approvals.openstack.krateo.io cannot set or change the listed fields of an Openstack object or of its component objects.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Render the policy, its binding, the role and the controller's binding. On by default."
+        },
+        "controller": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The ServiceAccount the umbrella's controller runs as, which holds the right.",
+          "properties": {
+            "namespace": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63,
+              "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+              "description": "Where core-provider runs the controller."
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 253,
+              "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$",
+              "description": "Empty: openstacks-v<this chart's version>, lowercased, every run of other signs as one dash."
+            },
+            "versions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[0-9A-Za-z.+-]+$"
+              },
+              "description": "Other chart versions whose controller also holds the right, as openstacks-v<version>: the version a change comes from or goes to."
+            },
+            "pool": {
+              "type": "string",
+              "maxLength": 54,
+              "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$",
+              "description": "The controller pool the definition runs in: its account cdc-pool-<pool> is bound in place of the per-version ones. Empty: no pool."
+            },
+            "extraServiceAccounts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "namespace",
+                  "name"
+                ],
+                "properties": {
+                  "namespace": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 253,
+                    "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+                  }
+                }
+              },
+              "description": "More accounts that hold the right."
+            }
+          }
+        },
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$"
+          },
+          "description": "The kinds the policy applies to: Openstack and every kind the umbrella creates."
+        },
+        "componentFields": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
+          },
+          "description": "Dotted paths under spec of a component object and under spec.componentValues.<component> of an Openstack object. * stands for any one key. Added to the fields of files/generated-fields.json."
+        },
+        "componentOpenKeys": {
+          "type": "object",
+          "propertyNames": {
+            "maxLength": 253,
+            "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
+          },
+          "additionalProperties": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 253,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          },
+          "description": "For a path of componentFields: keys below it that anybody may set to an integer."
+        },
+        "componentOffSwitches": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
+          },
+          "description": "Paths of componentFields that hold switches: setting one to false passes, true is the platform's."
+        },
+        "openstackFields": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
+          },
+          "description": "Dotted paths under spec of an Openstack object."
+        }
+      }
     }
   },
   "definitions": {

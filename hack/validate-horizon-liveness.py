@@ -113,7 +113,7 @@ apache_conf = base64.b64decode(data["horizon.conf"]).decode()
 # CACHES block, because 'BACKEND' is a common key name and matching the first one anywhere in a
 # 22KB settings file would be reading whichever setting happens to come first.
 caches = re.search(r"^CACHES\s*=\s*\{(.*?)^\}", local_settings, re.M | re.S)
-cache_backend = re.search(r"'BACKEND':\s*'([^']+)'", caches.group(1)) if caches else None
+cache_backend = re.search(r"""'BACKEND':\s*['"]([^'"]+)['"]""", caches.group(1)) if caches else None
 if not cache_backend:
     print(
         "FAILED MEASUREMENT: the rendered local_settings declares no CACHES BACKEND, so this "
