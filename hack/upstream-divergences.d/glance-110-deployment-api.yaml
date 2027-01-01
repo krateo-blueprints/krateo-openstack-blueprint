@@ -1,9 +1,9 @@
 component: glance
 issue: 110
 reason: >-
-  Upstream points glance-api's liveness at uwsgi's stats port, which the master answers with every worker hung, and opens
-  that port to the network for the kubelet. Here a script in the container reads the stats on 127.0.0.1: every thread
-  busy is alive, and a free thread must answer /healthcheck.
+  Upstream points glance-api's liveness at uwsgi's stats port, which the master answers with every worker hung.
+  Here a script in the container reads the stats: every thread busy is alive, and a free thread must answer /healthcheck.
+  uwsgi's stats listen on the loopback address, since only the container reads them.
 assertions:
   - file: templates/deployment-api.yaml
     absent: '"liveness" "port"'

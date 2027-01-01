@@ -13,13 +13,22 @@ limitations under the License.
 */}}
 
 {{/*
-Liveness: bin/_glance-live.py.tpl says why it is not a request to /healthcheck. It runs inside the container, so uwsgi's
-stats listen on 127.0.0.1 only and the kubelet does not need them.
+Liveness: bin/_glance-live.py.tpl says why it is not a request to /healthcheck. It runs inside the container:
+uwsgi's stats listen on the loopback address, since only the container reads them.
 */}}
 {{- define "livenessProbeTemplate" }}
 {{- $stats := .Values.conf.glance_api_uwsgi.uwsgi.stats | default "" | toString }}
 {{- if and $stats (not (regexMatch "^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)?:[0-9]+$" $stats)) }}
 {{- fail (printf "conf.glance_api_uwsgi.uwsgi.stats is %q. The liveness probe reads it, so it must be 127.0.0.1:<port> or 0.0.0.0:<port>, or null: then the probe asks /healthcheck alone and restarts glance-api while uploads hold every thread." $stats) }}
+{{- end }}
+{{- if $stats }}
+{{- $uwsgi := .Values.conf.glance_api_uwsgi.uwsgi }}
+{{- if ne (index $uwsgi "stats-http" | toString) "true" }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.stats-http is %v. The liveness probe reads uwsgi's stats over HTTP and would restart a healthy glance-api, so it must be true, or set conf.glance_api_uwsgi.uwsgi.stats to null: then the probe asks /healthcheck alone." (index $uwsgi "stats-http")) }}
+{{- end }}
+{{- if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false")) }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.cheaper is %v. uwsgi's stats count the threads of a process it has not started as free, so the liveness probe would restart a busy glance-api: remove it, or set conf.glance_api_uwsgi.uwsgi.stats to null: then the probe asks /healthcheck alone." (index $uwsgi "cheaper")) }}
+{{- end }}
 {{- end }}
 exec:
   command:

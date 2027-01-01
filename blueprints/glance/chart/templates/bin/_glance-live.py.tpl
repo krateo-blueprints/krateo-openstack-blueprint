@@ -20,7 +20,8 @@ them with every worker hung. So the stats only say whether a thread is free, and
 
     glance-live.py HEALTH_URL [STATS_HOST:PORT]     without the second argument /healthcheck alone decides
 
-Exits 0 when alive. What it does not see: every thread busy for ever. Readiness reports that one.
+Exits 0 when alive. What it does not see: every thread busy for ever, which readiness reports, and with
+several processes one that hangs while another answers.
 """
 import re
 import socket
@@ -39,8 +40,8 @@ def all_busy(address):
             if not part:
                 break
             data += part
-    # Not parsed as JSON: the document repeats headers of the running requests, which may hold any byte. A quote in
-    # them is escaped, so they cannot imitate this key.
+    # Not parsed as JSON: only this key is needed, and other text in the document may hold any byte. A quote in that
+    # text is escaped, so it cannot imitate the key.
     threads = re.findall(rb'"in_request":\s*(\d+)', data)
     if not threads:
         raise ValueError("uwsgi's stats name no worker thread")
@@ -60,7 +61,7 @@ def main(url, stats=None):
         if error:
             break
         try:
-            urllib.request.urlopen(url, timeout=3).read()
+            urllib.request.urlopen(url, timeout=5).read()
             return 0
         except (OSError, ValueError) as e:
             error = e

@@ -10,10 +10,11 @@ python-glanceclient sends, was refused with a 500.
   1. The rendered uwsgi ini has room for several uploads (processes x threads, at least MIN_THREADS), takes chunks larger
      than 1 MiB, and keeps its stats on the loopback address.
   2. What a user sets arrives there: a number from a values file as a whole number, never 4.194304e+06; null removes the
-     line; the probe follows a stats port that is moved, and an address it cannot read is refused.
+     line; the probe follows a stats port that is moved, and what it cannot read is refused with a message
+     that names the field: an address that is not a port, stats-http off, uwsgi's `cheaper`.
   3. The rendered liveness script is RUN against a small stand-in for uwsgi (stats and /healthcheck): every thread busy is
-     alive; a free thread that does not answer, an error answer, a master that does not answer and an app that is not
-     loaded are not.
+     alive, at the second look too; a free thread that does not answer, an error answer, a master that does not answer and
+     an app that is not loaded are not.
 
 --self-test plants a fault in a copy of the chart, one at a time, and requires a finding for each.
 """
@@ -51,7 +52,7 @@ def render(chart, values=None):
             cmd += ["-f", f.name]
         r = subprocess.run(cmd, capture_output=True, text=True)
     if r.returncode:
-        return None, r.stderr.strip()[-400:]
+        return None, r.stderr.strip()[-900:]
     return [d for d in yaml.safe_load_all(r.stdout) if isinstance(d, dict)], None
 
 
@@ -86,20 +87,21 @@ def judge_ini(ini):
         bad.append("chunked-input-limit is %r, want a whole number of at least %d: clients send chunks of 1 MiB and uwsgi counts the line end" % (
             ini.get("chunked-input-limit"), 2 * MIB))
     if not ini.get("stats", "").startswith("127.0.0.1:"):
-        bad.append("uwsgi's stats listen on %r, want 127.0.0.1:<port>: only the probe in the container reads them" % ini.get("stats"))
+        bad.append("uwsgi's stats listen on %r, want 127.0.0.1:<port>: only the container reads them" % ini.get("stats"))
     return bad
 
 
 class FakeUwsgi:
-    """uwsgi's two sockets: the master's stats and the workers' HTTP. busy: one flag per thread."""
+    """uwsgi's two sockets: the master's stats and the workers' HTTP. busy: one flag per thread; later: the same from the second look on."""
 
-    def __init__(self, busy, answer, vars_=b"", stats=True):
-        doc = b'{"workers":[{"id":1,"cores":[%s]}]}' % b",".join(
-            b'{"id":%d,"in_request":%d,"vars":["%s"]}' % (i, b, vars_) for i, b in enumerate(busy))
+    def __init__(self, busy, answer, text=b"", stats=True, later=None):
+        docs = [b'{"workers":[{"id":1,"cores":[%s]}]}' % b",".join(
+            b'{"id":%d,"in_request":%d,"text":"%s"}' % (i, b, text) for i, b in enumerate(flags)) for flags in (busy, later or busy)]
 
-        def handler(status, body, wait):
+        def handler(status, bodies, wait):
             class H(http.server.BaseHTTPRequestHandler):
                 def do_GET(self):
+                    body = bodies.pop(0) if len(bodies) > 1 else bodies[0]
                     time.sleep(wait)
                     try:
                         self.send_response(status)
@@ -112,7 +114,7 @@ class FakeUwsgi:
                     pass
             return H
         self.servers = [http.server.ThreadingHTTPServer(("127.0.0.1", 0), h) for h in (
-            handler(answer or 200, b"OK", 0 if answer else 6), handler(200, doc, 0))]
+            handler(answer or 200, [b"OK"], 0 if answer else 8), handler(200, docs, 0))]
         for s in self.servers:
             s.daemon_threads = True
         self.health, self.stats = ["127.0.0.1:%d" % s.server_address[1] for s in self.servers]
@@ -126,7 +128,7 @@ class FakeUwsgi:
             threading.Thread(target=s.shutdown, daemon=True).start()
 
 
-# name, threads busy, status of /healthcheck (None: no answer), request headers in the stats, stats answer, alive
+# name, threads busy, status of /healthcheck (None: no answer), other text in the document, stats answer, alive, threads busy at the second look
 CASES = [
     ("idle", [0, 0], 200, b"", True, True),
     ("every thread busy, /healthcheck waits", [1, 1], None, b"", True, True),
@@ -135,7 +137,8 @@ CASES = [
     ("the application answers 500", [0, 0], 500, b"", True, False),
     ("uwsgi's master does not answer", [0, 0], 200, b"", False, False),
     ("no worker", [], 200, b"", True, False),
-    ("busy, with a header that is not UTF-8 and imitates the key", [1, 1], None, rb'HTTP_X=\"in_request\":0 ' + b"\xff\xfe", True, True),
+    ("busy, with other text that is not UTF-8 and imitates the key", [1, 1], None, rb'\"in_request\":0 ' + b"\xff\xfe", True, True),
+    ("free at the first look, every thread busy at the second", [1, 0], None, b"", True, True, [1, 1]),
 ]
 
 
@@ -144,14 +147,14 @@ def judge_probe(probe, script):
     if script is None or cmd[:2] != ["python3", "/tmp/glance-live.py"] or len(cmd) != 4:
         return ["glance-api's liveness is not glance-live.py with uwsgi's stats: %s" % json.dumps(probe)[:200]]
     bad = []
-    if number(str(probe.get("timeoutSeconds"))) < 6:
-        bad.append("liveness timeoutSeconds is %r, want at least 6: the script may need 5 s" % probe.get("timeoutSeconds"))
+    if number(str(probe.get("timeoutSeconds"))) < 8:
+        bad.append("liveness timeoutSeconds is %r, want at least 8: the script may need 7 s" % probe.get("timeoutSeconds"))
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "glance-live.py")
         with open(path, "w") as f:
             f.write(script)
-        for name, busy, answer, vars_, stats, alive in CASES:
-            u = FakeUwsgi(busy, answer, vars_, stats)
+        for name, busy, answer, text, stats, alive, *later in CASES:
+            u = FakeUwsgi(busy, answer, text, stats, *later)
             r = subprocess.run([sys.executable, "-I", path, "http://%s/healthcheck" % u.health, u.stats], capture_output=True, text=True, timeout=30)
             u.close()
             if (r.returncode == 0) != alive:
@@ -184,8 +187,16 @@ def judge_overrides(chart):
         got = ((probe or {}).get("exec") or {}).get("command") or [err]
         if got[-1] != last:
             bad.append("with %s the liveness command ends in %r, want %r" % (line, got[-1], last))
-    if ask("stats: /tmp/stats.sock")[0] is not None:
-        bad.append("stats on a socket file renders, although the liveness probe cannot read it")
+    for line, field in (("stats: /tmp/stats.sock", "stats"), ("stats-http: false", "stats-http"), ("stats-http: null", "stats-http"), ("cheaper: 1", "cheaper")):
+        ini, _, err = ask(line)
+        if ini is not None:
+            bad.append("%s renders, although the liveness probe cannot work with it" % line)
+        elif "conf.glance_api_uwsgi.uwsgi.%s is " % field not in err:
+            bad.append("%s is refused without naming the field: %s" % (line, err))
+    for line in ("cheaper: 0", "stats: null\n      stats-http: false", "stats: null\n      cheaper: 1"):
+        ini, _, err = ask(line)
+        if ini is None:
+            bad.append("%r does not render, although the liveness probe does not mind: %s" % (line, err))
     return bad
 
 
@@ -215,10 +226,13 @@ FAULTS = [
     ("0.3.89: one thread", VALUES, "      threads: 16\n", "", "at a time"),
     ("0.3.89: uwsgi's own chunk limit", VALUES, "      chunked-input-limit: 4194304\n", "", "chunked-input-limit is"),
     ("a limit of exactly one client chunk", VALUES, "chunked-input-limit: 4194304", "chunked-input-limit: 1048576", "chunked-input-limit is"),
-    ("stats open to the network", VALUES, "stats: 127.0.0.1:1717", "stats: 0.0.0.0:1717", "stats listen"),
+    ("stats on another address", VALUES, "stats: 127.0.0.1:1717", "stats: 0.0.0.0:1717", "stats listen"),
     ("numbers left as floats", ETC, 'if kindIs "float64" $value', "if false", "reaches uwsgi as"),
     ("the probe keeps port 1717", DEPLOY, '127.0.0.1:{{ regexFind "[0-9]+$" $stats }}', "127.0.0.1:1717", "liveness command ends"),
     ("0.3.89: /healthcheck alone", LIVE, "if stats and all_busy(stats):", "if False:", "every thread busy"),
+    ("one look only", LIVE, "for _ in range(2):", "for _ in range(1):", "busy at the second"),
+    ("stats-http is not checked", DEPLOY, 'if ne (index $uwsgi "stats-http" | toString) "true"', "if false", "stats-http: false renders"),
+    ("cheaper is not checked", DEPLOY, 'if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false"))', "if false", "cheaper: 1 renders"),
     ("upstream: the stats alone", LIVE, "if stats and all_busy(stats):", "if stats and all_busy(stats) in (True, False):", "nothing answers"),
 ]
 

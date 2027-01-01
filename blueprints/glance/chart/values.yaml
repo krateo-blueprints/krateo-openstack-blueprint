@@ -104,8 +104,9 @@ conf:
     uwsgi:
       add-header: 'Connection: close'
       buffer-size: 65535
-      # The largest chunk of an upload, with its line end. uwsgi's own default is 1 MiB, and python-glanceclient (nova's
-      # snapshots too) sends chunks of exactly 1 MiB: refused with a 500. 4 MiB is upstream's value.
+      # The largest chunk of an upload; a client should stay at least 4 KiB below it, since uwsgi may refuse one that is
+      # closer. Its own default is 1 MiB, and python-glanceclient (nova's snapshots too) sends chunks of exactly 1 MiB:
+      # refused with a 500. 4 MiB is upstream's value.
       chunked-input-limit: 4194304
       die-on-term: true
       enable-threads: true
@@ -117,7 +118,8 @@ conf:
       module: glance.wsgi.api:application
       procname-prefix-spaced: 'glance-api:'
       route-user-agent: '^kube-probe.* donotlog:'
-      # Only for the liveness probe (templates/bin/_glance-live.py.tpl), which runs in the container.
+      # uwsgi's stats listen on the loopback address, since only the container reads them:
+      # the liveness probe (templates/bin/_glance-live.py.tpl), which also needs stats-http and no `cheaper`.
       stats: 127.0.0.1:1717
       stats-http: true
       # Requests one process serves at the same time. An upload or download holds a thread to its last byte. Measured with
