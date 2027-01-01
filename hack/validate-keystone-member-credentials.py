@@ -46,7 +46,7 @@ OWN = {"identity:create_credential": "!", "identity:list_projects": ADMIN}
 REFUSED = dict({r: "!" for r in RULES}, **{"identity:create_trust": "!"})
 OIDC_VALUES = os.path.join(ROOT, "hack", "tests", "keystone_oidc", "enabled-values.yaml")
 POLICY_TPL = os.path.join("templates", "_policy.tpl")
-ETC = os.path.join("templates", "configmap-etc.yaml")
+ETC = os.path.join("templates", "secret-etc.yaml")
 # name: (file, text in it, what replaces it)
 PLANTS = {
     "the rules are rendered by default": (POLICY_TPL, '"false" -}}', '"true" -}}'),

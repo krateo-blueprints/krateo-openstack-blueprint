@@ -80,6 +80,7 @@ def _load(name):
 # render_identity (H2 run 2): every render this gate makes from the umbrella's operator spec must hold no two resources
 # of one identity, which helm template accepts and helm install refuses.
 LEDGER = _load("render_identity").Ledger(os.path.basename(__file__))
+umbrella_spec = _load("umbrella_spec")
 
 
 def emit(tag, docs):
@@ -144,6 +145,9 @@ def op_specs(tmp):
         fail("1: compositions.yaml builds no spec through osh.messagingValues")
         return None
     u = stage(UMBRELLA, tmp, "umbrella")
+    # A component no order may select (`withheld`) keeps its chart and its wiring, and both stay checked here: its chart
+    # is rendered below in operator mode, so the umbrella has to write the user projection it imports.
+    umbrella_spec.orderable_copy(u)
     open(os.path.join(u, "templates", "zz-gate-topology-probe.yaml"), "w").write(
         '{{- $sel := splitList " " (include "osh.selected" (list $)) }}\n{{- $dr := include "osh.deregistration" (list $ (splitList " " (include "osh.selected" (list $))) (list)) | fromYaml }}\n{{- range $c := .Values.components }}\n'
         + comp[start:end + len("{{- end }}")] + '\n# TOPOSPEC {{ $c.name }} {{ $ov | toJson }}\n{{- end }}\n')
