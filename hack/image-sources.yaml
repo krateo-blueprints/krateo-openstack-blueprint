@@ -1,0 +1,47 @@
+# Where each image the charts run comes from (#316). hack/gen-image-inventory.py requires every image's
+# <registry>/<repository> to start with exactly one prefix here (the longest wins), and every prefix to match an
+# image, so a new image source is a decision written down here rather than a line nobody reviews in a values file.
+# docs/images.md renders this table next to the images.
+#
+# Each entry:
+#   prefix     <registry>/<namespace>/, Docker Hub official images under docker.io/library/
+#   publisher  who builds and pushes the images
+#   source     where they are built from
+sources:
+  - prefix: quay.io/airshipit/
+    publisher: OpenStack-Helm (OpenInfra Airship)
+    source: >-
+      opendev.org/openstack/loci (OpenStack service images), opendev.org/openstack/openstack-helm-images
+      (infrastructure images), opendev.org/airship/kubernetes-entrypoint, opendev.org/airship/porthole
+  - prefix: quay.io/prometheus/
+    publisher: Prometheus project
+    source: github.com/prometheus/mysqld_exporter (mysqld-exporter, openstack-monitoring's standalone one, issue 312, and the mariadb chart's sidecar)
+  - prefix: docker.io/library/
+    publisher: Docker Official Images
+    source: github.com/docker-library/official-images
+  - prefix: docker.io/bitnami/
+    publisher: Bitnami (Broadcom)
+    source: github.com/bitnami/containers
+  - prefix: docker.io/powerdns/
+    publisher: PowerDNS
+    source: github.com/PowerDNS/pdns
+  - prefix: docker.io/otel/
+    publisher: OpenTelemetry project
+    source: github.com/open-telemetry/opentelemetry-collector-releases (the otelcol-k8s distribution, openstack-monitoring's collector, issue 312)
+  - prefix: docker.io/xrally/
+    publisher: OpenStack Rally project
+    source: opendev.org/openstack/rally-openstack
+  - prefix: ghcr.io/krateo-blueprints/images/
+    publisher: this repository (.github/workflows/image-build.yaml; image-mirror.yaml for copies)
+    source: >-
+      hack/image-build.yaml: opendev.org/openstack/openstack-helm-images' Dockerfiles at a pinned commit, with one extra
+      Python package (masakari, cloudkitty, issue 463); OpenStack-Helm's barbican and Kolla's gnocchi builds (gnocchi only,
+      replacing upstream's unpullable images, issues 115 and 117), minus compile-time Debian packages (issue 454)
+      hack/image-mirror.yaml: byte-for-byte copies, by digest, of an upstream image whose tag was re-pushed (redis 7.2.17,
+      Docker Official Images), under a dated tag that is never moved
+  - prefix: ghcr.io/openstack-exporter/
+    publisher: openstack-exporter project
+    source: github.com/openstack-exporter/openstack-exporter (openstack-monitoring, issue 312)
+  - prefix: ghcr.io/vexxhost/
+    publisher: VEXXHOST
+    source: github.com/vexxhost/netoffload

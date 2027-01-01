@@ -469,7 +469,7 @@ def test_user_with_pod(chart):
     return os.path.exists(f) and "manifests.pod_rally_test" in open(f).read()
 
 
-TEST_PASSWORD = "GateTestPod7f3c"
+TEST_PASSWORD = "GateTestPod" + os.urandom(4).hex()   # of this run only: the charts refuse a published one
 
 
 def iduser_dropin(chart, u):
