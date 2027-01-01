@@ -4,7 +4,7 @@ title: MariaDB, Redis, Open vSwitch and libvirt move to openstack-helm of 30 Dec
 description: Log entry, rendered into docs/log.md by hack/render-log.py.
 ---
 - **Before:** the four charts came from openstack-helm commits of February to October 2026.
-- **Now:** they stand on the commit in `hack/upstream-target.yaml`. libvirt runs the 2026.2 image (Ubuntu 26.04). Open vSwitch and
+- **Now:** they stand on the commit in `hack/upstream-target.yaml`. libvirt runs the 2026.2 image (Ubuntu 26.04), libvirt 12.0.0 instead of 10.0.0. Open vSwitch and
   MariaDB keep their dated December images: upstream builds no other for 2026.2.
 - **MariaDB:** the `mariadb` Service has no selector in the chart any more. `mariadb-controller` writes all of it, and keeps the
   current server while it is ready, so a server that comes back does not take the connections again. Without the controller
