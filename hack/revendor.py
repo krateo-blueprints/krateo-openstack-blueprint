@@ -111,6 +111,12 @@ def drop(node, path, theirs):
             return
 
 
+def licence(text, upstream):
+    """`text` with the licence header upstream's file starts with, when it has none: ours were once written without comments."""
+    head = re.match(r"(?:#[^\n]*\n)+", upstream)
+    return text if not head or "Licensed under" not in head[0] or "Licensed under" in text[:1500] else head[0] + "\n" + text
+
+
 def decision(path, decisions):
     dotted = ".".join(map(str, path))
     return next((d for d in decisions if fnmatch.fnmatchcase(dotted, d["path"])), None)
@@ -263,6 +269,10 @@ def selftest():
               load("images:\n  tags:\n    api: r/k:2026.2-x\n    dep: r/dep:newest\n    built: r/b:2026.2-x\n"), (), target)
     assert ours["images"]["tags"] == {"api": "r/k:2026.2-x-28", "dep": "r/dep:v1", "added": "r/k:2026.2-x-28",
                                       "built": "own/k:2026.1-x-1", "other": "q/k:v1"} and not r["conflicts"], (ours, r)
+    # The licence header of upstream's file comes back once, and a comment that is no licence stays away.
+    head = "# Licensed under X\n# more\n"
+    assert licence("a: 1\n", head + "\na: 1\n") == head + "\na: 1\n" == licence(head + "\na: 1\n", head + "\nb: 1\n")
+    assert licence("a: 1\n", "# a comment\na: 1\n") == "a: 1\n"
     print("selftest: overrides kept, upstream's changes and removals taken, conflicts reported, decisions and images applied")
     return 0
 
@@ -308,6 +318,7 @@ def main():
         if a.command == "merge":
             with values.open("w") as f:
                 yv.dump(ours, f)
+            values.write_text(licence(values.read_text(), git(a.upstream, "show", f"{target['commit']}:{name}/values.yaml").decode()))
 
     merged, conflicts = merge_files(a.upstream, name, base, target["commit"], chart,
                                     [d["path"] for r in (record, target) for d in r.get("drop") or []])

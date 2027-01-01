@@ -86,9 +86,6 @@
         "pdb": {
           "type": "boolean"
         },
-        "pod_rally_test": {
-          "type": "boolean"
-        },
         "secret_db": {
           "type": "boolean"
         },

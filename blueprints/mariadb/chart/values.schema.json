@@ -164,9 +164,6 @@
         "service_discovery": {
           "type": "boolean"
         },
-        "service_error": {
-          "type": "boolean"
-        },
         "service_master": {
           "type": "boolean"
         },

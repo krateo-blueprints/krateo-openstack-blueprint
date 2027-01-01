@@ -217,8 +217,7 @@ def main():
             man = v.get("manifests") or {}
             on = {k: True for k, x in man.items() if x is False and (k.startswith(("daemonset_", "deployment_",
                                                                                    "statefulset_", "cron_", "job_"))
-                                                                    or k.endswith("_monitor"))
-                  and k != "job_image_repo_sync"}
+                                                                    or k.endswith("_monitor"))}
             w = stage(os.path.join(BP, c, "chart"), tmp, c)
             for label, vals in (("", {}), (" (every workload on)", {"manifests": on})):
                 rc, out, err = helm_template(w, c + "-gate1234", vals)

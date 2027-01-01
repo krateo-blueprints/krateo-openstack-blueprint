@@ -1241,7 +1241,6 @@ manifests:
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user_domain: true
-  job_ks_user_trustee: true
   job_ks_user: true
   job_rabbit_init: true
   pdb_api: true

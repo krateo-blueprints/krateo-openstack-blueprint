@@ -23,6 +23,12 @@ values:
   - path: "*identity_entities*"
     take: absent
     why: It needs Keystone's identity controller, which watches custom resources in the whole cluster; the ks jobs stay.
+  - path: "*.custom_resources"
+    take: absent
+    why: Waits for the objects of the controllers above, which nobody makes here, so a pod with one never starts.
+  - path: "*.custom_resources.*"
+    take: absent
+    why: As above.
   - path: "manifests.job_db_init*"
     take: ours
     why: The jobs do the work the three controllers would do.

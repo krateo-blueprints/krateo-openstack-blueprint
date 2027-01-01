@@ -625,8 +625,7 @@ def all_workloads(chart):
     workload runs must be checked too, and so must a non-reader."""
     man = (yaml.safe_load(open(os.path.join(BP, chart, "chart", "values.yaml"))) or {}).get("manifests") or {}
     on = {k: True for k, v in man.items() if v is False and (k.startswith(("daemonset_", "deployment_", "statefulset_",
-                                                                             "cron_", "job_")) or k.endswith("_monitor"))
-          and k != "job_image_repo_sync"}
+                                                                             "cron_", "job_")) or k.endswith("_monitor"))}
     return {"manifests": on} if on else None
 
 

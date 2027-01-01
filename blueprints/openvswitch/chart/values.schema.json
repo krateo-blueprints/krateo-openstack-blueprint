@@ -44,9 +44,6 @@
         "daemonset": {
           "type": "boolean"
         },
-        "daemonset_ovs_vswitchd": {
-          "type": "boolean"
-        },
         "network_policy": {
           "type": "boolean"
         },

@@ -242,8 +242,7 @@ def main():
             man = v.get("manifests") or {}
             on = {k: True for k, x in man.items() if x is False and (k.startswith(("daemonset_", "deployment_",
                                                                                     "statefulset_", "cron_", "job_"))
-                                                                    or k.endswith("_monitor"))
-                  and k != "job_image_repo_sync"}
+                                                                    or k.endswith("_monitor"))}
             modes = [("", {}), (" (every workload on)", {"manifests": on})]
             w = stage(os.path.join(BP, d, "chart"), tmp, d)
             seen = set()

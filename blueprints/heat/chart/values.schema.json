@@ -106,9 +106,6 @@
         "job_ks_user_domain": {
           "type": "boolean"
         },
-        "job_ks_user_trustee": {
-          "type": "boolean"
-        },
         "job_ks_user": {
           "type": "boolean"
         },

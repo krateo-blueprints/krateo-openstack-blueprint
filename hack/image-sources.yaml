@@ -15,7 +15,7 @@ sources:
       (infrastructure images), opendev.org/airship/kubernetes-entrypoint, opendev.org/airship/porthole
   - prefix: quay.io/prometheus/
     publisher: Prometheus project
-    source: github.com/prometheus/mysqld_exporter (openstack-monitoring's standalone mysqld-exporter, issue 312)
+    source: github.com/prometheus/mysqld_exporter (the mysqld-exporter of mariadb and of openstack-monitoring, issue 312)
   - prefix: docker.io/library/
     publisher: Docker Official Images
     source: github.com/docker-library/official-images
@@ -25,9 +25,6 @@ sources:
   - prefix: docker.io/powerdns/
     publisher: PowerDNS
     source: github.com/PowerDNS/pdns
-  - prefix: docker.io/prom/
-    publisher: Prometheus project
-    source: github.com/prometheus/mysqld_exporter
   - prefix: docker.io/otel/
     publisher: OpenTelemetry project
     source: github.com/open-telemetry/opentelemetry-collector-releases (the otelcol-k8s distribution, openstack-monitoring's collector, issue 312)
