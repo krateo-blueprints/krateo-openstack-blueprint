@@ -12,3 +12,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   mysqld-exporter 0.21.0 and on the server's MariaDB build. `hack/gen-image-inventory.py` fails when a chart stays on an
   older dated or commit build of an image than another chart pins.
 - **Left out:** netoffload 1.1.0 publishes no image under that tag.
+- **Tested on a kind cluster:** a fresh install from the branch reached 33 of 33 components Ready, after the backup claim
+  was bound by hand (#640) and `conf.backup.enabled` was set in the order; a volume was created, and the 0.21.0 exporter
+  reported `mysql_up 1`. In a separate run the backup job of the noble image completed and its archive was restored.
+- **Not tested:** an update as a release gate. In one update from 0.3.89, Cyborg did not become Ready again.
