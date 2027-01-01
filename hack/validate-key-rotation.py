@@ -378,7 +378,7 @@ PLANTED = [
     ("no wait for the API pods", "    time.sleep(migrate_wait)\n", ""),
     ("the keys are not read again after the wait", "    write_to_files(secret['data'])\n    execute_command('credential_migrate')\n    annotations = secret",
      "    execute_command('credential_migrate')\n    annotations = secret"),
-    ("a refused write is ignored", "        if not update_secret(name, secret):\n            sys.exit(1)\n        LOG", "        update_secret(name, secret)\n        LOG"),
+    ("keys that are not the new ones pass", "    if expected is not None and secret['data'] != expected:\n", "    if False:\n"),
     ("a second rotation right after the first is allowed", "0 <= time.time() - int(rotated_at) < interval", "False"),
     ("an undone rotation counts as finished", "    if expected is None or secret['data'] == expected:\n", "    if True:\n"),
     ("a round another run finished is a failure", "        if not now or MIGRATE_PENDING in (now['metadata'].get('annotations') or {}):\n", "        if True:\n"),
@@ -424,6 +424,10 @@ if not missing_mounts(planted):
 
 script = one(on, "ConfigMap", "keystone-bin")["data"]["fernet-manage.py"]
 findings += scenarios(script)
+for f in findings:
+    print("FAIL: " + f)
+if findings:
+    sys.exit(1)
 for what, old, new in PLANTED:
     if script.count(old) != 1:
         print("FAILED MEASUREMENT: self-test '%s': the text to change is there %d times" % (what, script.count(old)))
@@ -434,9 +438,5 @@ for what, old, new in PLANTED:
         sys.exit(2)
     print("planted: %-45s -> %s" % (what, caught[0]))
 
-for f in findings:
-    print("FAIL: " + f)
-if findings:
-    sys.exit(1)
 print("OK: the key rotation CronJobs have what they need; 5 rounds and %d kinds of failure lose no credential; %d planted faults caught"
       % (12, len(PLANTED) + 2))
