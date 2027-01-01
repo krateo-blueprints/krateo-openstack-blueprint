@@ -1,0 +1,12 @@
+component: manila
+issue: 228
+reason: >-
+  With tls.oslo_db upstream mounts the client certificate and leaves the database URL without the TLS options, so the
+  connection is not encrypted and nothing says so. Keystone, Glance and Cinder add them.
+assertions:
+  - file: templates/secret-etc.yaml
+    present: ssl_ca=/etc/mysql/certs/ca.crt
+    why: The URL in manila.conf, without a generated password.
+  - file: templates/_db_dropin_entries.tpl
+    present: '"tls" (.Values.tls.oslo_db | default false)'
+    why: The URL in the drop-in, which carries the generated password.

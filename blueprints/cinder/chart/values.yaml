@@ -1,21 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for cinder.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 storage: ceph
 
 labels:
@@ -43,31 +25,24 @@ release_group: null
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    cinder_db_sync: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    cinder_db_sync: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    cinder_api: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    cinder_scheduler: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    cinder_volume: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    cinder_volume_usage_audit: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
-    cinder_db_purge: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    cinder_api: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    cinder_scheduler: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
+    cinder_volume: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
+    cinder_volume_usage_audit: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
+    cinder_db_purge: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
     cinder_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    cinder_backup: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
+    cinder_backup: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
     cinder_backup_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 jobs:
   volume_usage_audit:
     cron: "5 * * * *"
@@ -114,15 +89,17 @@ pod:
     api:
       cinder-api:
         liveness:
-          enabled: True
+          enabled: true
+          # templates/bin/_cinder-live.py.tpl: busy is alive while requests still end. timeoutSeconds: the script asks twice,
+          # each time for up to 5 s.
           params:
             initialDelaySeconds: 5
             periodSeconds: 10
-            timeoutSeconds: 1
+            timeoutSeconds: 15
             failureThreshold: 3
             successThreshold: 1
         readiness:
-          enabled: True
+          enabled: true
           params:
             initialDelaySeconds: 30
   security_context:
@@ -169,7 +146,8 @@ pod:
         cinder_backup:
           capabilities:
             add:
-              - SYS_ADMIN
+            - SYS_ADMIN
+            - DAC_READ_SEARCH
           readOnlyRootFilesystem: true
           runAsUser: 0
     cinder_scheduler:
@@ -238,9 +216,6 @@ pod:
     cinder:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
@@ -251,42 +226,42 @@ pod:
     cinder_api:
       init_container: null
       cinder_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_scheduler:
       init_container: null
       cinder_scheduler:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_volume:
       init_container: null
       cinder_volume:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_volume_usage_audit:
       init_container: null
       cinder_volume_usage_audit:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_db_purge:
       init_container: null
       cinder_db_purge:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_backup:
       init_container: null
       cinder_backup:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_tests:
       init_container: null
       cinder_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cinder_db_sync:
       cinder_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/cinder/cinder.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -311,6 +286,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -436,12 +414,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -455,14 +427,18 @@ pod:
       limits:
         memory: 1024Mi
 
+  extraContainers:
+    cinder_api: []
+  extraVolumes:
+    cinder_api: []
 bootstrap:
   enabled: true
   ks_user: admin
   bootstrap_conf_backends: true
   volume_types:
     name:
-      group:
-      volume_backend_name:
+      group: null
+      volume_backend_name: null
       # access_type: "private"
       # If you set up access_type to private, only the creator
       # will get an access to the volume type. You can extend
@@ -476,6 +452,7 @@ bootstrap:
       #   <domain name 2>:
       #     - <project name 1>
       #     <...>
+  script: null
   # Volume QoS if any. By default, None QoS is created.
   # Below values with a number at the end need to be replaced
   # with real names.
@@ -491,19 +468,12 @@ bootstrap:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30877
 
+    target_port: null
 ceph_client:
   # enable this when there is a need to create second ceph backed pointing
   # to external ceph cluster
@@ -554,7 +524,7 @@ conf:
     app:healthcheck:
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
       backends: disable_by_file
-      disable_by_file_path: /etc/cinder/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
     pipeline:apiversions:
       pipeline: cors http_proxy_to_wsgi faultwrap osvolumeversionapp
     app:osvolumeversionapp:
@@ -598,13 +568,13 @@ conf:
     [DEFAULT]
     # List of directories to load filter definitions from (separated by ',').
     # These directories MUST all be only writeable by root !
-    filters_path=/etc/cinder/rootwrap.d
+    filters_path=/etc/cinder/rootwrap.d,/usr/share/cinder/rootwrap,/var/lib/openstack/etc/cinder/rootwrap.d
 
     # List of directories to search executables in, in case filters do not
     # explicitely specify a full path (separated by ',')
     # If not specified, defaults to system PATH environment variable.
     # These directories MUST all be only writeable by root !
-    exec_dirs=/sbin,/usr/sbin,/bin,/usr/bin,/usr/local/bin,/usr/local/sbin,/var/lib/openstack/bin,/var/lib/kolla/venv/bin
+    exec_dirs=/sbin,/usr/sbin,/bin,/usr/bin,/usr/local/bin,/usr/local/sbin,/var/lib/openstack/bin,/var/lib/kolla/venv/bin,/usr/lpp/mmfs/bin
 
     # Enable logging to syslog
     # Default value is False
@@ -619,238 +589,10 @@ conf:
     # INFO means log all usage
     # ERROR means only log unsuccessful attempts
     syslog_log_level=ERROR
-  rootwrap_filters:
-    volume:
-      pods:
-        - volume
-      content: |
-        # cinder-rootwrap command filters for volume nodes
-        # This file should be owned by (and only-writeable by) the root user
-
-        [Filters]
-        # cinder/volume/iscsi.py: iscsi_helper '--op' ...
-        ietadm: CommandFilter, ietadm, root
-        tgtadm: CommandFilter, tgtadm, root
-        iscsictl: CommandFilter, iscsictl, root
-        tgt-admin: CommandFilter, tgt-admin, root
-        cinder-rtstool: CommandFilter, cinder-rtstool, root
-        scstadmin: CommandFilter, scstadmin, root
-
-        # LVM related show commands
-        pvs: EnvFilter, env, root, LC_ALL=C, pvs
-        vgs: EnvFilter, env, root, LC_ALL=C, vgs
-        lvs: EnvFilter, env, root, LC_ALL=C, lvs
-        lvdisplay: EnvFilter, env, root, LC_ALL=C, lvdisplay
-
-        # -LVM related show commands with suppress fd warnings
-        pvs_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, pvs
-        vgs_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, vgs
-        lvs_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvs
-        lvdisplay_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvdisplay
-
-
-        # -LVM related show commands conf var
-        pvs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, pvs
-        vgs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, vgs
-        lvs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, lvs
-        lvdisplay_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, lvdisplay
-
-        # -LVM conf var with suppress fd_warnings
-        pvs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, pvs
-        vgs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, vgs
-        lvs_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvs
-        lvdisplay_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvdisplay
-
-        # os-brick library commands
-        # os_brick.privileged.run_as_root oslo.privsep context
-        # This line ties the superuser privs with the config files, context name,
-        # and (implicitly) the actual python code invoked.
-        privsep-rootwrap: RegExpFilter, privsep-helper, root, privsep-helper, --config-file, /etc/(?!\.\.).*, --privsep_context, os_brick.privileged.default, --privsep_sock_path, /tmp/.*
-        # The following and any cinder/brick/* entries should all be obsoleted
-        # by privsep, and may be removed once the os-brick version requirement
-        # is updated appropriately.
-        scsi_id: CommandFilter, /lib/udev/scsi_id, root
-        drbdadm: CommandFilter, drbdadm, root
-
-        # cinder/brick/local_dev/lvm.py: 'vgcreate', vg_name, pv_list
-        vgcreate: CommandFilter, vgcreate, root
-
-        # cinder/brick/local_dev/lvm.py: 'lvcreate', '-L', sizestr, '-n', volume_name,..
-        # cinder/brick/local_dev/lvm.py: 'lvcreate', '-L', ...
-        lvcreate: EnvFilter, env, root, LC_ALL=C, lvcreate
-        lvcreate_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, lvcreate
-        lvcreate_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvcreate
-        lvcreate_lvmconf_fdwarn: EnvFilter, env, root, LVM_SYSTEM_DIR=, LVM_SUPPRESS_FD_WARNINGS=, LC_ALL=C, lvcreate
-
-        # cinder/volume/driver.py: 'dd', 'if=%s' % srcstr, 'of=%s' % deststr,...
-        dd: CommandFilter, dd, root
-
-        # cinder/volume/driver.py: 'lvremove', '-f', %s/%s % ...
-        lvremove: CommandFilter, lvremove, root
-
-        # cinder/volume/driver.py: 'lvrename', '%(vg)s', '%(orig)s' '(new)s'...
-        lvrename: CommandFilter, lvrename, root
-
-        # cinder/brick/local_dev/lvm.py: 'lvextend', '-L' '%(new_size)s', '%(lv_name)s' ...
-        # cinder/brick/local_dev/lvm.py: 'lvextend', '-L' '%(new_size)s', '%(thin_pool)s' ...
-        lvextend: EnvFilter, env, root, LC_ALL=C, lvextend
-        lvextend_lvmconf: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, lvextend
-        lvextend_fdwarn: EnvFilter, env, root, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvextend
-        lvextend_lvmconf_fdwarn: EnvFilter, env, root, LVM_SYSTEM_DIR=, LC_ALL=C, LVM_SUPPRESS_FD_WARNINGS=, lvextend
-
-        # cinder/brick/local_dev/lvm.py: 'lvchange -a y -K <lv>'
-        lvchange: CommandFilter, lvchange, root
-
-        # cinder/brick/local_dev/lvm.py: 'lvconvert', '--merge', snapshot_name
-        lvconvert: CommandFilter, lvconvert, root
-
-        # cinder/volume/driver.py: 'iscsiadm', '-m', 'discovery', '-t',...
-        # cinder/volume/driver.py: 'iscsiadm', '-m', 'node', '-T', ...
-        iscsiadm: CommandFilter, iscsiadm, root
-
-        # cinder/volume/utils.py: utils.temporary_chown(path, 0)
-        chown: CommandFilter, chown, root
-
-        # cinder/volume/utils.py: copy_volume(..., ionice='...')
-        ionice_1: ChainingRegExpFilter, ionice, root, ionice, -c[0-3], -n[0-7]
-        ionice_2: ChainingRegExpFilter, ionice, root, ionice, -c[0-3]
-
-        # cinder/volume/utils.py: setup_blkio_cgroup()
-        cgcreate: CommandFilter, cgcreate, root
-        cgset: CommandFilter, cgset, root
-        cgexec: ChainingRegExpFilter, cgexec, root, cgexec, -g, blkio:\S+
-
-        # cinder/volume/driver.py
-        dmsetup: CommandFilter, dmsetup, root
-        ln: CommandFilter, ln, root
-
-        # cinder/image/image_utils.py
-        qemu-img: EnvFilter, env, root, LC_ALL=C, qemu-img
-        qemu-img_convert: CommandFilter, qemu-img, root
-
-        udevadm: CommandFilter, udevadm, root
-
-        # cinder/volume/driver.py: utils.read_file_as_root()
-        cat: CommandFilter, cat, root
-
-        # cinder/volume/nfs.py
-        stat: CommandFilter, stat, root
-        mount: CommandFilter, mount, root
-        df: CommandFilter, df, root
-        du: CommandFilter, du, root
-        truncate: CommandFilter, truncate, root
-        chmod: CommandFilter, chmod, root
-        rm: CommandFilter, rm, root
-
-        # cinder/volume/drivers/remotefs.py
-        mkdir: CommandFilter, mkdir, root
-
-        # cinder/volume/drivers/netapp/nfs.py:
-        netapp_nfs_find: RegExpFilter, find, root, find, ^[/]*([^/\0]+(/+)?)*$, -maxdepth, \d+, -name, img-cache.*, -amin, \+\d+
-
-        # cinder/volume/drivers/glusterfs.py
-        chgrp: CommandFilter, chgrp, root
-        umount: CommandFilter, umount, root
-        fallocate: CommandFilter, fallocate, root
-
-        # cinder/volumes/drivers/hds/hds.py:
-        hus-cmd: CommandFilter, hus-cmd, root
-        hus-cmd_local: CommandFilter, /usr/local/bin/hus-cmd, root
-
-        # cinder/volumes/drivers/hds/hnas_backend.py
-        ssc: CommandFilter, ssc, root
-
-        # cinder/brick/initiator/connector.py:
-        ls: CommandFilter, ls, root
-        tee: CommandFilter, tee, root
-        multipath: CommandFilter, multipath, root
-        multipathd: CommandFilter, multipathd, root
-        systool: CommandFilter, systool, root
-
-        # cinder/volume/drivers/block_device.py
-        blockdev: CommandFilter, blockdev, root
-
-        # cinder/volume/drivers/ibm/gpfs.py
-        # cinder/volume/drivers/tintri.py
-        mv: CommandFilter, mv, root
-
-        # cinder/volume/drivers/ibm/gpfs.py
-        cp: CommandFilter, cp, root
-        mmgetstate: CommandFilter, /usr/lpp/mmfs/bin/mmgetstate, root
-        mmclone: CommandFilter, /usr/lpp/mmfs/bin/mmclone, root
-        mmlsattr: CommandFilter, /usr/lpp/mmfs/bin/mmlsattr, root
-        mmchattr: CommandFilter, /usr/lpp/mmfs/bin/mmchattr, root
-        mmlsconfig: CommandFilter, /usr/lpp/mmfs/bin/mmlsconfig, root
-        mmlsfs: CommandFilter, /usr/lpp/mmfs/bin/mmlsfs, root
-        mmlspool: CommandFilter, /usr/lpp/mmfs/bin/mmlspool, root
-        mkfs: CommandFilter, mkfs, root
-        mmcrfileset: CommandFilter, /usr/lpp/mmfs/bin/mmcrfileset, root
-        mmlinkfileset: CommandFilter, /usr/lpp/mmfs/bin/mmlinkfileset, root
-        mmunlinkfileset: CommandFilter, /usr/lpp/mmfs/bin/mmunlinkfileset, root
-        mmdelfileset: CommandFilter, /usr/lpp/mmfs/bin/mmdelfileset, root
-        mmcrsnapshot: CommandFilter, /usr/lpp/mmfs/bin/mmcrsnapshot, root
-        mmdelsnapshot: CommandFilter, /usr/lpp/mmfs/bin/mmdelsnapshot, root
-
-        # cinder/volume/drivers/ibm/gpfs.py
-        # cinder/volume/drivers/ibm/ibmnas.py
-        find_maxdepth_inum: RegExpFilter, find, root, find, ^[/]*([^/\0]+(/+)?)*$, -maxdepth, \d+, -ignore_readdir_race, -inum, \d+, -print0, -quit
-
-        # cinder/brick/initiator/connector.py:
-        aoe-revalidate: CommandFilter, aoe-revalidate, root
-        aoe-discover: CommandFilter, aoe-discover, root
-        aoe-flush: CommandFilter, aoe-flush, root
-
-        # cinder/brick/initiator/linuxscsi.py:
-        sg_scan: CommandFilter, sg_scan, root
-
-        #cinder/backup/services/tsm.py
-        dsmc:CommandFilter,/usr/bin/dsmc,root
-
-        # cinder/volume/drivers/hitachi/hbsd_horcm.py
-        raidqry: CommandFilter, raidqry, root
-        raidcom: CommandFilter, raidcom, root
-        pairsplit: CommandFilter, pairsplit, root
-        paircreate: CommandFilter, paircreate, root
-        pairdisplay: CommandFilter, pairdisplay, root
-        pairevtwait: CommandFilter, pairevtwait, root
-        horcmstart.sh: CommandFilter, horcmstart.sh, root
-        horcmshutdown.sh: CommandFilter, horcmshutdown.sh, root
-        horcmgr: EnvFilter, env, root, HORCMINST=, /etc/horcmgr
-
-        # cinder/volume/drivers/hitachi/hbsd_snm2.py
-        auman: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auman
-        auluref: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auluref
-        auhgdef: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auhgdef
-        aufibre1: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/aufibre1
-        auhgwwn: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auhgwwn
-        auhgmap: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auhgmap
-        autargetmap: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/autargetmap
-        aureplicationvvol: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/aureplicationvvol
-        auluadd: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auluadd
-        auludel: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auludel
-        auluchgsize: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auluchgsize
-        auchapuser: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auchapuser
-        autargetdef: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/autargetdef
-        autargetopt: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/autargetopt
-        autargetini: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/autargetini
-        auiscsi: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/auiscsi
-        audppool: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/audppool
-        aureplicationlocal: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/aureplicationlocal
-        aureplicationmon: EnvFilter, env, root, LANG=, STONAVM_HOME=, LD_LIBRARY_PATH=, STONAVM_RSP_PASS=, STONAVM_ACT=, /usr/stonavm/aureplicationmon
-
-        # cinder/volume/drivers/hgst.py
-        vgc-cluster: CommandFilter, vgc-cluster, root
-
-        # cinder/volume/drivers/vzstorage.py
-        pstorage-mount: CommandFilter, pstorage-mount, root
-        pstorage: CommandFilter, pstorage, root
-        ploop: CommandFilter, ploop, root
-
-        # initiator/connector.py:
-        drv_cfg: CommandFilter, /opt/emc/scaleio/sdc/bin/drv_cfg, root, /opt/emc/scaleio/sdc/bin/drv_cfg, --query_guid
+  rootwrap_filters: {}
   ceph:
-    override:
-    append:
+    override: null
+    append: null
     monitors: []
     admin_keyring: null
     pools:
@@ -879,15 +621,10 @@ conf:
       osapi_volume_workers: 1
       glance_api_version: 2
       os_region_name: RegionOne
-      # NOTE: A static `host` value pins the cinder-volume service identity so
-      # it survives pod restarts. It is only safe with `pod.replicas.volume: 1`,
-      # because every pod would register under the same host name and compete
-      # for the same RPC queue, periodic tasks, and (without a Tooz coordination
-      # backend plus `[DEFAULT] cluster`) uncoordinated locks. To scale
-      # `cinder-volume` beyond one replica, set this to null/empty and enable
-      # `manifests.statefulset_volume: true`; the StatefulSet gives each pod a
-      # stable, unique hostname (cinder-volume-0, cinder-volume-1, ...) that is
-      # used as the host value.
+      # NOTE: A static `host` value pins the cinder-volume service identity so it survives pod restarts. Every pod would
+      # register under this name and compete for the same RPC queue and periodic tasks, with locks that hold inside one pod
+      # only. cinder-backup uses the name too. Krateo: so the chart refuses `pod.replicas.volume` and `pod.replicas.backup`
+      # above 1. Do not change or empty this value later: what exists belongs to the service of this name.
       host: cinder-volume-worker
       # NOTE(portdirect): the bind port should not be defined, and is manipulated
       # via the endpoints section.
@@ -944,27 +681,35 @@ conf:
     service_user:
       auth_type: password
       send_service_user_token: true
+    # Cinder and os-brick start one helper each as root, through sudo and rootwrap. Without helper_command it gets every
+    # --config-file and --config-dir of the service, and the filter of the image (volume.filters) allows exactly one
+    # --config-file: the helper is refused, and a volume made from a qcow2 image ends in `error`.
+    cinder_sys_admin:
+      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
+    privsep_osbrick:
+      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
   logging:
     loggers:
       keys:
-        - root
-        - cinder
+      - root
+      - cinder
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+      - stdout
     logger_cinder:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: cinder
       propagate: 0
     logger_amqp:
@@ -1008,17 +753,17 @@ conf:
   rabbitmq:
     # NOTE(rk760n): adding rmq policy to mirror messages from notification queues and set expiration time for the ones
     policies:
-      - vhost: "cinder"
-        name: "ha_ttl_cinder"
-        definition:
+    - vhost: "cinder"
+      name: "ha_ttl_cinder"
+      definition:
           # mirror messges to other nodes in rmq cluster
-          ha-mode: "all"
-          ha-sync-mode: "automatic"
+        ha-mode: "all"
+        ha-sync-mode: "automatic"
           # 70s
-          message-ttl: 70000
-        priority: 0
-        apply-to: all
-        pattern: '^(?!(amq\.|reply_)).*'
+        message-ttl: 70000
+      priority: 0
+      apply-to: all
+      pattern: '^(?!(amq\.|reply_)).*'
 
   backends:
     # Those options will be written to backends.conf as-is.
@@ -1046,63 +791,63 @@ conf:
       fi
     tests:
       CinderVolumes.create_and_delete_volume:
-        - args:
-            size: 1
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
-        - args:
-            size:
-              max: 5
-              min: 1
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          size: 1
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
+      - args:
+          size:
+            max: 5
+            min: 1
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
   resource_filters:
     volume:
-      - name
-      - status
-      - metadata
-      - bootable
-      - migration_status
-      - availability_zone
-      - group_id
+    - name
+    - status
+    - metadata
+    - bootable
+    - migration_status
+    - availability_zone
+    - group_id
     backup:
-      - name
-      - status
-      - volume_id
+    - name
+    - status
+    - volume_id
     snapshot:
-      - name
-      - status
-      - volume_id
-      - metadata
-      - availability_zone
+    - name
+    - status
+    - volume_id
+    - metadata
+    - availability_zone
     group: []
     group_snapshot:
-      - status
-      - group_id
+    - status
+    - group_id
     attachment:
-      - volume_id
-      - status
-      - instance_id
-      - attach_status
+    - volume_id
+    - status
+    - instance_id
+    - attach_status
     message:
-      - resource_uuid
-      - resource_type
-      - event_id
-      - request_id
-      - message_level
+    - resource_uuid
+    - resource_type
+    - event_id
+    - request_id
+    - message_level
     pool:
-      - name
-      - volume_type
+    - name
+    - volume_type
     volume_type: []
   enable_iscsi: false
   enable_conversion_tmpfs: false
@@ -1124,8 +869,14 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
       module: cinder.wsgi.api:application
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics: the liveness probe (templates/bin/_cinder-live.py.tpl), which also
+      # needs stats-http and no `cheaper`.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # Requests one process serves at the same time: creating or attaching a volume waits for cinder-volume's answer.
+      threads: 4
+      listen: 1024
+      need-app: true
   db_purge:
     before: 30
 
@@ -1151,151 +902,139 @@ backup:
       size: 10Gi
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - cinder-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
-        - cinder-db-sync
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
-        - cinder-storage-init
+      - cinder-db-sync
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
+      - cinder-storage-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
     backup:
       jobs:
-        - cinder-db-sync
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
-        - cinder-storage-init
-        - cinder-backup-storage-init
+      - cinder-db-sync
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
+      - cinder-storage-init
+      - cinder-backup-storage-init
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
     backup_storage_init:
       jobs: null
     bootstrap:
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
       pod:
-        - requireSameNode: false
-          labels:
-            application: cinder
-            component: volume
+      - requireSameNode: false
+        labels:
+          application: cinder
+          component: volume
     clean:
       jobs: null
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - cinder-db-init
+      - cinder-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_purge:
       jobs:
-        - cinder-db-sync
-        - cinder-db-init
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
+      - cinder-db-sync
+      - cinder-db-init
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
     ks_endpoints:
       jobs:
-        - cinder-ks-service
+      - cinder-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
-        - service: oslo_messaging
-          endpoint: internal
+      - service: oslo_messaging
+        endpoint: internal
     scheduler:
       jobs:
-        - cinder-db-sync
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
-        - cinder-storage-init
+      - cinder-db-sync
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
+      - cinder-storage-init
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
     storage_init:
       jobs: null
     tests:
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
     volume:
       jobs:
-        - cinder-db-sync
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
-        - cinder-storage-init
+      - cinder-db-sync
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
+      - cinder-storage-init
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
     volume_usage_audit:
       jobs:
-        - cinder-db-sync
-        - cinder-ks-user
-        - cinder-ks-endpoints
-        - cinder-rabbit-init
-        - cinder-storage-init
+      - cinder-db-sync
+      - cinder-ks-user
+      - cinder-ks-endpoints
+      - cinder-rabbit-init
+      - cinder-storage-init
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: volumev3
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: volumev3
     create_internal_tenant:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
 
 # Names of secrets used by bootstrap and environmental checks
 secrets:
@@ -1309,7 +1048,6 @@ secrets:
     test: cinder-keystone-test
   oslo_db:
     admin: cinder-db-admin
-    cinder: cinder-db-user
   rbd:
     backup: cinder-backup-rbd-keyring
     volume: cinder-volume-rbd-keyring
@@ -1318,13 +1056,9 @@ secrets:
     admin: cinder-rabbitmq-admin
     cinder: cinder-rabbitmq-user
   tls:
-    oslo_db:
-      cinder:
-        internal: cinder-mariadb-client
-    volumev3:
-      api:
-        public: cinder-tls-public
-        internal: cinder-tls-api
+    ca: null
+    client:
+      cinder: cinder-client
   oci_image_registry:
     cinder: cinder-oci-image-registry
 
@@ -1338,18 +1072,6 @@ identity:
 # services.
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -1470,6 +1192,7 @@ endpoints:
       healthcheck: /healthcheck
     scheme:
       default: 'http'
+      service: 'http'
     port:
       api:
         default: 8776
@@ -1479,9 +1202,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       cinder:
         username: cinder
         password: password
@@ -1499,9 +1219,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       cinder:
         username: cinder
         password: password
@@ -1567,29 +1284,18 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 network_policy:
   cinder:
     ingress:
-      - {}
+    - {}
     egress:
-      - {}
+    - {}
 
 tls:
-  identity: false
   oslo_messaging: false
   oslo_db: false
 
 manifests:
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   cron_volume_usage_audit: false
@@ -1597,15 +1303,7 @@ manifests:
   deployment_api: true
   deployment_backup: false
   deployment_scheduler: true
-  deployment_volume: true
-  # NOTE: When `statefulset_volume` is enabled, the `deployment_volume`
-  # manifest is automatically disabled. The StatefulSet gives each pod a
-  # stable, unique hostname (cinder-volume-0, cinder-volume-1, ...) which is
-  # required to scale `cinder-volume` beyond one replica. Also set
-  # `conf.cinder.DEFAULT.host` to null/empty so each pod uses its own pod
-  # name as the host value.
-  statefulset_volume: false
-  ingress_api: false
+  statefulset_volume: true
   job_backup_storage_init: false
   job_bootstrap: true
   job_clean: false
@@ -1614,7 +1312,6 @@ manifests:
   # other and cinder never became Ready. hack/validate-cinder-internal-tenant.py.
   job_create_internal_tenant: true
   job_db_init: true
-  job_image_repo_sync: false
   job_rabbit_init: true
   job_db_sync: true
   job_db_drop: false
@@ -1628,16 +1325,12 @@ manifests:
   pvc_conversion: false
   network_policy: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_ks_etc: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
-
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
+  ceph_resources: false
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -1684,4 +1377,3 @@ krateo:
   #   ceph-external  an existing Ceph (#308): both render only with krateo.ceph.keyringFrom and monHostFrom, the
   #                  umbrella's copies of the keys Ceph minted, and never use client.admin.
   storageBackend: none
-...
