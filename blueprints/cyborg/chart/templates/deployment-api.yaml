@@ -17,6 +17,9 @@ limitations under the License.
 
 {{- $mounts_cyborg_api := .Values.pod.mounts.cyborg_api.cyborg_api }}
 {{- $mounts_cyborg_api_init := .Values.pod.mounts.cyborg_api.init_container }}
+{{- /* the generated drop-ins (#228) join upstream's conf.d sources */}}
+{{- $etcSources := concat (.Values.pod.etcSources.cyborg_api | default list) (include "cyborg.dropin_etc_sources" . | fromJsonArray) }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "cyborg.transport_dropin_entries" . | fromJsonArray) "cyborg") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "cyborg-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -42,9 +45,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "cyborg_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "cyborg-api" "containerNames" (list "cyborg" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
 {{ dict "envAll" $envAll "application" "cyborg" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
@@ -106,15 +108,12 @@ spec:
               mountPath: /tmp/cyborg-api.sh
               subPath: cyborg-api.sh
               readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "cyborg") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "cyborg.identity_dropin_entries" . | fromJsonArray) "cyborg") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "cyborg.db_dropin_entries" . | fromJsonArray) "cyborg") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "cyborg.transport_dropin_entries" . | fromJsonArray) "cyborg") }}{{ . | nindent 12 }}{{- end }}
-{{- include "helm-toolkit.snippets.secret_conf_dropin_mount" (dict "from" (.Values.endpoints.identity.auth.nova.passwordFrom | default dict) "name" "cyborg-identity-nova" "file" "83-identity-nova.conf" "dir" "/etc/cyborg/cyborg.conf.d") | nindent 12 }}
-{{- include "helm-toolkit.snippets.secret_conf_dropin_mount" (dict "from" (.Values.endpoints.identity.auth.placement.passwordFrom | default dict) "name" "cyborg-identity-placement" "file" "84-identity-placement.conf" "dir" "/etc/cyborg/cyborg.conf.d") | nindent 12 }}
             - name: cyborg-etc
               mountPath: /etc/cyborg/cyborg.conf
               subPath: cyborg.conf
+              readOnly: true
+            - name: cyborg-etc-snippets
+              mountPath: /etc/cyborg/cyborg.conf.d/
               readOnly: true
             - name: cyborg-etc
               mountPath: /etc/cyborg/cyborg-api-uwsgi.ini
@@ -144,15 +143,17 @@ spec:
           configMap:
             name: cyborg-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "cyborg") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "cyborg.identity_dropin_entries" . | fromJsonArray) "cyborg") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "cyborg.db_dropin_entries" . | fromJsonArray) "cyborg") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "cyborg.transport_dropin_entries" . | fromJsonArray) "cyborg") }}{{ . | nindent 8 }}{{- end }}
-{{- include "helm-toolkit.snippets.secret_conf_dropin_volume" (dict "from" (.Values.endpoints.identity.auth.nova.passwordFrom | default dict) "name" "cyborg-identity-nova") | nindent 8 }}
-{{- include "helm-toolkit.snippets.secret_conf_dropin_volume" (dict "from" (.Values.endpoints.identity.auth.placement.passwordFrom | default dict) "name" "cyborg-identity-placement") | nindent 8 }}
         - name: cyborg-etc
           secret:
             secretName: cyborg-etc
             defaultMode: 0444
+        - name: cyborg-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if $mounts_cyborg_api.volumes}}{{ toYaml $mounts_cyborg_api.volumes | indent 8 }}{{ end }}
 {{- end }}
