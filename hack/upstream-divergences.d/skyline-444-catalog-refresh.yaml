@@ -1,0 +1,20 @@
+component: skyline
+issue: 444
+reason: >-
+  Upstream writes nginx's proxy paths once, when the pod starts, from the services Keystone's catalog holds at that moment.
+  On a new platform Skyline starts while most services still install, so it knew Keystone alone: a request for any other
+  service got the console's own start page with status 200, and the list of machines showed an error. The container
+  catalog-refresh reads the catalog again at intervals and nginx reloads when it changed.
+assertions:
+  - file: templates/deployment.yaml
+    present: "- /tmp/skyline-catalog-refresh.sh"
+    why: >-
+      The container's command. Without it the paths stay as they were when the pod started.
+  - file: templates/deployment.yaml
+    present: "- /tmp/skyline-nginx.sh"
+    why: >-
+      nginx's command, which follows the file the other container writes. Upstream copies the file once.
+  - file: templates/configmap-bin.yaml
+    present: skyline-catalog-refresh.sh
+    why: >-
+      The script itself.
