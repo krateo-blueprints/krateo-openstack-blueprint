@@ -27,6 +27,17 @@ httpGet:
 {{- end }}
 {{- if .Values.manifests.deployment_server }}
 {{- $envAll := . }}
+{{- $mounts_tacker_server := .Values.pod.mounts.tacker_server.tacker_server }}
+{{- $mounts_tacker_server_init := .Values.pod.mounts.tacker_server.init_container }}
+{{- $etcSources := .Values.pod.etcSources.tacker_server }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "tacker-db-conn")) }}
+{{- end }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "tacker.transport_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "tacker.identity_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "tacker.db_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $mounts_tacker_server_init = dict "envAll" $envAll "component" "server" "mounts" $mounts_tacker_server_init "volume" "tacker-etc-snippets" "mountPath" "/etc/tacker/tacker.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_tacker_server_init }}
 {{- $serviceAccountName := "tacker-server" }}
 {{ tuple $envAll "server" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 ---
@@ -47,8 +58,9 @@ spec:
       labels:
 {{ tuple $envAll "tacker" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
+{{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "tacker_server" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{- if $envAll.Values.pod.tolerations.tacker.enabled }}
@@ -72,6 +84,7 @@ spec:
             - -c
             - /tmp/tacker-server.sh
           volumeMounts:
+{{ if $mounts_tacker_server.volumeMounts }}{{ toYaml $mounts_tacker_server.volumeMounts | indent 10 }}{{ end }}
           - name: localtime
             mountPath: "/etc/localtime"
             readOnly: yes
@@ -83,14 +96,14 @@ spec:
             mountPath: "/etc/tacker/api-paste.ini"
             readOnly: yes
             subPath: api-paste.ini
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "tacker") | nindent 10 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "tacker.identity_dropin_entries" . | fromJsonArray) "tacker") | nindent 10 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "tacker.db_dropin_entries" . | fromJsonArray) "tacker") | nindent 10 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "tacker.transport_dropin_entries" . | fromJsonArray) "tacker") }}{{ . | nindent 10 }}{{- end }}
           - name: tacker-etc
             mountPath: "/etc/tacker/tacker.conf"
             readOnly: yes
             subPath: tacker.conf
+          - name: tacker-etc-snippets
+            mountPath: /etc/tacker/tacker.conf.d/
+            readOnly: true
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 10 }}
           - name: tacker-etc
             mountPath: "/etc/tacker/logging.conf"
             readOnly: yes
@@ -110,19 +123,25 @@ spec:
           - name: t-api
             containerPort: 9890
       initContainers:
-{{ tuple $envAll "server" tuple | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
+{{ tuple $envAll "server" $mounts_tacker_server_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
       volumes:
+{{ if $mounts_tacker_server.volumes }}{{ toYaml $mounts_tacker_server.volumes | indent 8 }}{{ end }}
         - name: localtime
           hostPath:
             path: "/etc/localtime"
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "tacker") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "tacker.identity_dropin_entries" . | fromJsonArray) "tacker") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "tacker.db_dropin_entries" . | fromJsonArray) "tacker") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "tacker.transport_dropin_entries" . | fromJsonArray) "tacker") }}{{ . | nindent 8 }}{{- end }}
         - name: tacker-etc
           secret:
             defaultMode: 292
             secretName: tacker-etc
+        - name: tacker-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "secretName" .Values.secrets.tls.client.tacker | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{- range $key, $volume := $envAll.Values.storage.volumes }}
         - name: {{ $key | replace "_" "-" }}
           persistentVolumeClaim:
