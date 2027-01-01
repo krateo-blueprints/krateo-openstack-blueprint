@@ -23,6 +23,8 @@ httpGet:
 
 {{- $mounts_freezer_api := .Values.pod.mounts.freezer_api.freezer_api }}
 {{- $mounts_freezer_api_init := .Values.pod.mounts.freezer_api.init_container }}
+{{- /* the generated drop-ins (#228) join upstream's conf.d sources */}}
+{{- $etcSources := concat (.Values.pod.etcSources.freezer_api | default list) (include "freezer.dropin_etc_sources" . | fromJsonArray) }}
 
 {{- $serviceAccountName := "freezer-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -48,9 +50,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "freezer_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "freezer-api" "containerNames" (list "init" "freezer-api") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ dict "envAll" $envAll "application" "freezer" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
 {{ tuple "freezer_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -74,35 +75,31 @@ spec:
 {{ dict "envAll" $envAll "component" "api" "container" "freezer_api" "type" "readiness" "probeTemplate" (include "probeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
 {{ dict "envAll" $envAll "component" "api" "container" "freezer_api" "type" "liveness" "probeTemplate" (include "probeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           command:
-            - /tmp/freezer-api.sh
-            - start
+            - freezer-api
+            - --config-file
+            - /etc/freezer/freezer.conf
+            - --config-dir
+            - /etc/freezer/freezer.conf.d
           env:
 {{- if or .Values.manifests.certificates .Values.tls.identity }}
             - name: REQUESTS_CA_BUNDLE
               value: "/etc/freezer/certs/ca.crt"
 {{- end }}
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/freezer-api.sh
-                  - stop
           ports:
             - name: freezer-api
               containerPort: {{ tuple "backup" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
           volumeMounts:
+            - name: pod-tmp
+              mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.freezer.oslo_concurrency.lock_path }}
-            - name: freezer-bin
-              mountPath: /tmp/freezer-api.sh
-              subPath: freezer-api.sh
-              readOnly: true
             - name: freezer-etc
               mountPath: /etc/freezer/freezer.conf
               subPath: freezer.conf
               readOnly: true
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "freezer.identity_dropin_entries" . | fromJsonArray) "freezer") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "freezer.db_dropin_entries" . | fromJsonArray) "freezer") | nindent 12 }}
+            - name: freezer-etc-snippets
+              mountPath: /etc/freezer/freezer.conf.d/
+              readOnly: true
             - name: freezer-etc
               mountPath: /etc/freezer/api-paste.ini
               subPath: api-paste.ini
@@ -116,13 +113,13 @@ spec:
               subPath: policy.yaml
               readOnly: true
 {{ if $mounts_freezer_api.volumeMounts }}{{ toYaml $mounts_freezer_api.volumeMounts | indent 12 }}{{ end }}
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.secrets.tls.oslo_db.freezer.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{- dict "enabled" .Values.tls.identity "name" .Values.secrets.tls.backup.api.internal "path" "/etc/freezer/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
       volumes:
+        - name: pod-tmp
+          emptyDir: {}
         - name: oslo-lock-path
           emptyDir: {}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "freezer.identity_dropin_entries" . | fromJsonArray) "freezer") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "freezer.db_dropin_entries" . | fromJsonArray) "freezer") | nindent 8 }}
         - name: freezer-bin
           configMap:
             name: freezer-bin
@@ -131,7 +128,15 @@ spec:
           secret:
             secretName: freezer-etc
             defaultMode: 0444
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.secrets.tls.oslo_db.freezer.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+        - name: freezer-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- dict "enabled" (or .Values.tls.oslo_db .Values.tls.oslo_messaging) "name" "client-certs" "secretName" .Values.secrets.tls.client.freezer | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{- dict "enabled" .Values.tls.identity "name" .Values.secrets.tls.backup.api.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_freezer_api.volumes }}{{ toYaml $mounts_freezer_api.volumes | indent 8 }}
 {{ end }}

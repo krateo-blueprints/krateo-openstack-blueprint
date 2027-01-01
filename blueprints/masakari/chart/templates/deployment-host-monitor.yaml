@@ -21,9 +21,38 @@ limitations under the License.
 
 {{- $serviceAccountName := "masakari-host-monitor" }}
 {{- tuple $envAll "masakari_host_monitor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
+{{- /* Krateo: the kubernetes driver calls list_node and nothing else (masakarimonitors/hostmonitor/kubernetes_check);
+without this right it gets 403 and watches nothing. Nodes have no namespace, so it takes a ClusterRole; its name carries the
+namespace, so that two installations do not share one. */}}
+{{- $nodeReader := printf "%s-%s-nodes" $envAll.Release.Namespace $serviceAccountName }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $nodeReader }}
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - nodes
+    verbs:
+      - list
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $nodeReader }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $nodeReader }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $serviceAccountName }}
+    namespace: {{ $envAll.Release.Namespace }}
 ---
 apiVersion: apps/v1
-kind: DaemonSet
+kind: Deployment
 metadata:
   name: masakari-host-monitor
   annotations:
@@ -31,80 +60,43 @@ metadata:
   labels:
 {{ tuple $envAll .Chart.Name $daemonset | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 spec:
+  replicas: {{ .Values.pod.replicas.masakari_host_monitor }}
   selector:
     matchLabels:
 {{ tuple $envAll .Chart.Name $daemonset | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
-{{ tuple $envAll $daemonset | include "helm-toolkit.snippets.kubernetes_upgrades_daemonset" | indent 2 }}
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_deployment" | indent 2 }}
   template:
     metadata:
       labels:
 {{ tuple $envAll .Chart.Name $daemonset | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
-{{- dict "envAll" $envAll "podName" "masakari-host-monitor" "containerNames" (list "masakari-monitor") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "masakari_host_monitor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
-{{ dict "envAll" $envAll "application" "masakari-host-monitor" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
 {{- if $envAll.Values.pod.tolerations.masakari.enabled }}
 {{ tuple $envAll "masakari" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
+      affinity:
+{{ tuple $envAll "masakari" $daemonset | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
       nodeSelector:
-        {{ .Values.labels.monitors.node_selector_key | quote }}: {{ .Values.labels.monitors.node_selector_value | quote }}
+        {{ .Values.labels.host_monitors.node_selector_key | quote }}: {{ .Values.labels.host_monitors.node_selector_value | quote }}
       initContainers:
-{{ tuple $envAll "masakari_host_monitor" $mounts_masakari_host_monitor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
-        - name: hostmonitor-init
-{{ tuple $envAll "masakari_host_monitor" | include "helm-toolkit.snippets.image" | indent 10 }}
-{{ tuple $envAll $envAll.Values.pod.resources.masakari_host_monitor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
-{{ dict "envAll" $envAll "application" "masakari" "container" "masakari_host_monitor" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-          command:
-            - /tmp/masakari-monitors-init.sh
-          env:
-            - name: COMPUTE_NODE_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: spec.nodeName
-          volumeMounts:
-            - name: pod-tmp
-              mountPath: /tmp
-            - name: pod-shared
-              mountPath: /tmp/pod-shared
-            - name: masakari-bin
-              mountPath: /tmp/masakari-monitors-init.sh
-              subPath: masakari-monitors-init.sh
-              readOnly: true
-      hostNetwork: true
+      hostNetwork: false
       containers:
         - name: masakari-host-monitor
 {{ tuple $envAll "masakari_host_monitor" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.masakari_host_monitor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "masakari" "container" "masakari_host_monitor" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - /tmp/masakari-host-monitor.sh
-            - start
-          env:
-            - name: COMPUTE_NODE_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: spec.nodeName
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/masakari-host-monitor.sh
-                  - stop
+            - masakari-hostmonitor
+            - --config-file
+            - /etc/masakari/masakarimonitors.conf
           volumeMounts:
-            - name: pod-tmp
-              mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.masakari.oslo_concurrency.lock_path }}
-            - name: pod-shared
-              mountPath: /tmp/pod-shared
-            - name: masakari-bin
-              mountPath: /tmp/masakari-host-monitor.sh
-              subPath: masakari-host-monitor.sh
             - name: masakari-etc
               mountPath: /etc/masakari/masakarimonitors.conf
               subPath: masakarimonitors.conf
@@ -114,31 +106,12 @@ spec:
               subPath: masakari_sudoers
             - name: masakarietc
               mountPath: /etc/masakari
-            - name: varrun
-              mountPath: /var/run
-            - name: run
-              mountPath: /run
-            - name: shm
-              mountPath: /dev/shm
       volumes:
 {{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "masakari.identity_dropin_entries" . | fromJsonArray) "masakari") | nindent 8 }}
-        - name: pod-tmp
-          emptyDir: {}
         - name: oslo-lock-path
-          emptyDir: {}
-        - name: pod-shared
           emptyDir: {}
         - name: masakarietc
           emptyDir: {}
-        - name: shm
-          hostPath:
-            path: /dev/shm
-        - name: varrun
-          hostPath:
-            path: /var/run
-        - name: run
-          hostPath:
-            path: /run
         - name: masakari-bin
           configMap:
             name: masakari-bin

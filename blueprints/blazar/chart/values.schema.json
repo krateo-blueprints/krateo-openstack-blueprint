@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack blazar",
-  "description": "Configuration for the OpenStack blazar service (OpenStack-Helm blazar, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack blazar service (OpenStack-Helm blazar, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -75,9 +75,6 @@
         "deployment_manager": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -88,9 +85,6 @@
           "type": "boolean"
         },
         "job_db_sync": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -127,9 +121,6 @@
           "type": "boolean"
         },
         "service_api": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         }
       },

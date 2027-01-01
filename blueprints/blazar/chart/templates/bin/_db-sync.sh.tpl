@@ -17,5 +17,6 @@ limitations under the License.
 set -ex
 
 blazar-db-manage \
-  --config-file /etc/blazar/blazar.conf $([ -d /etc/blazar/blazar.conf.d ] && echo --config-dir /etc/blazar/blazar.conf.d) \
+  --config-file /etc/blazar/blazar.conf \
+  --config-dir /etc/blazar/blazar.conf.d \
   upgrade head

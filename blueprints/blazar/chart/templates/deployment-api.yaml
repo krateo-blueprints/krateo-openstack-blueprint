@@ -12,14 +12,34 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- define "blazarApiLivenessProbeTemplate" }}
-tcpSocket:
-  port: {{ tuple "reservation" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-{{- end }}
+{{/*
+A request through a uwsgi worker. A tcpSocket probe would be answered by uwsgi's listening socket, with every worker stuck too.
 
-{{- define "blazarApiReadinessProbeTemplate" }}
-tcpSocket:
-  port: {{ tuple "reservation" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+Blazar 2026.2 has no address that works without a token: both of its applications, and so the version list on `/`, sit behind
+keystonemiddleware (blazar/api/v1/app.py, blazar/api/v2/app.py), and it reads no paste file, so no health check can be added
+there. A request without a token is refused inside the worker, by the loaded application, without asking Keystone. So exactly 401
+is the healthy answer; the kubelet's httpGet counts that as a failure, hence the command. Any other answer, 200 included, fails.
+`/v1` and not `/`: on `/` the version selector (blazar/api/app.py) keeps the status in one object that all threads share, so two
+requests at once can get each other's answer. With enable_v1_api off, the other application refuses `/v1` in the same way.
+Called with (tuple $envAll "liveness"|"readiness").
+*/}}
+{{- define "blazar.api_probe" }}
+{{- $envAll := index . 0 }}
+{{- $probe := index $envAll.Values.pod.probes.api.default (index . 1) }}
+exec:
+  command:
+    - python3
+    - -c
+    - |
+      import http.client, sys
+      try:
+          c = http.client.HTTPConnection("127.0.0.1", {{ tuple "reservation" "service" "api" $envAll | include "helm-toolkit.endpoints.endpoint_port_lookup" }}, timeout={{ dig "params" "timeoutSeconds" 5 $probe | int }})
+          c.request("GET", "/v1", headers={"User-Agent": "kube-probe/blazar-api"})
+          status = c.getresponse().status
+      except (OSError, http.client.HTTPException) as e:
+          sys.exit("no answer from a worker: %r" % e)
+      if status != 401:
+          sys.exit("GET /v1 without a token answered %d, expected 401" % status)
 {{- end }}
 
 {{- if .Values.manifests.deployment_api }}
@@ -27,6 +47,8 @@ tcpSocket:
 
 {{- $mounts_blazar_api := .Values.pod.mounts.blazar_api.blazar_api }}
 {{- $mounts_blazar_api_init := .Values.pod.mounts.blazar_api.init_container }}
+{{- /* the keystone drop-in and the generated ones (#228) join upstream's conf.d sources */}}
+{{- $etcSources := concat (list (dict "secret" (dict "name" "blazar-ks-etc"))) (.Values.pod.etcSources.blazar_api | default list) (include "blazar.reader_etc_sources" . | fromJsonArray) }}
 
 {{- $serviceAccountName := "blazar-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -52,10 +74,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "blazar_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "blazar-api" "containerNames" (list "blazar-api" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "blazar_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "blazar_api" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -82,19 +103,14 @@ spec:
               value: "/etc/blazar/certs/ca.crt"
 {{- end }}
           command:
-            - /tmp/blazar-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/blazar-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/blazar/blazar-api-uwsgi.ini
           ports:
             - name: b-api
               containerPort: {{ tuple "reservation" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "liveness" "probeTemplate" (include "blazarApiLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
-{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "readiness" "probeTemplate" (include "blazarApiReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "liveness" "probeTemplate" (include "blazar.api_probe" (tuple $envAll "liveness") | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "readiness" "probeTemplate" (include "blazar.api_probe" (tuple $envAll "readiness") | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
@@ -102,13 +118,13 @@ spec:
               mountPath: {{ .Values.conf.blazar.oslo_concurrency.lock_path }}
             - name: pod-etc-blazar
               mountPath: /etc/blazar
-            - name: blazar-bin
-              mountPath: /tmp/blazar-api.sh
-              subPath: blazar-api.sh
-              readOnly: true
             - name: blazar-etc
               mountPath: /etc/blazar/blazar.conf
               subPath: blazar.conf
+              readOnly: true
+            - name: blazar-etc
+              mountPath: /etc/blazar/blazar-api-uwsgi.ini
+              subPath: blazar-api-uwsgi.ini
               readOnly: true
             - name: blazar-etc-snippets
               mountPath: /etc/blazar/blazar.conf.d/
@@ -127,9 +143,9 @@ spec:
               mountPath: /etc/blazar/policy.yaml
               subPath: policy.yaml
               readOnly: true
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.secrets.tls.oslo_db.blazar.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.reservation.api.internal "path" "/etc/blazar/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" "client-certs" "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_blazar_api.volumeMounts }}{{ toYaml $mounts_blazar_api.volumeMounts | indent 12 }}{{ end }}
       volumes:
         - name: pod-tmp
@@ -149,15 +165,8 @@ spec:
         - name: blazar-etc-snippets
           projected:
             sources:
-              - secret:
-                  name: blazar-ks-etc
-              {{- range $src := include "blazar.reader_etc_sources" . | fromJsonArray }}
-              - secret:
-                  name: {{ $src.secret.name }}
-              {{- end }}
-{{- dict "enabled" .Values.tls.oslo_db "name" .Values.secrets.tls.oslo_db.blazar.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{ toYaml $etcSources | indent 14 }}
+{{- dict "enabled" (or .Values.tls.oslo_db .Values.tls.oslo_messaging) "name" "client-certs" "secretName" .Values.secrets.tls.client.blazar | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.reservation.api.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_blazar_api.volumes }}{{ toYaml $mounts_blazar_api.volumes | indent 8 }}{{ end }}
 {{- end }}
-...

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack masakari",
-  "description": "Configuration for the OpenStack masakari service (OpenStack-Helm masakari, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack masakari service (OpenStack-Helm masakari, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -42,6 +42,14 @@
               "minimum": 1,
               "maximum": 5,
               "default": 1
+            },
+            "masakari_host_monitor": {
+              "type": "integer",
+              "title": "Masakari masakari_host_monitor replicas",
+              "minimum": 1,
+              "maximum": 1,
+              "default": 1,
+              "description": "Each copy reports a failed node by itself, so there is one."
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
@@ -81,9 +89,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "deployment_engine": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -112,7 +117,8 @@
           "type": "boolean"
         },
         "host_monitor": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Watches the Ready state of the cluster's nodes that carry the label in conf.masakarimonitors.kubernetes.monitoring_node_labels and reports a failed one to Masakari. Switched on, its service account may list the nodes of the whole cluster, and nothing else beyond its namespace. Nova's host names must be the node names."
         },
         "instance_monitor": {
           "type": "boolean"
@@ -121,6 +127,12 @@
           "type": "boolean"
         },
         "introspective_instance_monitor": {
+          "type": "boolean"
+        },
+        "statefulset_engine": {
+          "type": "boolean"
+        },
+        "job_bootstrap": {
           "type": "boolean"
         }
       },
@@ -188,6 +200,18 @@
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
+        },
+        "host_monitors": {
+          "type": "object",
+          "properties": {
+            "node_selector_key": {
+              "type": "string"
+            },
+            "node_selector_value": {
+              "type": "string"
+            }
+          },
+          "x-kubernetes-preserve-unknown-fields": true
         }
       },
       "title": "labels",
@@ -210,6 +234,12 @@
       "type": "object",
       "title": "dependencies",
       "description": "Deep-merged into the chart's `dependencies` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
+    "bootstrap": {
+      "type": "object",
+      "title": "bootstrap",
+      "description": "Deep-merged into the chart's `bootstrap` values.",
       "x-kubernetes-preserve-unknown-fields": true
     },
     "extraObjects": {
