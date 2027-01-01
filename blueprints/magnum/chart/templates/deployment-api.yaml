@@ -17,6 +17,11 @@ limitations under the License.
 
 {{- $mounts_magnum_api := .Values.pod.mounts.magnum_api.magnum_api }}
 {{- $mounts_magnum_api_init := .Values.pod.mounts.magnum_api.init_container }}
+{{- $etcSources := .Values.pod.etcSources.magnum_api }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "magnum-db-conn")) }}
+{{- end }}
+{{- $mounts_magnum_api_init = dict "envAll" $envAll "component" "api" "mounts" $mounts_magnum_api_init "volume" "magnum-etc-snippets" "mountPath" "/etc/magnum/magnum.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_magnum_api_init }}
 
 {{- $serviceAccountName := "magnum-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -42,7 +47,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "magnum_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "magnum_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -65,21 +70,16 @@ spec:
           securityContext:
             runAsUser: {{ .Values.pod.user.magnum.uid }}
           command:
-            - /tmp/magnum-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/magnum-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/magnum/magnum-api-uwsgi.ini
           ports:
             - name: m-api
               containerPort: {{ tuple "container-infra" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
           readinessProbe:
             httpGet:
               scheme: HTTP
-              path: /
+              path: {{ tuple "container-infra" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}
               port: {{ tuple "container-infra" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
             initialDelaySeconds: 5
             periodSeconds: 10
@@ -88,10 +88,6 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.magnum.oslo_concurrency.lock_path }}
-            - name: magnum-bin
-              mountPath: /tmp/magnum-api.sh
-              subPath: magnum-api.sh
-              readOnly: true
             - name: pod-etc-magnum
               mountPath: /etc/magnum
             - name: pod-var-cache-magnum
@@ -103,6 +99,9 @@ spec:
             - name: magnum-etc
               mountPath: /etc/magnum/magnum.conf
               subPath: magnum.conf
+              readOnly: true
+            - name: magnum-etc-snippets
+              mountPath: /etc/magnum/magnum.conf.d/
               readOnly: true
             - name: magnum-etc
               mountPath: /etc/magnum/magnum-api-uwsgi.ini
@@ -150,5 +149,13 @@ spec:
           secret:
             secretName: magnum-etc
             defaultMode: 0444
+        - name: magnum-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if $mounts_magnum_api.volumes }}{{ toYaml $mounts_magnum_api.volumes | indent 8 }}{{ end }}
 {{- end }}
