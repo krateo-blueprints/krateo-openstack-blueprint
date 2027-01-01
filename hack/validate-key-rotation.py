@@ -8,7 +8,7 @@ stopped at that, and the script ignored the exit code. Behind it is a worse case
 each rotation drops one, and a credential still encrypted with a dropped key is lost for good.
 
 1. Mounts. The CronJob has what the API pod has of the Fernet keys and the database's client certificates, from the same
-   Secrets, at the defaults and with tls.oslo_db. A failed attempt keeps its pod (restartPolicy Never). Both rotation CronJobs stay off by default.
+   Secrets, at the defaults and with tls.oslo_db. Each CronJob's account may get and update its own Secret and no other. A failed attempt keeps its pod (restartPolicy Never). Both rotation CronJobs stay off by default.
 2. Behaviour. The RENDERED fernet-manage.py runs against a stand-in Kubernetes API and a stand-in keystone-manage with
    Keystone's own rules (three keys, the highest encrypts, 0 is next, no rotation while a credential is on an older key).
    API pods that still have the old keys write a credential during every wait.
@@ -92,6 +92,7 @@ class World:
         self.pods, self.creds, self.calls, self.bad = dict(self.data), [], [], []
         self.fail_call = self.put_status = self.kill_sleep = self.overwrite = self.other_call = None
         self.fernet, self.writable = True, True
+        self.clock, self.interval = 1800000000, "0"
 
     def new(self):
         self.count += 1
@@ -170,6 +171,7 @@ class World:
         return self.answer(200)
 
     def sleep(self, _seconds):
+        self.clock += 1
         self.write()
         if self.kill_sleep:
             self.kill_sleep = None
@@ -183,7 +185,7 @@ class World:
         ns = {"__name__": "fernet_manage"}
         fakes = {"requests": types.SimpleNamespace(get=self.get, put=self.put, post=self.post)}
         env = {"KEYSTONE_KEYS_REPOSITORY": self.dir, "KEYSTONE_USER": pwd.getpwuid(os.getuid()).pw_name, "KEYSTONE_GROUP": "x",
-               "KUBERNETES_NAMESPACE": "x", "KEYSTONE_CREDENTIAL_MIGRATE_WAIT": "1"}
+               "KUBERNETES_NAMESPACE": "x", "KEYSTONE_CREDENTIAL_MIGRATE_WAIT": "1", "KEYSTONE_CREDENTIAL_MIN_INTERVAL": self.interval}
         old_mod, old_env, old_argv = sys.modules.get("requests"), dict(os.environ), sys.argv
         sys.modules.update(fakes)
         os.environ.update(env)
@@ -195,7 +197,7 @@ class World:
                 ns["LOG"].disabled = True
                 ns["read_kube_config"] = lambda: None
                 ns["subprocess"] = types.SimpleNamespace(call=self.manage)
-                ns["time"] = types.SimpleNamespace(sleep=self.sleep)
+                ns["time"] = types.SimpleNamespace(sleep=self.sleep, time=lambda: self.clock)
                 ns["main"]()
             return 0
         except SystemExit as e:
@@ -314,6 +316,32 @@ def scenarios(source):
     expect(max(map(int, w.data)) == 2, "two runs at once rotated twice")
     done(w, "two runs at once")
 
+    # a second rotation soon after a finished one, and one an hour later; an unfinished round is finished at any time
+    w = World(source)
+    w.write()
+    w.interval = "3600"
+    with w.job():
+        expect(w.attempt() == 0, "the first rotation fails with an interval set")
+    before = dict(w.data)
+    w.clock += 3000
+    with w.job():
+        expect(w.attempt() != 0 and w.data == before, "a second rotation soon after the first is not refused")
+    w.clock += 601
+    w.kill_sleep = True
+    with w.job():
+        expect(w.attempt() == 137 and w.data != before, "a rotation an hour after the last one is refused")
+    with w.job():
+        expect(w.attempt() == 0, "an unfinished round is refused because of the interval")
+    expect(max(map(int, w.data)) == 3, "with an interval set: key %s is the newest after two rotations" % max(w.data, key=int))
+    done(w, "with an interval set")
+    w = World(source)
+    w.write()
+    w.interval, w.overwrite = "3600", dict(w.data)
+    with w.job():
+        expect(w.attempt() != 0, "the old keys came back and the Job succeeds")
+        expect(w.attempt() == 0, "a rotation that was undone counts as finished")
+    done(w, "with an interval set, after the old keys came back")
+
     # something that is no key in the Secret
     w = World(source, data={"0": "a", "1": "b", "note": "c"})
     with w.job():
@@ -346,11 +374,13 @@ PLANTED = [
     ("keys of a failed attempt stay on disk", "            os.remove(FERNET_DIR + name)\n", "            pass\n"),
     ("an unfinished round is not finished first", "    if MIGRATE_PENDING in annotations:\n", "    if False:\n"),
     ("no migration before the rotation", "        execute_command('credential_migrate')\n        secret['data']", "        secret['data']"),
-    ("no migration after the rotation", "    execute_command('credential_migrate')\n    (secret", "    (secret"),
+    ("no migration after the rotation", "    execute_command('credential_migrate')\n    annotations = secret", "    (secret"),
     ("no wait for the API pods", "    time.sleep(migrate_wait)\n", ""),
-    ("the keys are not read again after the wait", "    write_to_files(secret['data'])\n    execute_command('credential_migrate')\n    (secret",
-     "    execute_command('credential_migrate')\n    (secret"),
+    ("the keys are not read again after the wait", "    write_to_files(secret['data'])\n    execute_command('credential_migrate')\n    annotations = secret",
+     "    execute_command('credential_migrate')\n    annotations = secret"),
     ("a refused write is ignored", "        if not update_secret(name, secret):\n            sys.exit(1)\n        LOG", "        update_secret(name, secret)\n        LOG"),
+    ("a second rotation right after the first is allowed", "0 <= time.time() - int(rotated_at) < interval", "False"),
+    ("an undone rotation counts as finished", "    if expected is None or secret['data'] == expected:\n", "    if True:\n"),
     ("a round another run finished is a failure", "        if not now or MIGRATE_PENDING in (now['metadata'].get('annotations') or {}):\n", "        if True:\n"),
 ]
 
@@ -366,6 +396,24 @@ for label, docs in (("", on), (" with tls.oslo_db", render(*ON, *TLS))):
     findings += [m + label for m in missing_mounts(docs)]
 if not any(p.startswith("/etc/mysql/certs") for p, _ in mounts(one(docs, "Deployment", "keystone-api")["spec"]["template"]["spec"])):
     print("FAILED MEASUREMENT: tls.oslo_db mounts no certificates in the API pod, so there is nothing to compare with")
+    sys.exit(2)
+
+
+def wrong_rights(docs):
+    """What the rotation accounts may do with Secrets, apart from get and update on their own one."""
+    out = []
+    for kind in ("credential", "fernet"):
+        rules = [r for r in one(docs, "Role", "keystone-%s-rotate" % kind)["rules"] if "secrets" in r["resources"]]
+        if [(r.get("resourceNames"), sorted(r["verbs"])) for r in rules] != [(["keystone-%s-keys" % kind], ["get", "update"])]:
+            out.append("keystone-%s-rotate may do more with Secrets, or less, than get and update its own: %s" % (kind, rules))
+    return out
+
+
+findings += wrong_rights(on)
+planted = copy.deepcopy(on)
+one(planted, "Role", "keystone-credential-rotate")["rules"][0].pop("resourceNames")
+if not wrong_rights(planted):
+    print("FAILED MEASUREMENT: self-test: a rotation account with rights on every Secret passes")
     sys.exit(2)
 planted = copy.deepcopy(on)
 pod = one(planted, "CronJob", "keystone-credential-rotate")["spec"]["jobTemplate"]["spec"]["template"]["spec"]
@@ -391,4 +439,4 @@ for f in findings:
 if findings:
     sys.exit(1)
 print("OK: the key rotation CronJobs have what they need; 5 rounds and %d kinds of failure lose no credential; %d planted faults caught"
-      % (10, len(PLANTED) + 1))
+      % (12, len(PLANTED) + 2))

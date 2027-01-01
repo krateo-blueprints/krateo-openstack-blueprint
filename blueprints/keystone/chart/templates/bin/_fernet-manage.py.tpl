@@ -41,6 +41,8 @@ KUBE_TOKEN = None
 
 # On the credential keys' Secret from the moment it holds new keys until every stored credential is encrypted with them.
 MIGRATE_PENDING = 'openstack.krateo.io/credential-migrate-pending'
+# When the last rotation of the credential keys was finished, in seconds since 1970.
+ROTATED_AT = 'openstack.krateo.io/credential-rotated-at'
 
 LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
 LOG_FORMAT = "%(asctime)s.%(msecs)03d - %(levelname)s - %(message)s"
@@ -203,7 +205,8 @@ def rotate_credential_keys(name, secret):
     with that one can never be read again. Hence the order: bring every credential to the current key, rotate, hand
     the keys to the API pods, wait until they have them, bring every credential to the new key. A round that stopped
     after the keys were handed out is finished by the next attempt, which does not rotate again: the API pods may still
-    be writing with the key that a second rotation would drop.
+    be writing with the key that a second rotation would drop. For the same reason a new round is refused soon after
+    a finished one.
     """
     expected = None
     annotations = secret['metadata'].get('annotations') or {}
@@ -211,6 +214,12 @@ def rotate_credential_keys(name, secret):
     if MIGRATE_PENDING in annotations:
         LOG.info('The last rotation was not finished. Finishing it, without a new one.')
     else:
+        interval = int(os.getenv('KEYSTONE_CREDENTIAL_MIN_INTERVAL', "3600"))
+        rotated_at = annotations.get(ROTATED_AT, '')
+        if rotated_at.isdigit() and 0 <= time.time() - int(rotated_at) < interval:
+            LOG.error('The last rotation was finished less than %d seconds ago. Nothing was changed; rotate again later '
+                      '(jobs.credential_rotate.min_interval).', interval)
+            sys.exit(1)
         write_to_files(secret['data'])
         execute_command('credential_migrate')
         secret['data'] = rotate_keys('credential_rotate', secret)
@@ -231,7 +240,11 @@ def rotate_credential_keys(name, secret):
         sys.exit(1)
     write_to_files(secret['data'])
     execute_command('credential_migrate')
-    (secret['metadata'].get('annotations') or {}).pop(MIGRATE_PENDING, None)
+    annotations = secret['metadata'].get('annotations') or {}
+    secret['metadata']['annotations'] = annotations
+    annotations.pop(MIGRATE_PENDING, None)
+    if expected is None or secret['data'] == expected:
+        annotations[ROTATED_AT] = str(int(time.time()))
     if not update_secret(name, secret):
         # A second run may have finished this round meanwhile. Failing here would make the next attempt rotate again.
         now = get_secret_definition(name)
