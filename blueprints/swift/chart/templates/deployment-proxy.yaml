@@ -43,6 +43,7 @@ spec:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
         configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-swift-conf-hash: {{ tuple "secret-swift-conf.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
 {{ tuple "swift_proxy" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ dict "envAll" $envAll "application" "swift" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
@@ -94,7 +95,7 @@ spec:
               mountPath: /tmp/proxy-start.sh
               subPath: proxy-start.sh
               readOnly: true
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -139,6 +140,10 @@ spec:
         - name: swift-etc
           configMap:
             name: swift-etc
+            defaultMode: 0444
+        - name: swift-conf
+          secret:
+            secretName: swift-conf
             defaultMode: 0444
         - name: swift-rings
           hostPath:

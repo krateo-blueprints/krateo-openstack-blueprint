@@ -1,0 +1,15 @@
+component: swift
+issue: 228
+reason: >-
+  Upstream publishes the hash path prefix and suffix and renders them into a ConfigMap. They are secrets, and they can never
+  change once something is stored, so each installation needs its own from the first day.
+assertions:
+  - file: templates/secret-swift-conf.yaml
+    present: 'is not set, and it has no default'
+    why: The refusal. Without it an installation stores its data under a published value and can never leave it.
+  - file: templates/configmap-etc.yaml
+    absent: 'swift_hash_path'
+    why: A re-vendor brings the lines back into the ConfigMap.
+  - file: templates/bin/_storage-init.sh.tpl
+    present: 'was written with another hash path prefix and suffix'
+    why: Without it, servers start on devices whose objects they can no longer find.

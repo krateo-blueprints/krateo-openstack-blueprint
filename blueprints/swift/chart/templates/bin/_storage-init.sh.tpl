@@ -19,8 +19,12 @@ mkdir -p /var/cache/swift /var/run/swift /var/lock /var/log/swift
 
 # Validate storage devices from values.yaml
 ERRORS=0
-{{- range $device := .Values.ring.devices }}
-DEVICE_NAME="{{ $device.name }}"
+# Krateo (#228): each device keeps a fingerprint of the hash path prefix and suffix its data was written with. With other
+# values every stored object would answer 404, so a device that does not match is refused before a server starts.
+HASH_ERRORS=0
+HASH_ID=$(grep '^swift_hash_path_' /etc/swift/swift.conf | sort | sha256sum | cut -d' ' -f1)
+# A shell loop, not one block per device: `continue` outside a loop does nothing, so a device that failed a check went on.
+for DEVICE_NAME in{{ range $device := .Values.ring.devices }} "{{ $device.name }}"{{ end }}; do
 STOREDIR="/srv/node/${DEVICE_NAME}"
 
 echo "Checking device: $DEVICE_NAME at $STOREDIR"
@@ -40,8 +44,31 @@ if ! touch "$STOREDIR/.swift_test" 2>/dev/null; then
 fi
 rm -f "$STOREDIR/.swift_test"
 
+HASH_FILE="$STOREDIR/.hash-path-id"
+if [ -s "$HASH_FILE" ]; then
+    if [ "$(cat "$HASH_FILE")" != "$HASH_ID" ]; then
+        echo "ERROR: $STOREDIR was written with another hash path prefix and suffix."
+        HASH_ERRORS=$((HASH_ERRORS + 1))
+        continue
+    fi
+elif [ -n "$(ls -d "$STOREDIR"/accounts "$STOREDIR"/containers "$STOREDIR"/objects* 2>/dev/null)" ]; then
+    echo "ERROR: $STOREDIR holds Swift data, but not which hash path prefix and suffix it was written with."
+    echo "       If it was written with the present ones, put $HASH_ID into $HASH_FILE."
+    HASH_ERRORS=$((HASH_ERRORS + 1))
+    continue
+else
+    echo "$HASH_ID" > "$HASH_FILE"
+fi
+
 echo "  ✓ $STOREDIR is valid and writable"
-{{- end }}
+done
+
+if [ $HASH_ERRORS -gt 0 ]; then
+    echo ""
+    echo "Nothing was changed on these devices. To keep their data, give Swift the prefix and suffix it was written with"
+    echo "(conf.swift.swift_hash_path_prefix and swift_hash_path_suffix). Use empty devices for a new installation."
+    exit 1
+fi
 
 if [ $ERRORS -gt 0 ]; then
     echo ""

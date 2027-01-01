@@ -4,6 +4,9 @@ commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
 date: "2026-12-30"
 basis: merged
 values:
+  - path: "conf.swift.swift_hash_path_*"
+    value: ""
+    why: Upstream publishes a placeholder. Both must be secrets of one installation, so the chart refuses to render without them.
   - path: "dependencies.static.*.custom_resources"
     take: absent
     why: >-
