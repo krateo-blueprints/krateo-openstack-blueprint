@@ -117,8 +117,6 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "conf.security",
     "conf.sso_callback_template",
     "conf.tftp_map_file",
-    "conf.wsgi_aodh",
-    "conf.wsgi_ceilometer",
     "conf.wsgi_cfn",
     "conf.wsgi_cinder",
     "conf.wsgi_heat",

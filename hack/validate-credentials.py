@@ -308,6 +308,8 @@ RULES = {
     # Retired in 0.3.58: no guest user exists (check 10). The item stays, marked retired, because
     # installs that ran 0.3.57 hold its root; no component may list it.
     "oslo-messaging-guest": {"retired": True},
+    # ceilometer's chart has no test user since it stands on openstack-helm b664a483f; the item stays, as above.
+    "identity-user-ceilometer-test": {"retired": True},
     "oslo-messaging-erlang-cookie": {
         "what": "is RabbitMQ itself (the Erlang distribution cookie of its nodes)",
         "consumes": lambda d, has: d == "rabbitmq",

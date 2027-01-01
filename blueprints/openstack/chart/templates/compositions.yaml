@@ -255,6 +255,12 @@ data:
 {{- $nv := dict "conf" (dict "notification_vhosts" (include "osh.notificationVhosts" (list $ $sel) | fromJsonArray) "notification_vhost_jobs" (include "osh.notificationVhostJobs" (list $ $sel) | fromJsonArray)) }}
 {{- $ov = mergeOverwrite $nv (deepCopy $ov) }}
 {{- end }}
+{{- /* Ceilometer reads Swift's accounts with the role ResellerAdmin, which may act in every project's Swift account; it gets it only
+       when Swift is selected. Merged UNDER componentValues: an explicit entry wins. */ -}}
+{{- if and (eq $c.name "ceilometer") (has "swift" $sel) }}
+{{- $roles := dict "endpoints" (dict "identity" (dict "auth" (dict "ceilometer" (dict "role" (list "admin" "ResellerAdmin"))))) }}
+{{- $ov = mergeOverwrite $roles (deepCopy $ov) }}
+{{- end }}
 {{- /* Public endpoints (#311): with publicEndpoints on, the component's public endpoint moves to its Gateway hostname
        over HTTPS, its inert Ingress switches go off, and Horizon becomes ClusterIP with Secure cookies
        (osh.publicEndpointValues). Off it returns nothing and nothing is merged, so the spec is unchanged. Merged UNDER

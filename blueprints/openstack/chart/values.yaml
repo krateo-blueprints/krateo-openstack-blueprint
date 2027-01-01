@@ -526,10 +526,6 @@ credentials:
       secret: openstack-credential-identity-user-blazar-service-user
       key: password
       path: endpoints.identity.auth.service.passwordFrom
-    - id: identity-user-ceilometer-test
-      secret: openstack-credential-identity-user-ceilometer-test
-      key: password
-      path: endpoints.identity.auth.test.passwordFrom
     - id: identity-user-cinder
       secret: openstack-credential-identity-user-cinder
       key: password
@@ -648,6 +644,12 @@ credentials:
       secret: openstack-credential-identity-user-ceilometer
       key: password
       path: endpoints.identity.auth.ceilometer.passwordFrom
+    # Retired: ceilometer's chart has no test user any more. Kept, never removed: installs of 0.3.x hold this root.
+    - id: identity-user-ceilometer-test
+      secret: openstack-credential-identity-user-ceilometer-test
+      key: password
+      path: endpoints.identity.auth.test.passwordFrom
+      retired: true
     - id: identity-user-cinder-swift
       secret: openstack-credential-identity-user-cinder-swift
       key: password
@@ -1393,7 +1395,6 @@ components:
     credentials:
       - identity-admin
       - oslo-messaging-admin
-      - identity-user-ceilometer-test
       - identity-user-ceilometer
       - oslo-messaging-ceilometer
     deps:
@@ -1430,7 +1431,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-cloudkitty
-      - identity-user-test
       - identity-user-cloudkitty
       - oslo-db-cloudkitty
       - oslo-messaging-cloudkitty

@@ -31,8 +31,8 @@ unready pod into a CrashLoop and repairs nothing. startupProbe is named explicit
 is the trap: it suppresses both liveness and readiness until it succeeds, so a backend check
 there removes the very signal this gate is about.
 
-Two uwsgi-specific assertions. The API is served by `uwsgi --http`, whose HTTP router is a
-separate process from the workers and accepts the TCP connection itself:
+Two uwsgi-specific assertions. The kernel completes a TCP connection to uwsgi's socket
+before any worker takes it:
 
   * gnocchi-api's readiness must not be a bare tcpSocket, which is what it was. That probe
     passes while every worker is wedged.
@@ -202,8 +202,8 @@ for container_name, (kind, workload, required) in EXPECTED.items():
     if "tcpSocket" in readiness:
         fail(
             f"{container_name}'s readinessProbe is a tcpSocket.\n"
-            f"      For the API this is the exact probe that was there before: `uwsgi --http` "
-            f"accepts the connection in its HTTP router, not in a worker, so the probe passes "
+            f"      For the API this is the exact probe that was there before: the kernel "
+            f"completes the connection to uwsgi's socket before a worker takes it, so the probe passes "
             f"with every worker wedged. A tcpSocket cannot check a backend at all.\n"
             f"      got: {json.dumps(readiness)[:300]}"
         )
