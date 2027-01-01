@@ -21,7 +21,7 @@ images:
     cyborg_api: quay.io/airshipit/cyborg:2026.2-ubuntu_resolute-20261228
     cyborg_conductor: quay.io/airshipit/cyborg:2026.2-ubuntu_resolute-20261228
     cyborg_agent: quay.io/airshipit/cyborg:2026.2-ubuntu_resolute-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
 labels:
@@ -363,8 +363,9 @@ pod:
         topologyKey: topology.kubernetes.io/zone
         weight: 5
       type:
+        # Krateo (#642): upstream requires it for the conductor. Three replicas on three control nodes then leave no node
+        # for the pod a rollout adds, and with max_unavailable 0 no change ever reaches the conductor.
         default: preferredDuringSchedulingIgnoredDuringExecution
-        conductor: requiredDuringSchedulingIgnoredDuringExecution
       topologyKey:
         default: kubernetes.io/hostname
       weight:

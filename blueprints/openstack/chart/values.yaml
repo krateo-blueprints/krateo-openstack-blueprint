@@ -310,15 +310,20 @@ ha:
 
 # messaging.backend (#309 H2b): chart (this repo's rabbitmq chart, a StatefulSet; the default) or operator (a
 # RabbitmqCluster named haTopology.messagingOperator.name, run by the RabbitMQ cluster-operator from
-# krateo-blueprints/rabbitmq-operator-blueprint). operator is for fresh installs: the rabbitmq chart refuses it while
-# its chart-mode StatefulSet exists (the migration is H2c), and refuses it on a cluster that does not serve
-# rabbitmqclusters.rabbitmq.com. With operator, every component that lists RabbitMQ hosts lists the cluster's pods
-# (<name>-server-N.<name>-nodes), and every component that builds a transport URL gets quorum queues
-# (haTopology.messagingQuorumConf): RabbitMQ 4.x refuses the transient non-exclusive queues oslo.messaging otherwise
-# declares, and the policies its rabbit-init imports lose their ha-* keys, which 4.x refuses. Merged UNDER
-# componentValues, except where a refusal says otherwise.
+# krateo-blueprints/rabbitmq-operator-blueprint). operator is for fresh installs: it is refused while the chart-mode
+# StatefulSet exists (the migration is H2c), and on a cluster that does not serve rabbitmqclusters.rabbitmq.com.
+# Both run RabbitMQ 4.x, so with both every component that lists RabbitMQ hosts lists the cluster's pods, and every
+# component that builds a transport URL gets quorum queues (haTopology.messagingQuorumConf): RabbitMQ 4.x refuses the
+# transient non-exclusive queues oslo.messaging otherwise declares, and the policies its rabbit-init imports lose their
+# ha-* keys, which 4.x refuses. Merged UNDER componentValues, except where a refusal says otherwise.
+#
+# messaging.replaceBroker (#618): needed once, on an install that still runs RabbitMQ 3.10 (releases up to 0.3.89). 3.10
+# cannot be updated to 4.x in place: true agrees that a new, empty 4.x broker takes its place. The requests under way
+# between services at that moment are lost; the old broker's volume stays, so the previous release can be set again.
+# Without it the update is refused and changes nothing. No effect on a new install, or once the old broker is gone.
 messaging:
   backend: chart
+  replaceBroker: false
 
 # monitoring (issue #312): the openstack-monitoring component, metrics and alerts for the Krateo observability stack
 # (README "Monitoring"). An OpenTelemetry collector scrapes openstack-exporter, a standalone mysqld-exporter and RabbitMQ's
@@ -1683,14 +1688,16 @@ components:
 #   messaging: the components whose charts hold endpoints.oslo_messaging.statefulset, from which their transport URLs
 #     list one RabbitMQ host per server replica (helm-toolkit authenticated_transport_endpoint_uri_lookup),
 #     and the replica count has ONE source: componentValues.rabbitmq.pod.replicas.server (the server's own value,
-#     default 1). Above 1 the umbrella passes {name: messagingStatefulset, replicas: N} to each of these; at 1 it passes
-#     nothing, because every chart's own default already lists the one host. A component whose componentValues set a
-#     different count is refused: a transport URL that lists fewer hosts than the cluster has leaves the missing nodes'
-#     loss unrecoverable for that client.
+#     default 1). The umbrella passes the hosts to each of these whenever the rabbitmq component is selected. A
+#     component whose componentValues name another StatefulSet or count is refused: a transport URL that lists fewer
+#     hosts than the cluster has leaves the missing nodes' loss unrecoverable for that client.
 #   messagingByService: the components whose charts build a transport URL from the Service name instead (through
 #     helm-toolkit authenticated_endpoint_uri_lookup; none since OpenStack 2026.2). The rabbitmq Service is headless, so its DNS name answers every
-#     ready node; these need nothing passed.
-#   messagingStatefulset: the rabbitmq chart's StatefulSet name (global.subchart_release_name, so not the release name).
+#     ready node. messagingScrape: those that read RabbitMQ's metrics through that name.
+#   messagingStatefulset, messagingService: the rabbitmq chart's StatefulSet (broker.name) and Service
+#     (endpoints.oslo_messaging.hosts.default).
+#   messagingLegacyStatefulset: the StatefulSet of the RabbitMQ 3.10 broker that releases before #618 ran. 4.x has names of
+#     its own, so no client of one release can reach the other's broker while an update is under way.
 #   cache: the components whose charts build a memcache server list (helm-toolkit host_and_port_endpoint_uri_lookup of
 #     oslo_cache). With ha.enabled each gets endpoints.oslo_cache {hosts.default: cacheDiscovery, statefulset: {name:
 #     cacheStatefulset, replicas: N}}, so the list names every memcached pod through the headless Service.
@@ -1699,13 +1706,15 @@ haTopology:
   nodeLabel:
     key: openstack-control-plane
     value: enabled
-  messagingStatefulset: rabbitmq-rabbitmq
+  messagingStatefulset: openstack-rabbitmq
+  messagingService: openstack-rabbitmq
+  messagingLegacyStatefulset: rabbitmq-rabbitmq
   # messagingOperator.name: the RabbitmqCluster with messaging.backend operator. Its pods are <name>-server-N behind the
   # headless Service <name>-nodes; the rabbitmq chart's operator.name defaults to the same and the umbrella passes it.
   messagingOperator:
     name: openstack-mq
   # messagingQuorum: the components whose charts build a transport URL (from endpoints.oslo_messaging.statefulset or
-  # from the Service name); with messaging.backend operator each gets endpoints.oslo_messaging.quorum_queues (its
+  # from the Service name); each gets endpoints.oslo_messaging.quorum_queues (its
   # rabbit-init drops ha-* policy keys) and conf.<component>.oslo_messaging_rabbit = messagingQuorumConf. Measured from
   # the charts by hack/validate-messaging-operator.py.
   messagingQuorum:
@@ -1768,6 +1777,8 @@ haTopology:
     - trove
     - watcher
   messagingByService: []
+  messagingScrape:
+    - openstack-monitoring
   cacheStatefulset: memcached-ha
   cacheDiscovery: memcached-discovery
   cacheReplicas: 3

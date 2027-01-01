@@ -56,6 +56,14 @@ data:
                     - {{ tuple "oslo_messaging" "internal" $envAll | include "helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup" }}
                   type: A
                   port: {{ $envAll.Values.rabbitmq.metrics_port }}
+              # oslo.messaging's fanout queues are streams (rabbit_stream_fanout), named <topic>_fanout. A stream keeps its
+              # messages after every consumer has read them, until a whole segment is old enough to go, so its depth says
+              # nothing about a consumer and would trip openstack-rabbitmq-queue-backlog on a healthy install (#618).
+              metric_relabel_configs:
+                - source_labels:
+                    - queue
+                  regex: .*_fanout
+                  action: drop
 {{- else }}
 {{- fail (printf "files/alerts.yaml declares scrape job %q, which templates/configmap-collector.yaml has no target for" $job.name) }}
 {{- end }}

@@ -55,7 +55,7 @@ images:
     manila_scheduler: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
     manila_share: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
     manila_db_purge: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     test: docker.io/xrally/xrally-openstack:2.0.0
   pull_policy: "IfNotPresent"
 pod:

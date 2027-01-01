@@ -159,9 +159,9 @@ metrics:
       kind: cited
       pinnedTo: rabbitmq:rabbitmq
       source: >-
-        https://github.com/rabbitmq/rabbitmq-server/blob/v3.10.18/deps/rabbitmq_prometheus/src/collectors/prometheus_rabbitmq_core_metrics_collector.erl#L31
-        (the rabbitmq_detailed_ prefix of /metrics/detailed), #L132-L135 (queue_coarse_metrics: queue_messages, a gauge)
-        and #L410-L411 (labels vhost and queue); the rabbitmq chart runs rabbitmq:3.10.18
+        https://github.com/rabbitmq/rabbitmq-server/blob/v4.3.9/deps/rabbitmq_prometheus/src/collectors/prometheus_rabbitmq_core_metrics_collector.erl#L33
+        (the rabbitmq_detailed_ prefix of /metrics/detailed), #L124-L127 (queue_coarse_metrics: queue_messages, a gauge)
+        and #L570-L572 (labels vhost and queue); the rabbitmq chart runs rabbitmq:4.3.9
 
 alerts:
   - name: openstack-api-down-keystone

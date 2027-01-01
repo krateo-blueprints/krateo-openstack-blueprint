@@ -23,7 +23,7 @@ images:
     masakari_process_monitor: quay.io/airshipit/masakari-monitors:2026.2-ubuntu_resolute-20261228
     masakari_instance_monitor: quay.io/airshipit/masakari-monitors:2026.2-ubuntu_resolute-20261228
     masakari_introspective_instance_monitor: quay.io/airshipit/masakari-monitors:2026.2-ubuntu_resolute-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     masakari_db_sync: ghcr.io/krateo-blueprints/images/masakari:2026.2-ubuntu_resolute-20270101

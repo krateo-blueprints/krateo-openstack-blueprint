@@ -1509,7 +1509,7 @@ images:
     nova_spiceproxy_assets: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
     nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:
   archive_deleted_rows:

@@ -1,4 +1,4 @@
-"""The values a gate renders a component chart with: what the umbrella delivers for its storage, nothing else (#308).
+"""The values a gate renders a component chart with: what the umbrella delivers for its storage (#308) and its broker (#618).
 
     gate_values.helm_args(chart_dir) -> ["-f", <file>] or []
 
@@ -16,11 +16,15 @@ copied roots.
 
 For a chart whose umbrella entry requires shared-filesystem (manila, #426), the umbrella provides no backend yet, so
 there is nothing it delivers to render with; the chart renders as the documented operator path does, from one file,
-hack/share-backend-operator-example.yaml (krateo.shareBackend unmanaged, one CephFS-native backend). For every other
-chart: no arguments, so its render is the command it always was, byte for byte.
+hack/share-backend-operator-example.yaml (krateo.shareBackend unmanaged, one CephFS-native backend). A chart that needs
+none of these and names no broker gets no arguments, so its render is the command it always was.
 
 swift and ironic each require one value that is a fact of the cluster and has no default. The umbrella delivers none, so
 they render with the placeholders in hack/required-values-example.yaml.
+
+Every chart that names the broker receives its address, endpoints.oslo_messaging.hosts.default: the service charts' own
+default is the Service of the broker that ran before #618, which nothing renders any more, and the umbrella always
+delivers haTopology.messagingService instead.
 
 The component is the staged chart's Chart.yaml `name`, which equals its blueprint directory for every chart here, so a
 gate need not thread the name through its staging. Raises GateValuesError when the umbrella cannot be rendered: a gate
@@ -181,9 +185,30 @@ def component_of(chart_dir):
         return (yaml.safe_load(f) or {}).get("name") or os.path.basename(os.path.dirname(os.path.abspath(str(chart_dir))))
 
 
+def messaging_address(component, root=ROOT):
+    """{"endpoints": {"oslo_messaging": {"hosts": {"default": <the broker's Service>}}}} for a chart the umbrella hands it to."""
+    uv = yaml.safe_load(open(os.path.join(root, "blueprints", "openstack", "chart", "values.yaml"))) or {}
+    topo = uv.get("haTopology") or {}
+    svc = topo.get("messagingService")
+    if not svc:
+        raise GateValuesError("the umbrella's haTopology.messagingService is empty: the broker's address is unknown")
+    if not any(component in (topo.get(k) or []) for k in ("messaging", "messagingByService", "messagingScrape")):
+        return {}
+    return {"endpoints": {"oslo_messaging": {"hosts": {"default": svc}}}}
+
+
+def overlay(base, over):
+    """`over` laid over `base`, recursively over mappings; neither is changed."""
+    out = dict(base or {})
+    for k, v in (over or {}).items():
+        out[k] = overlay(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
+    return out
+
+
 def helm_args(chart_dir, root=ROOT):
-    """["-f", file] carrying values_for(the chart's component), or [] when there are none."""
-    vals = values_for(component_of(chart_dir), root)
+    """["-f", file] carrying the broker's address and values_for(the chart's component), or [] when there are none."""
+    component = component_of(chart_dir)
+    vals = overlay(messaging_address(component, root), values_for(component, root))
     if not vals:
         return []
     d = tempfile.mkdtemp(prefix="gate-values-")

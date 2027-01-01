@@ -35,7 +35,7 @@ images:
     ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     blazar_db_sync: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
     blazar_api: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
     blazar_manager: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228

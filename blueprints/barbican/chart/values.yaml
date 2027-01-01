@@ -41,7 +41,7 @@ images:
     ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     barbican_api: ghcr.io/krateo-blueprints/images/barbican:2026.2-ubuntu_resolute-20270101
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     barbican_db_purge: ghcr.io/krateo-blueprints/images/barbican:2026.2-ubuntu_resolute-20270101
   pull_policy: "IfNotPresent"
 pod:

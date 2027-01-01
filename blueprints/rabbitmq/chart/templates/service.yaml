@@ -43,4 +43,5 @@ spec:
       port: {{ tuple "oslo_messaging" "internal" "metrics" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
   selector:
 {{ tuple $envAll "rabbitmq" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
+{{ include "rabbitmq.broker_label" $envAll | indent 4 }}
 {{ end }}

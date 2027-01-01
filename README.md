@@ -741,7 +741,7 @@ StorageClass. Check with:
 kubectl get storageclass
 ```
 
-Without one the claims stay `Pending`, `mariadb-server-0` and `rabbitmq-rabbitmq-0` stay `Pending`
+Without one the claims stay `Pending`, `mariadb-server-0` and `openstack-rabbitmq-0` stay `Pending`
 with them, and nothing that depends on them starts. To use a named class, or more capacity, set it
 before the first install, because Kubernetes refuses a later change to a StatefulSet's claims:
 
@@ -788,7 +788,7 @@ for c in mariadb rabbitmq; do
   hack/migrate-to-pvc.py prepare --context "$CTX" --namespace openstack --component "$c" --apply
 done
 
-# now apply the 0.3.38 (or later) CompositionDefinition, as in "Install" above
+# now apply the CompositionDefinition of 0.3.38 or later, up to 0.3.89, as in "Install" above
 
 for c in mariadb rabbitmq; do
   hack/migrate-to-pvc.py finish --context "$CTX" --namespace openstack --component "$c" --apply
@@ -1897,7 +1897,7 @@ the Openstack resource, which removes every component.
 
 Two things are kept on purpose, so that a mistaken delete can be undone by installing again:
 
-- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-rabbitmq-rabbitmq-0`, and Glance's
+- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-openstack-rabbitmq-0`, and Glance's
   `glance-images` where the images are on a volume;
 - **the generated credentials**, the Secrets named `openstack-credential-*`, with `keystone-fernet-keys`,
   `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords.
@@ -1995,6 +1995,44 @@ delete neither root during a rotation: an edit of a generation root is reported 
 (`status.credentialDrift`).
 
 ## Upgrading an existing install
+
+### Upgrading from 0.3.89 or earlier: RabbitMQ 3.10 to 4.x
+
+RabbitMQ 3.10 cannot be updated to 4.x in place. The update starts a new, empty broker and removes the old one, so it
+needs your agreement: without it the update is refused, **nothing changes**, and the message is on the Openstack
+resource's `Ready` condition.
+
+- **Lost:** requests between OpenStack services that are under way at that moment. A server, volume or network being
+  created or deleted then can stay unfinished; delete it and repeat. Usage notifications of about the last minute.
+- **Not touched:** running servers, networks, volumes, and the database.
+- **For some minutes** creating and changing things fails, until every service has restarted. Reading keeps working.
+
+**Going forward:**
+1. Choose a time when nothing is being created.
+2. Set the new version, then agree:
+   ```yaml
+   messaging:
+     replaceBroker: true
+   ```
+   An older version does not know this field and drops it, so set it once the new version is in place.
+3. When every component is Ready, `replaceBroker` has no effect any more and can stay or go.
+
+From 0.3.35 or earlier, go to 0.3.89 first (`hack/migrate-to-pvc.py`, below), and from there to the new version.
+
+**Going back:** remove `messaging.replaceBroker` and set the previous version. The old broker starts again on its own
+volume, `rabbitmq-data-rabbitmq-rabbitmq-0`, which the update does not touch. The same interruption applies.
+
+**Going forward a second time** is refused while the 4.x volumes of the first time exist, because their queues can hold
+requests of that time, which the services would then carry out. Delete them first:
+```bash
+kubectl -n openstack get pvc -o name | grep rabbitmq-data-openstack-rabbitmq | xargs kubectl -n openstack delete
+```
+
+**When you will not go back:** delete the old volume, `rabbitmq-data-rabbitmq-rabbitmq-0`.
+
+If your `componentValues` set `rabbit_ha_queues: true`, or `endpoints.oslo_messaging.statefulset`, for any component,
+remove them first: both are refused. A client of your own that reads RabbitMQ at `rabbitmq.openstack.svc` has to use
+`openstack-rabbitmq.openstack.svc`.
 
 Bumping the blueprint version on a running install is one `kubectl apply` of the new
 `CompositionDefinition`, and the orchestrator rolls the components forward. Two things about
@@ -3230,10 +3268,15 @@ ha:
   wants.
 - **Off changes nothing:** every chart renders as it always has.
 
-**RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Above
-1, every component that lists RabbitMQ hosts gets the count, so its transport URL (and ceilometer's notification URLs)
-lists every node. A component whose `componentValues` set a different count is refused. watcher names the headless
-Service, whose DNS answers every ready node, so it needs nothing passed.
+**RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Every
+component that lists RabbitMQ hosts gets the list, so its transport URL (and ceilometer's notification URLs) lists every
+node. A component whose `componentValues` set a different count or broker is refused. watcher names the headless
+Service, whose DNS answers every ready node. Use 1 or 3: RabbitMQ 4.x keeps its users and queues by majority, so two
+nodes stop when either is lost.
+
+**RabbitMQ is 4.3 in both messaging backends (#618),** and every client runs quorum queues
+(`haTopology.messagingQuorumConf`): 4.x has no mirrored queues and 4.3 refuses the transient queues oslo.messaging
+declares by default. The broker is StatefulSet and Service `openstack-rabbitmq`, with a 10Gi volume per node.
 
 RabbitMQ and MariaDB move to their operators in later phases (#309). `hack/validate-ha-propagation.py` checks all of
 the above against the rendered charts.
@@ -3249,7 +3292,7 @@ messaging:
   [krateo-blueprints/rabbitmq-operator-blueprint](https://github.com/krateo-blueprints/rabbitmq-operator-blueprint)
   installs. That blueprint needs cert-manager.
 - **No release yet:** neither that blueprint nor this mode has a release until the H2 live tests have run.
-- **Image:** pinned to `rabbitmq:4.3.4-management`, never the operator's default.
+- **Image:** pinned to `rabbitmq:4.3.9-management`, never the operator's default.
 - **Administrator:** comes from the install's generated root.
 - **Clients:** every component lists the cluster's pods and runs quorum queues, which RabbitMQ 4.x needs.
 - **Users and vhosts:** instead of a rabbit-init Job, each component's RabbitMQ user, vhost, permissions and policies
@@ -3268,8 +3311,8 @@ messaging:
   core-provider's next retry.
 - **Refusals, on the Composition's status:** the rabbitmq component refuses a cluster without the operator's CRD,
   and an install that already runs the chart-mode broker; moving one over is a separate migration (H2c).
-- **Off (`chart`, the default):** nothing changes.
-- **Gate:** `hack/validate-messaging-operator.py` checks all of the above.
+- **`chart`, the default:** the same RabbitMQ version, the same quorum queues; users and vhosts come from the rabbit-init Jobs.
+- **Gate:** `hack/validate-messaging-operator.py` checks all of the above, for both backends.
 
 **nova-compute's liveness checks the process only (#146).** Upstream's liveness and startup probes ping nova-compute
 over RPC, so a RabbitMQ outage restarted every hypervisor's agent at once and repaired nothing. Readiness keeps the RPC

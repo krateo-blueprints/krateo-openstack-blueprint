@@ -23,6 +23,24 @@ RABBIT_PORT=$(echo "${RABBITMQ_ADMIN_CONNECTION}" | \
   awk -F'[@]' '{print $2}' | \
   awk -F'[:/]' '{print $2}')
 
+# Krateo (#618): both connection Secrets keep their names when the broker changes. Read before External Secrets Operator
+# has rewritten them, they still name the previous broker, and this Job would create the user there and succeed. The
+# container's next start reads the Secrets again.
+if [ -n "${RABBITMQ_EXPECTED_HOST}" ]
+then
+  for CONNECTION in "${RABBITMQ_ADMIN_CONNECTION}" "${RABBITMQ_USER_CONNECTION}"
+  do
+    CONNECTION_HOST=$(echo "${CONNECTION}" | \
+      awk -F'[@]' '{print $2}' | \
+      awk -F'[:/]' '{print $1}')
+    if [ "${CONNECTION_HOST}" != "${RABBITMQ_EXPECTED_HOST}" ]
+    then
+      echo "A connection Secret still names ${CONNECTION_HOST}, want ${RABBITMQ_EXPECTED_HOST}: trying again"
+      exit 1
+    fi
+  done
+fi
+
 # Extract Admin User creadential
 RABBITMQ_ADMIN_USERNAME=$(echo "${RABBITMQ_ADMIN_CONNECTION}" | \
   awk -F'[@]' '{print $1}' | \
