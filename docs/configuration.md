@@ -306,15 +306,26 @@ Notable per-component fields:
     `conf.software`, `conf.security`, `conf.mpm_event` and `conf.wsgi_script` have an effect. The chart refuses an OIDC
     configuration without it, `openid`, `mapped`, `saml2` or `x509` in `conf.keystone.auth.methods` and a
     `remote_id_attribute` in any group of `conf.keystone` included.
+    uWSGI serves four requests at a time. `harakiri` (60) starts the worker again when no request starts or ends for that
+    many seconds, in practice when all four are stuck; the requests it holds are lost. One request stuck on the database
+    beside healthy ones, the probes among them, is not ended and keeps its thread. To limit that, set
+    `conf.keystone.database.connection_parameters: read_timeout=<seconds>&write_timeout=<seconds>`, which oslo.db adds to
+    the database connection. The chart sets no such limit itself: the schema jobs read the same file, and one step of a
+    migration may take longer. With LDAP, `connection_timeout` and `pool_connection_timeout` in `[ldap]` limit the
+    connecting, not a slow answer; Keystone's default for both is no limit.
     The chart protects every federated sign-in address itself: names that begin with the claim prefix are reserved for
     the sign-in module, and Keystone reads them from the module's own variables (`OIDC-iss`, `OIDC-sub`) only. This is part
     of `wsgi.py`, the script Keystone is started with, also when `conf.wsgi_script` is set. So with federation the virtual
-    host must name that script, `WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py`, and `WSGICallableObject`,
-    `WSGIHandlerScript` and `Include` are refused. `OIDCClaimPrefix` must be letters, digits, `-` and `_`, in double quotes
+    host must name that script, `WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py`. The usual ways to start another one
+    are refused (`WSGICallableObject`, `WSGIDispatchScript`, `WSGIHandlerScript`, `Include`); this stops mistakes, it is no
+    complete check of an Apache config. `OIDCPassClaimsAs` must be `both`, the module's default, or `environment`, since
+    Keystone reads the variables. `OIDCClaimPrefix` must be letters, digits, `-` and `_`, in double quotes
     or none; `"OIDC-"` is the one to use. Sign-in of command-line clients needs a `<Location>` of its own with
     `AuthType openid-connect`.
     Rotating the keys that encrypt stored credentials (`manifests.cron_credential_rotate`, off by default): another rotation
-    is refused within `jobs.credential_rotate.min_interval` seconds (3600) of the last one. Do not change a stored credential
+    is refused within `jobs.credential_rotate.min_interval` seconds (3600) of the last one; 0 turns this off. A Job stopped
+    at its very end can be shown as failed although the rotation is complete: the log of its next attempt then says when a
+    rotation was completed, and nothing has to be done. Do not change a stored credential
     while the Job runs: Keystone reads all of them and writes them back, so a change made in between can be lost.
     An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
     without it Keystone answers 503 to EC2 and S3 token requests.

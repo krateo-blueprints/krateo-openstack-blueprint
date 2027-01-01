@@ -217,8 +217,9 @@ def rotate_credential_keys(name, secret):
         interval = int(os.getenv('KEYSTONE_CREDENTIAL_MIN_INTERVAL', "3600"))
         rotated_at = annotations.get(ROTATED_AT, '')
         if rotated_at.isdigit() and 0 <= time.time() - int(rotated_at) < interval:
-            LOG.error('The last rotation was finished less than %d seconds ago. Nothing was changed; rotate again later '
-                      '(jobs.credential_rotate.min_interval).', interval)
+            LOG.error('A rotation was completed %d seconds ago, so the keys are in order and nothing was changed. Another '
+                      'one is refused for %d seconds (jobs.credential_rotate.min_interval).',
+                      time.time() - int(rotated_at), interval)
             sys.exit(1)
         write_to_files(secret['data'])
         execute_command('credential_migrate')

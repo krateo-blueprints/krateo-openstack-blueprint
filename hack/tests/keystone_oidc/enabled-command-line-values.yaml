@@ -30,6 +30,7 @@ conf:
         ErrorLog /dev/stdout
 
         OIDCClaimPrefix "CLAIM-"
+        OIDCPassClaimsAs environment
         OIDCResponseType "code"
         OIDCScope "openid email profile"
         OIDCProviderIssuer "http://127.0.0.1:9999/realms/openstack"

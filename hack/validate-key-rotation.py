@@ -12,6 +12,7 @@ each rotation drops one, and a credential still encrypted with a dropped key is 
 2. Behaviour. The RENDERED fernet-manage.py runs against a stand-in Kubernetes API and a stand-in keystone-manage with
    Keystone's own rules (three keys, the highest encrypts, 0 is next, no rotation while a credential is on an older key).
    API pods that still have the old keys write a credential during every wait.
+   The CronJob gives the script its two times under the names it reads, and a time that is no whole number is refused.
 3. Planted faults. The same scenarios run on the script with one protection taken out at a time, and must fail.
 """
 import contextlib
@@ -38,14 +39,18 @@ ON = ["--set", "manifests.cron_credential_rotate=true", "--set", "manifests.cron
 TLS = ["--set", "tls.oslo_db=true", "--set", "endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef.name=gate"]
 
 
-def render(*args):
+def template(*args):
     with tempfile.TemporaryDirectory() as tmp:
         work = pathlib.Path(tmp) / "chart"
         shutil.copytree(ROOT / "blueprints/keystone/chart", work)
         cy = work / "Chart.yaml"
         cy.write_text(cy.read_text().replace("CHART_VERSION", "0.0.0-gate"))
         shutil.copytree(ROOT / "charts/helm-toolkit", work / "charts/helm-toolkit", dirs_exist_ok=True)
-        out = subprocess.run(["helm", "template", "gate", str(work), "--kube-version", "1.36.0", *args], capture_output=True, text=True)
+        return subprocess.run(["helm", "template", "gate", str(work), "--kube-version", "1.36.0", *args], capture_output=True, text=True)
+
+
+def render(*args):
+    out = template(*args)
     if out.returncode != 0:
         print("FAILED MEASUREMENT: keystone does not render with %s: %s" % (" ".join(args), out.stderr[-500:]))
         sys.exit(2)
@@ -342,6 +347,15 @@ def scenarios(source):
         expect(w.attempt() == 0, "a rotation that was undone counts as finished")
     done(w, "with an interval set, after the old keys came back")
 
+    # a clock that was wrong once: a time in the future blocks nothing
+    w = World(source)
+    w.write()
+    w.interval = "3600"
+    w.annotations["openstack.krateo.io/credential-rotated-at"] = str(w.clock + 86400)
+    with w.job():
+        expect(w.attempt() == 0 and max(map(int, w.data)) == 2, "a time in the future blocks the rotation")
+    done(w, "with a time in the future")
+
     # something that is no key in the Secret
     w = World(source, data={"0": "a", "1": "b", "note": "c"})
     with w.job():
@@ -380,6 +394,7 @@ PLANTED = [
      "    execute_command('credential_migrate')\n    annotations = secret"),
     ("keys that are not the new ones pass", "    if expected is not None and secret['data'] != expected:\n", "    if False:\n"),
     ("a second rotation right after the first is allowed", "0 <= time.time() - int(rotated_at) < interval", "False"),
+    ("a time in the future blocks the rotation", "0 <= time.time() - int(rotated_at) < interval", "time.time() - int(rotated_at) < interval"),
     ("an undone rotation counts as finished", "    if expected is None or secret['data'] == expected:\n", "    if True:\n"),
     ("a round another run finished is a failure", "        if not now or MIGRATE_PENDING in (now['metadata'].get('annotations') or {}):\n", "        if True:\n"),
 ]
@@ -423,6 +438,34 @@ if not missing_mounts(planted):
     sys.exit(2)
 
 script = one(on, "ConfigMap", "keystone-bin")["data"]["fernet-manage.py"]
+
+
+def wrong_times(docs, text, wait, interval):
+    """The two times from the values, under the names the script reads."""
+    c = one(docs, "CronJob", "keystone-credential-rotate")["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
+    env = {e["name"]: e.get("value") for e in c["env"]}
+    return ["the script reads %s %d times and the CronJob sets it to %r, not %r" % (n, text.count("os.getenv('%s'" % n), env.get(n), v)
+            for n, v in (("KEYSTONE_CREDENTIAL_MIGRATE_WAIT", wait), ("KEYSTONE_CREDENTIAL_MIN_INTERVAL", interval))
+            if env.get(n) != v or text.count("os.getenv('%s'" % n) != 1]
+
+
+WAIT, EVERY = "jobs.credential_rotate.migrate_wait", "jobs.credential_rotate.min_interval"
+findings += wrong_times(on, script, "120", "3600")
+for args, want in ((["--set", WAIT + "=0", "--set", EVERY + "=0"], ("0", "0")), (["--set-string", WAIT + "=90", "--set-string", EVERY + "=7200"], ("90", "7200")),
+                   (["--set-json", WAIT + "=2000000", "--set-json", EVERY + "=2592000"], ("2000000", "2592000"))):
+    findings += wrong_times(render(*ON, *args), script, *want)
+for name in (WAIT, EVERY):
+    for how, value in (("--set-string", "1h"), ("--set-string", ""), ("--set-string", "0300"), ("--set-json", "null"), ("--set-json", "-1"), ("--set-json", "1.5"),
+                       ("--set-json", "true"), ("--set-json", "[60]")):
+        r = template(*ON, how, "%s=%s" % (name, value))
+        if r.returncode == 0 or "%s is " % name not in r.stderr:
+            findings.append("%s=%s is not refused: %s" % (name, value, r.stderr[-200:] or "it renders"))
+planted = copy.deepcopy(on)
+for e in one(planted, "CronJob", "keystone-credential-rotate")["spec"]["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]["env"]:
+    e["name"] = e["name"].replace("MIN_INTERVAL", "INTERVAL")
+if not wrong_times(planted, script, "120", "3600"):
+    print("FAILED MEASUREMENT: self-test: a CronJob that gives the interval another name passes")
+    sys.exit(2)
 findings += scenarios(script)
 for f in findings:
     print("FAIL: " + f)
@@ -439,4 +482,4 @@ for what, old, new in PLANTED:
     print("planted: %-45s -> %s" % (what, caught[0]))
 
 print("OK: the key rotation CronJobs have what they need; 5 rounds and %d kinds of failure lose no credential; %d planted faults caught"
-      % (12, len(PLANTED) + 2))
+      % (13, len(PLANTED) + 3))

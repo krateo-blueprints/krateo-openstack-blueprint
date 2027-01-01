@@ -25,13 +25,15 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   reported success and rotated nothing, in 0.3.89 too: it had no Fernet keys, and the script ignored the error. Now a failed command
   fails the Job and leaves the Secret as it was, and every credential is moved to the current key before a rotation drops an old
   one. A second rotation within an hour is refused, and the rotation Jobs may read and write only their own Secret.
+  `jobs.credential_rotate.min_interval` and `migrate_wait` must be whole numbers; anything else, also null, is refused.
   **Guard:** `validate-key-rotation`.
 - **Federation** needs the image `keystone-oidc:2026.2-ubuntu_resolute-0.3.0`, which is published. `docs/configuration.md` names it
   with its digest. The chart now refuses a configuration for it that lacks Apache or the OIDC directives, and protects every
   federated sign-in address itself: the names of the claims are reserved for the sign-in module, in `wsgi.py`, whatever
   `conf.wsgi_script` says. The issuer and the claims are read from the module's own variables, `OIDC-iss` and the like, so an order or
   a mapping with `HTTP_OIDC_...` names has to change. **Guard:** `validate-keystone-oidc-secret`.
-- **uWSGI** serves four requests at a time, gives up a request after 60 s, and its statistics listen on loopback.
+- **uWSGI** serves four requests at a time. When all four are stuck for 60 s the worker starts again; one stuck request beside
+  healthy ones is not ended. Its statistics listen on loopback.
 - **Refused instead of ignored:** `manifests.certificates`, which upstream replaced by `tls.oslo_db`, `tls.oslo_messaging` and
   `tls.identity`.
 - **Only the platform may set** `identity.openrc`.

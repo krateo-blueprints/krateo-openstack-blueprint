@@ -197,8 +197,11 @@ true
 {{- range $line := splitList "\n" (include "keystone.oidc.apacheText" $envAll) -}}
 {{- $line = trim $line -}}
 {{- $own := regexMatch (printf "(?i)^WSGIScriptAlias(Match)?[ \\t]+(\"[^\"]*\"|[^ \\t\"]+)[ \\t]+(%s|\"%s\")([ \\t]+(process|application)-group=[^ \\t]+)*$" (regexQuoteMeta $script) (regexQuoteMeta $script)) $line -}}
-{{- if and (not $own) (regexMatch "(?i)^(WSGIScriptAlias(Match)?|WSGICallableObject|WSGIHandlerScript|Include(Optional)?|(Set|Add)Handler[ \\t].*wsgi-script.*)([ \\t]|$)" $line) -}}
-{{- fail (printf "The Apache config (conf.wsgi_keystone, conf.security, conf.mpm_event) has the line %q. With sign-in through an identity provider Keystone is served by the chart's own script only, and the whole config stands in these fields: write `WSGIScriptAlias / %s`, change what it loads in conf.wsgi_script, and leave out WSGICallableObject, WSGIHandlerScript and Include. See docs/configuration.md, keystone." $line $script) -}}
+{{- if and (not $own) (regexMatch "(?i)^\"?(WSGIScriptAlias(Match)?|WSGICallableObject|WSGIDispatchScript|WSGIHandlerScript|Include(Optional)?|(Set|Add)Handler\"?[ \\t].*wsgi-script.*)\"?([ \\t]|$)" $line) -}}
+{{- fail (printf "The Apache config (conf.wsgi_keystone, conf.security, conf.mpm_event) has the line %q. With sign-in through an identity provider Keystone is served by the chart's own script only, and the whole config stands in these fields: write `WSGIScriptAlias / %s`, change what it loads in conf.wsgi_script, and leave out WSGICallableObject, WSGIDispatchScript, WSGIHandlerScript and Include. See docs/configuration.md, keystone." $line $script) -}}
+{{- end -}}
+{{- if and (regexMatch "(?i)^\"?OIDCPassClaimsAs\"?([ \\t]|$)" $line) (not (regexMatch "(?i)^\"?OIDCPassClaimsAs\"?[ \\t]+[\"']?(both|environment)[\"']?([ \\t]|$)" $line)) -}}
+{{- fail (printf "The Apache config (conf.wsgi_keystone, conf.security, conf.mpm_event) has the line %q: Keystone reads what the sign-in module has checked from the module's variables, so without them every sign-in fails. Write OIDCPassClaimsAs both (the module's default) or environment, or leave the line out. See docs/configuration.md, keystone." $line) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

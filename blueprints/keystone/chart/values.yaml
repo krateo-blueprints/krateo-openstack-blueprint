@@ -469,7 +469,8 @@ conf:
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
       stats-http: true
-      # A request still running after this many seconds is given up, and the worker starts again.
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. One stuck request beside healthy ones is not ended by this; see docs/configuration.md.
       harakiri: 60
       # Requests served at the same time, so one slow client does not hold up the others and the probes.
       threads: 4
@@ -713,6 +714,7 @@ jobs:
     history:
       failed: 1
       success: 3
+    # Seconds the Keystone pods get to read new keys. Like min_interval a whole number, or the chart does not render.
     migrate_wait: 120
     # Seconds after a finished rotation in which another one is refused. 0 turns this off.
     min_interval: 3600

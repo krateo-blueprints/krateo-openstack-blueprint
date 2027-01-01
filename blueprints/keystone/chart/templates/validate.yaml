@@ -37,6 +37,15 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and tls.identity for Keystone's own address (its certificate must be in the Secret keystone-tls-api), and remove manifests.certificates." }}
 {{- end }}
 
+{{- /* A time that is no number must not switch the limit off, or stop the rotation halfway. An order's number arrives as an
+       int64, a values file's as a float64, and either may be a string; a leading zero would be read as octal. */}}
+{{- range $name := list "min_interval" "migrate_wait" }}
+{{- $v := index ((($.Values.jobs).credential_rotate) | default dict) $name }}
+{{- if not (include "keystone.seconds" (list $v)) }}
+{{- fail (printf "jobs.credential_rotate.%s is %s: set a whole number of seconds, 0 or more, or leave it out for the chart's default." $name (toJson $v)) }}
+{{- end }}
+{{- end }}
+
 {{- /* Here and not in a manifest that a switch can leave out. */}}
 {{- include "keystone.oidc.refuseLiteralSecret" . }}
 {{- include "keystone.oidc.requireRemoteIdAttribute" . }}
