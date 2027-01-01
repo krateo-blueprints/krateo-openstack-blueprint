@@ -17,6 +17,11 @@ limitations under the License.
 
 {{- $mounts_trove_conductor := .Values.pod.mounts.trove_conductor.trove_conductor }}
 {{- $mounts_trove_conductor_init := .Values.pod.mounts.trove_conductor.init_container }}
+{{- $etcSources := .Values.pod.etcSources.trove_conductor }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "trove-db-conn")) }}
+{{- end }}
+{{- $mounts_trove_conductor_init = dict "envAll" $envAll "component" "conductor" "mounts" $mounts_trove_conductor_init "volume" "trove-etc-snippets" "mountPath" "/etc/trove/trove.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_trove_conductor_init }}
 
 {{- $serviceAccountName := "trove-conductor" }}
 {{ tuple $envAll "conductor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -42,9 +47,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "trove_conductor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "trove-conductor" "containerNames" (list "trove-conductor" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "trove_conductor" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "trove_conductor" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -65,13 +69,12 @@ spec:
 {{ tuple $envAll "trove_conductor" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.conductor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "trove_conductor" "container" "trove_conductor" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-          env:
-{{- with $env := dict "ksUserSecret" .Values.secrets.identity.trove }}
-{{- include "helm-toolkit.snippets.keystone_openrc_env_vars" $env | indent 12 }}
-{{- end }}
           command:
-            - /tmp/trove-conductor.sh
-            - start
+            - trove-conductor
+            - --config-file
+            - /etc/trove/trove.conf
+            - --config-dir
+            - /etc/trove/trove.conf.d
           volumeMounts:
             - name: trove-bin
               mountPath: /tmp/worker-health-probe.py
@@ -81,6 +84,7 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.trove.oslo_concurrency.lock_path }}
+<<<<<<< HEAD
             - name: trove-bin
               mountPath: /tmp/trove-conductor.sh
               subPath: trove-conductor.sh
@@ -89,10 +93,21 @@ spec:
 {{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
 {{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
 {{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{ . | nindent 12 }}{{- end }}
+||||||| 70d0e56
+            - name: trove-bin
+              mountPath: /tmp/trove-conductor.sh
+              subPath: trove-conductor.sh
+              readOnly: true
+=======
+>>>>>>> theirs
             - name: trove-etc
               mountPath: /etc/trove/trove.conf
               subPath: trove.conf
               readOnly: true
+            - name: trove-etc-snippets
+              mountPath: /etc/trove/trove.conf.d/
+              readOnly: true
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
             - name: trove-etc
               mountPath: {{ .Values.conf.trove.DEFAULT.log_config_append }}
               subPath: {{ base .Values.conf.trove.DEFAULT.log_config_append }}
@@ -119,5 +134,14 @@ spec:
           secret:
             secretName: trove-etc
             defaultMode: 0444
+        - name: trove-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "secretName" .Values.secrets.tls.client.trove | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_trove_conductor.volumes }}{{ toYaml $mounts_trove_conductor.volumes | indent 8 }}{{ end }}
 {{- end }}
