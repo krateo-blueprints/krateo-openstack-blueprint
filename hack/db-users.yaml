@@ -65,7 +65,7 @@ users:
   nova:
     nova:
       - oslo_db.nova
-      - oslo_db_api.nova
+      - oslo_db_cell1.nova
       - oslo_db_cell0.nova
   octavia:
     octavia:

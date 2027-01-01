@@ -1,0 +1,18 @@
+# The uwsgi stats port as a liveness target, as in placement-110-deployment.yaml, for nova's two APIs.
+component: nova
+issue: 110
+reason: >-
+  Upstream points the liveness probes of nova-api-osapi and nova-api-metadata at uwsgi's stats socket (1717) via
+  pod.probes.api-osapi.default.liveness.port and its metadata twin. The uwsgi master answers there with every worker wedged,
+  so a hung API runs on with zero restarts.
+assertions:
+  - file: templates/deployment-api-osapi.yaml
+    absent: '"liveness" "port"'
+    why: The only knob that ever selected the stats port. Liveness asks the service's own port, where a worker has to answer.
+  - file: templates/deployment-api-metadata.yaml
+    absent: '"liveness" "port"'
+    why: As above.
+  - file: values.yaml
+    present: failureThreshold
+    why: >-
+      The slack on liveness. Upstream's 5s/10s with the default threshold would restart an API after 30 seconds of load.

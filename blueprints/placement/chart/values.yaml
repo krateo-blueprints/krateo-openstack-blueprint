@@ -50,7 +50,8 @@ conf:
       qualname: placement
       propagate: 0
     logger_root:
-      handlers: stderr
+      handlers:
+      - stdout
       level: WARNING
     logger_sqlalchemy:
       handlers: stderr
@@ -91,20 +92,20 @@ conf:
       processes: 1
       procname-prefix-spaced: 'placement-api:'
       route-user-agent: '^kube-probe.* donotlog:'
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. One stuck request beside healthy ones is not ended by this.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
       thunder-lock: true
       worker-reload-mercy: 80
+      listen: 1024
+      need-app: true
   policy: {}
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
   static:
     api:
       jobs:
@@ -174,18 +175,6 @@ endpoints:
         internal: 5000
     scheme:
       default: http
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     auth:
       enabled: false
@@ -215,9 +204,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         username: root
       nova_api:
         password: password
@@ -261,22 +247,16 @@ identity:
     exclude_vars: []
     extra_vars: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    placement: quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228
-    placement_db_sync: quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    placement: quay.io/airshipit/placement:2026.2-ubuntu_resolute-20261228
+    placement_db_sync: quay.io/airshipit/placement:2026.2-ubuntu_resolute-20261228
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -285,17 +265,12 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
 manifests:
-  # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
-  # publicEndpoints (Gateway API) is how the APIs are exposed. Switched on, they need host_fqdn_override.public as well.
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   deployment: true
-  ingress: false
   job_db_drop: false
   job_db_init: true
   job_db_sync: true
-  job_image_repo_sync: true
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -303,27 +278,18 @@ manifests:
   pdb: true
   pod_rally_test: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_ks_etc: true
   secret_registry: true
   service: true
-  service_ingress: false
 network:
   api:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30778
     port: 8778
+    target_port: null
 pod:
   affinity:
     anti:
@@ -428,12 +394,6 @@ pod:
           memory: 128Mi
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -446,18 +406,39 @@ pod:
         placement_api:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
+        placement_api_init_log:
+          readOnlyRootFilesystem: true
+          runAsUser: 0
       pod:
         runAsUser: 42424
   tolerations:
     placement:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
+  extraContainers:
+    placement_api: []
+  extraVolumes:
+    placement_api: []
+  probes:
+    placement:
+      api:
+        # Much slacker than readiness: liveness restarts the container, and only after 60 s + 6 x 30 s in which no attempt
+        # got the version document. templates/deployment.yaml says what it asks and why (#110).
+        liveness:
+          enabled: true
+          params:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+        readiness:
+          enabled: true
+          params:
+            initialDelaySeconds: 5
+            periodSeconds: 10
 release_group: null
 secrets:
   identity:
@@ -467,14 +448,11 @@ secrets:
     placement: placement-oci-image-registry
   oslo_db:
     admin: placement-db-admin
-    placement: placement-db-user
   tls:
-    placement:
-      api:
-        internal: placement-tls-api
-        public: placement-tls-public
+    ca: null
+    client:
+      placement: placement-client
 tls:
-  identity: false
   oslo_db: false
   oslo_messaging: false
 

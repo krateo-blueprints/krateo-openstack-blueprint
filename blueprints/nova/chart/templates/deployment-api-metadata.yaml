@@ -12,6 +12,9 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/*
+As for nova-api-osapi: liveness asks the metadata port, never uWSGI's statistics port (#110).
+*/}}
 {{- define "novaApiMetadataLivenessProbeTemplate" }}
 httpGet:
   scheme: {{ tuple "compute_metadata" "service" "metadata" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
@@ -22,7 +25,7 @@ httpGet:
 {{- define "novaApiMetadataReadinessProbeTemplate" }}
 httpGet:
   scheme: {{ tuple "compute_metadata" "service" "metadata" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-  path: /
+  path: {{ tuple "compute_metadata" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}
   port: {{ .Values.network.metadata.port }}
 {{- end }}
 
@@ -64,10 +67,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "nova_api_metadata" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "nova-api-metadata" "containerNames" (list "nova-api-metadata-init" "nova-api" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "nova_api_metadata" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "nova_api_metadata" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -110,22 +112,18 @@ spec:
 {{ tuple $envAll "nova_api" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.api_metadata | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "nova" "container" "nova_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-{{- if or .Values.manifests.certificates .Values.tls.identity }}
+{{- if .Values.secrets.tls.ca }}
           env:
             - name: REQUESTS_CA_BUNDLE
-              value: "/etc/nova/certs/ca.crt"
+              value: "/etc/ssl/certs/openstack-helm.crt"
 {{- end }}
           command:
-            - /tmp/nova-api-metadata.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/nova-api-metadata.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/nova/nova-metadata-uwsgi.ini
           ports:
-            - containerPort: {{ .Values.network.metadata.port }}
+            - name: n-meta
+              containerPort: {{ .Values.network.metadata.port }}
 {{ dict "envAll" $envAll "component" "api-metadata" "container" "default" "type" "liveness" "probeTemplate" (include "novaApiMetadataLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
 {{ dict "envAll" $envAll "component" "api-metadata" "container" "default" "type" "readiness" "probeTemplate" (include "novaApiMetadataReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
@@ -133,25 +131,9 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.nova.oslo_concurrency.lock_path }}
-            - name: nova-bin
-              mountPath: /tmp/nova-api-metadata.sh
-              subPath: nova-api-metadata.sh
-              readOnly: true
             - name: nova-etc
               mountPath: /etc/nova/nova-metadata-uwsgi.ini
               subPath: nova-metadata-uwsgi.ini
-              readOnly: true
-            - name: nova-bin
-              mountPath: /sbin/iptables
-              subPath: fake-iptables.sh
-              readOnly: true
-            - name: nova-bin
-              mountPath: /sbin/iptables-restore
-              subPath: fake-iptables.sh
-              readOnly: true
-            - name: nova-bin
-              mountPath: /sbin/iptables-save
-              subPath: fake-iptables.sh
               readOnly: true
             - name: nova-etc
               mountPath: /etc/nova/nova.conf
@@ -178,43 +160,15 @@ spec:
               mountPath: /etc/nova/api_audit_map.conf
               subPath: api_audit_map.conf
               readOnly: true
-            - name: nova-etc
-              # NOTE (Portdirect): We mount here to override Kollas
-              # custom sudoers file when using Kolla images, this
-              # location will also work fine for other images.
-              mountPath: /etc/sudoers.d/kolla_nova_sudoers
-              subPath: nova_sudoers
-              readOnly: true
-            - name: nova-etc
-              mountPath: /etc/nova/rootwrap.conf
-              subPath: rootwrap.conf
-              readOnly: true
-            {{- range $key, $value := $envAll.Values.conf.rootwrap_filters }}
-            {{- if ( has "metadata" $value.pods ) }}
-            {{- $filePrefix := replace "_" "-"  $key }}
-            {{- $rootwrapFile := printf "/etc/nova/rootwrap.d/%s.filters" $filePrefix }}
-            - name: nova-etc
-              mountPath: {{ $rootwrapFile }}
-              subPath: {{ base $rootwrapFile }}
-              readOnly: true
-            {{- end }}
-            {{- end }}
             - name: pod-shared
               mountPath: /tmp/pod-shared
               readOnly: true
-            {{- if .Values.manifests.certificates }}
-            - name: nova-etc
-              mountPath: {{ .Values.conf.software.apache2.conf_dir }}/wsgi-metadata.conf
-              subPath: wsgi-metadata.conf
-              readOnly: true
-            - name: nova-etc
-              mountPath: {{ .Values.conf.software.apache2.mods_dir }}/mpm_event.conf
-              subPath: mpm_event.conf
-              readOnly: true
-            {{- end }}
-{{- dict "enabled" .Values.manifests.certificates "name" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.compute_metadata.metadata.internal "path" "/etc/nova/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_nova_api_metadata.volumeMounts }}{{ toYaml $mounts_nova_api_metadata.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.nova_metadata }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -238,7 +192,10 @@ spec:
 {{ end }}
         - name: pod-shared
           emptyDir: {}
-{{- dict "enabled" .Values.manifests.certificates "name" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.compute_metadata.metadata.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (or .Values.tls.oslo_db .Values.tls.oslo_messaging) "name" "client-certs" "secretName" .Values.secrets.tls.client.nova | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_nova_api_metadata.volumes }}{{ toYaml $mounts_nova_api_metadata.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.nova_metadata }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
 {{- end }}

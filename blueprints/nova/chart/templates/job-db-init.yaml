@@ -17,14 +17,27 @@ limitations under the License.
 
 {{- if .Values.manifests.job_db_init }}
 {{- $serviceName := "nova" -}}
-{{- $dbSvc := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "database" "configDbKey" "connection" -}}
-{{- $dbApi := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "api_database" "configDbKey" "connection" -}}
-{{- $dbCell := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "cell0_database" "configDbKey" "connection" -}}
-{{- $dbsToInit := list $dbSvc $dbApi $dbCell }}
-{{- $dbInitJob := dict "envAll" . "serviceName" $serviceName "dbsToInit" $dbsToInit -}}
-{{- $_ := set $dbInitJob "etcSources" (include "nova.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- /* One MariaDB account and one administrator for all three, all read from nova.conf and its drop-ins. Upstream reads cell0
+       from a Secret of its own and the administrator of each from another one; see secret-etc.yaml for why not here. */}}
+{{- $common := dict
+  "adminSecret" .Values.secrets.oslo_db.admin
+  "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName )
+  "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName )
+  "configDbKey" "connection"
+-}}
+{{- $dbsToInit := list
+  (merge (dict "configDbSection" "api_database") $common)
+  (merge (dict "configDbSection" "cell0_database") $common)
+  (merge (dict "configDbSection" "database") $common)
+}}
+{{- $dbInitJob := dict
+  "envAll" .
+  "serviceName" $serviceName
+  "dbsToInit" $dbsToInit
+  "etcSources" (include "nova.dropin_etc_sources" . | fromJsonArray)
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.secrets.tls.client.nova -}}
 {{- end -}}
 {{- $_ := set $dbInitJob "jobAnnotations" (include "metadata.annotations.job.db_init" . | fromYaml) }}
 {{- if .Values.pod.tolerations.nova.enabled -}}

@@ -1,5 +1,45 @@
 chart: blueprints/nova/chart
 upstream: nova
-commit: e66e0ecb27db5ee6c935b151b6527887101b10db
-date: "2026-05-06"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.nova_*_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.nova_*_uwsgi.uwsgi.threads"
+    value: 4
+    why: >-
+      With one thread a slow request holds up every other one and the probes. Nova's APIs run on native threads. No harakiri, a
+      request that waits for a compute node may take minutes.
+  - path: "conf.nova.cell0_database.*"
+    take: ours
+    why: >-
+      db-init and db-drop read the cell0 database from nova.conf and its drop-ins, as the other two. Upstream gives it a Secret of
+      its own; the three log in as one MariaDB account from containers that run side by side, so they share one source.
+  - path: "conf.nova_compute_redactions"
+    take: ours
+    why: Keeps the cell0 address, and with it the password, out of the file the compute nodes get.
+  - path: "secrets.oslo_db_cell*"
+    take: absent
+    why: See conf.nova.cell0_database; one administrator Secret creates the three databases.
+  - path: "manifests.secret_db_cell*"
+    take: absent
+    why: As above.
+  - path: "endpoints.oslo_db_cell1.auth.admin.secret.tls.internal"
+    take: absent
+    why: No template of ours reads it.
+  - path: "dependencies.static.api*.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "pod.probes.api-*.default.liveness.port"
+    take: absent
+    why: It only ever selected uWSGI's statistics port, which answers with every worker stuck (#110).
+  - path: "pod.probes.api-*.default.liveness.params.*"
+    take: ours
+    why: Liveness restarts the container, so it waits much longer than readiness (#110).
+drop:
+  - path: "templates/secret-db-cell0.yaml"
+    why: See conf.nova.cell0_database above.
+  - path: "templates/secret-db-cell1.yaml"
+    why: See conf.nova.cell0_database above.
