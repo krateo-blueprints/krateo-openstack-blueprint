@@ -24,14 +24,14 @@ images:
     # skipped every libvirt pollster and no VM ever got cpu, memory, disk or network measurements.
     # It opens libvirt read-only as root. Any other user is refused there (polkit) unless the libvirt chart also sets
     # conf.libvirt.auth_unix_ro: none.
-    ceilometer_central: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    ceilometer_central: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
     # helm-toolkit's job_db_sync takes images.tags.<service>_db_sync. Without this key the
     # ceilometer-db-sync Job rendered with no image, the API server refused it, and every
     # ceilometer pod waited on a Job that never existed (#179).
-    ceilometer_db_sync: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_compute: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_ipmi: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_notification: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    ceilometer_db_sync: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_compute: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_ipmi: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_notification: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
   pull_policy: "IfNotPresent"
 ipmi_device: /dev/ipmi0
@@ -1385,6 +1385,16 @@ conf:
         definition:
           - granularity: 5 minutes
             timespan: 30 days
+      # As in ceilometer's own file. The cumulative meters below use it; upstream's chart names it and defines it nowhere, and
+      # gnocchi refuses a whole batch of measures that names an unknown policy. cloudkitty reads mean, watcher rate:mean.
+      - name: ceilometer-low-rate
+        aggregation_methods:
+          - mean
+          - rate:mean
+        back_window: 0
+        definition:
+          - granularity: 5 minutes
+            timespan: 30 days
     resources:
       - resource_type: identity
         metrics:
@@ -1449,10 +1459,6 @@ conf:
           flavor_id: resource_metadata.(instance_flavor_id|(flavor.id)|flavor_id)
           flavor_name: resource_metadata.(instance_type|(flavor.name)|flavor_name)
           server_group: resource_metadata.user_metadata.server_group
-        # delete.end, not delete.start: the samples the delete.end notification
-        # still produces (memory, vcpus, disk.*) are newer than an ended_at set
-        # at delete.start, and gnocchi >= 4.7 clears ended_at again when a
-        # resource receives newer measures.
         # delete.end, not delete.start: the samples the delete.end notification
         # still produces (memory, vcpus, disk.*) are newer than an ended_at set
         # at delete.start, and gnocchi >= 4.7 clears ended_at again when a
@@ -2280,17 +2286,15 @@ endpoints:
         user_domain_name: default
         project_domain_name: default
       ceilometer:
-        role:
-        - admin
-        - ResellerAdmin
+        # Swift's meters of every project also need ResellerAdmin: role is then a list of both. Without Swift it would be a right
+        # that nothing uses.
+        role: admin
         region_name: RegionOne
         username: ceilometer
         password: password
         project_name: service
         user_domain_name: service
         project_domain_name: service
-      test:
-        password: password
     hosts:
       default: keystone
       internal: keystone-api
@@ -2453,17 +2457,17 @@ pod:
           enabled: true
           min_ready_seconds: 0
           max_unavailable: 1
+        ipmi:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
+        revision_history: 3
   # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
   # ResourceQuota admits it, and capacity is visible to the scheduler. No CPU limit by default: throttling an API worker
   # shows up as latency and probe timeouts. The figures are OpenStack-Helm's own per-container ones unless named below;
   # no per-container usage has been measured yet (README, "Cluster size"). Override any of them, or set enabled: false,
   # with componentValues.ceilometer.pod.resources.
   # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
-        ipmi:
-          enabled: true
-          max_unavailable: 1
-          min_ready_seconds: 0
-        revision_history: 3
   resources:
     enabled: true
     compute:

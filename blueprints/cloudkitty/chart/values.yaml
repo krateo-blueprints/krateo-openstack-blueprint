@@ -1,10 +1,10 @@
 images:
   tags:
     bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
-    cloudkitty_api: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_db_sync: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_processor: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_storage_init: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
+    cloudkitty_api: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_db_sync: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_processor: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_storage_init: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
     db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
@@ -99,14 +99,6 @@ endpoints:
         project_name: service
         user_domain_name: service
         project_domain_name: service
-      test:
-        role: admin
-        region_name: RegionOne
-        username: test
-        password: password
-        project_name: test
-        user_domain_name: service
-        project_domain_name: service
     hosts:
       default: keystone
       internal: keystone-api
@@ -192,7 +184,6 @@ secrets:
   identity:
     admin: cloudkitty-keystone-admin
     cloudkitty: cloudkitty-keystone-user
-    test: cloudkitty-keystone-test
   oslo_db:
     admin: cloudkitty-db-admin
     cloudkitty: cloudkitty-db-user
@@ -289,13 +280,6 @@ pod:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: false
           runAsUser: 42424
-    test:
-      pod:
-        runAsUser: 42424
-      container:
-        horizon_test:
-          readOnlyRootFilesystem: true
-          allowPrivilegeEscalation: false
   probes:
     processor:
       default:
@@ -656,12 +640,15 @@ conf:
   cloudkitty_sudoers: |
     Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/var/lib/openstack/bin"
     cloudkitty ALL=(ALL:ALL) NOPASSWD: /var/lib/openstack/bin/privsep-helper
+  # force_granularity must be a granularity of the metric's archive policy, which ceilometer creates with 5 minutes. Without it
+  # cloudkitty asks for one hour, gnocchi answers 400 and nothing at all is priced for that project.
   processor_metrics: |
     metrics:
       cpu:
         alt_name: instance
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance
         groupby:
           - id
@@ -676,6 +663,7 @@ conf:
       image.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: image
         factor: 1/1048576
         groupby:
@@ -689,6 +677,7 @@ conf:
       ip.floating:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: network
         groupby:
           - id
@@ -701,6 +690,7 @@ conf:
       network.incoming.bytes.rate:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance_network_interface
         factor: 3600/1000000
         groupby:
@@ -713,6 +703,7 @@ conf:
       network.outgoing.bytes.rate:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance_network_interface
         factor: 3600/1000000
         groupby:
@@ -725,6 +716,7 @@ conf:
       radosgw.objects.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: ceph_account
         factor: 1/1073741824
         groupby:
@@ -735,6 +727,7 @@ conf:
       volume.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: volume
         groupby:
           - id
@@ -793,9 +786,9 @@ manifests:
   secret_registry: true
   service_api: true
   secret_ks_etc: true
+  statefulset_processor: true
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
-  statefulset_processor: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass

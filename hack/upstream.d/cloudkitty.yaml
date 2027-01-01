@@ -29,3 +29,16 @@ values:
     value: 8089
     why: >-
       A probe must go through a worker, and the statistics port only answers the container itself.
+  - path: "conf.processor_metrics"
+    take: ours
+    why: >-
+      Every metric needs force_granularity, one of its archive policy's granularities. Upstream leaves it out, cloudkitty then asks
+      for one hour, and gnocchi refuses the query (hack/validate-metering-prices.py).
+  - path: "*.identity*.test*"
+    take: absent
+    why: >-
+      The chart has no test pod, so nothing reads the user, and its Secret would hold the published default password (#228).
+  - path: "pod.security_context.test.*"
+    take: absent
+    why: >-
+      As above.

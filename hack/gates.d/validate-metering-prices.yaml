@@ -1,0 +1,8 @@
+# ceilometer stores a metric only under an archive policy it created, and cloudkitty prices it only when it asks for a granularity
+# that policy has. Both were wrong at once: a machine, a volume and an address all had no price, with every pod Ready.
+name: "Every price rule finds its measures"
+job: capability-roles
+order: 157
+run: |
+  python3 hack/validate-metering-prices.py . --self-test
+  python3 hack/validate-metering-prices.py .

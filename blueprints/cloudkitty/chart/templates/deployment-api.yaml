@@ -13,16 +13,11 @@ limitations under the License.
 */}}
 
 {{/*
-Liveness and readiness answer different questions and must not share an
-endpoint. The API port is served by the uwsgi request workers, so it can only
-be answered while a worker is free -- and cloudkitty-api runs a single worker
-(conf.cloudkitty_api_uwsgi.uwsgi.processes). A saturated worker pool is a
-readiness condition (take the replica out of rotation until it drains), not a
-liveness one (kill it).
-
-Liveness therefore asks the uwsgi master through its stats socket, which the
-chart already opens (conf.cloudkitty_api_uwsgi.uwsgi.stats) and which the
-master serves independently of the workers.
+Liveness and readiness both ask the API port, so a worker has to answer. The
+statistics port would answer with every worker stuck, and it listens only inside
+the container (conf.cloudkitty_api_uwsgi.uwsgi.stats). Several threads
+(conf.cloudkitty_api_uwsgi.uwsgi.threads) keep one slow request from holding up
+the probes; with every thread stuck uWSGI starts the worker again (harakiri).
 */}}
 {{- define "cloudkittyApiLivenessProbeTemplate" }}
 httpGet:

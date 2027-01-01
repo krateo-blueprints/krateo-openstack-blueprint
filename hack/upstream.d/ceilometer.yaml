@@ -12,6 +12,19 @@ values:
     take: absent
     why: >-
       conf.notification_vhosts is the list this chart builds the URLs from (#281).
+  - path: "conf.gnocchi_resources.archive_policies"
+    take: ours
+    why: >-
+      Upstream's resources use the policy ceilometer-low-rate and its list does not define it. Ours defines it as ceilometer's own
+      file does (hack/validate-metering-prices.py).
+  - path: "endpoints.identity.auth.ceilometer.role"
+    value: admin
+    why: >-
+      Upstream also gives ResellerAdmin, which only Swift's meters need. The umbrella adds it when Swift is selected.
+  - path: "endpoints.identity.auth.test.*"
+    take: absent
+    why: >-
+      The chart has no test pod, so nothing reads the user.
   - path: "conf.gnocchi_resources.resources"
     take: theirs
     why: >-
