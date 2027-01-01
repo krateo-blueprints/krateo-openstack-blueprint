@@ -21,6 +21,17 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2026-12
 
+- **What:** `hack/image-build.yaml` builds masakari, ceilometer, barbican and the four gnocchi images for OpenStack 2026.2, under tags
+  dated 20270101. No chart uses them yet: each moves with its chart (#648).
+- **Why they are still needed:** upstream's 2026.2 builds of 2026-12-28 lack `cryptography` in masakari (#463) and the Python
+  `libvirt` module in ceilometer (#564), and barbican carries the Python and C headers of a build (#454). gnocchi is Kolla's 2026.2 build,
+  on Ubuntu 24.04, minus its compiler packages.
+- **cloudkitty is not built again:** upstream's 2026.2 image has `cryptography`, so the chart can go back to it.
+- **New checks before an image is published:** each build runs its main programs as the user the chart gives them, on a read-only
+  root file system (`start` in `hack/image-build.yaml`), and a pull request prints Trivy's CRITICAL and HIGH counts beside those of the
+  image it replaces (`hack/scan-image-build.py`).
+- **keystone-oidc** for 2026.2 is built in its own repository, krateo-blueprints/keystone-oidc.
+
 - **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
 
 - **Before:** the memcached chart ran `quay.io/airshipit/memcached:1.6.32` (memcached of October 2024 on Debian 12, linux/amd64
