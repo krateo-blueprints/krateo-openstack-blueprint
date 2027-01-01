@@ -532,7 +532,13 @@ def db_secrets(chart, cv, u):
     """The Secrets that carry user u's URL as DB_CONNECTION: secrets.<family>.<key> of each key it renders under. A chart
     moved to upstream's 2026.2 has none: its db-init reads the config, and so the drop-in (checks 3, 22) is the only one."""
     names = [((cv.get("secrets") or {}).get(fam) or {}).get(key) for fam, key in db_keys(chart, u)]
-    return [n for n in names if n or not db_dropin_for(chart)]
+    return [n for n in names if n or not (db_dropin_for(chart) and merged_upstream(chart))]
+
+
+def merged_upstream(chart):
+    """Whether hack/upstream.d says the chart was merged to upstream's 2026.2."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "upstream.d", chart + ".yaml")) as fh:
+        return (yaml.safe_load(fh) or {}).get("basis") == "merged"
 
 
 def db_dropin_for(chart):
@@ -555,7 +561,10 @@ for _cid, _u in DBUSER_BY_ITEM.items():
         # masakarimonitors.conf, nova's computes nova-compute.conf, which omits the databases) must not.
         "variants": lambda chart: ([{"manifests": {"job_db_drop": True}}]
                                    if os.path.exists(os.path.join(BP, chart, "chart", "templates", "job-db-drop.yaml"))
-                                   else []) + [v for (ch, _), v in sorted(IDUSER_VARIANTS.items()) if ch == chart]
+                                   else [])
+                                  + ([{"manifests": {"job_credential_cleanup": True}}]
+                                     if os.path.exists(os.path.join(BP, chart, "chart", "templates", "job-credential-cleanup.yaml"))
+                                     else []) + [v for (ch, _), v in sorted(IDUSER_VARIANTS.items()) if ch == chart]
                                   + DB_VARIANTS.get(chart, []),
     }
     if any(c in DB_FILEREAD for c in DBUSERS[_u]):
