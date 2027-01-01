@@ -143,7 +143,8 @@ def classify(job):
 
 def check(component, docs):
     """Return (jobs measured, failures)."""
-    services = {d["metadata"]["name"]: (d.get("spec") or {}).get("selector") or {}
+    written = gate_values.written_selectors(docs)
+    services = {d["metadata"]["name"]: (d.get("spec") or {}).get("selector") or written.get(d["metadata"]["name"]) or {}
                 for d in docs if d.get("kind") == "Service"}
     workloads = []
     for d in docs:
@@ -170,9 +171,13 @@ def check(component, docs):
                 failures.append(f"Job {name}: hook Job without a positive spec.activeDeadlineSeconds "
                                 f"({ads!r}), so a hook that can never finish blocks its release forever (#204)")
 
+    blind = set()
+
     def behind(svc, seen):
         sel = services.get(svc)
         if not sel:
+            if svc in services:
+                blind.add(svc)
             return set()
         out = set()
         for kind, name, labels, j, s, _ in workloads:
@@ -197,7 +202,35 @@ def check(component, docs):
             elif dkind == "upgrade" and dweight >= weight:
                 failures.append(f"Job {name} (weight {weight}) waits on {dep} (weight {dweight}); "
                                 f"Helm runs hooks in weight order, so {dep} must sort strictly first")
+    for svc in sorted(blind):
+        failures.append(f"Service {svc} has no selector and no controller that is told one, so the Jobs its pods wait on "
+                        "cannot be seen")
     return len(jobs), failures
+
+
+def self_test():
+    """A Job that waits on a Job of its own weight, through a Service whose selector only the controller knows, is refused;
+    and so is the wait when nobody gives the Service a selector."""
+    def workload(kind, name, labels, env, **meta):
+        return {"kind": kind, "metadata": dict(name=name, **meta), "spec": {"activeDeadlineSeconds": 60, "template": {
+            "metadata": {"labels": labels}, "spec": {
+                "initContainers": [{"env": [{"name": k, "value": v} for k, v in env.items()]}], "containers": []}}}}
+    hook = {"helm.sh/hook": "post-install,post-upgrade", "helm.sh/hook-delete-policy": "before-hook-creation",
+            "helm.sh/hook-weight": "-9"}
+    controller = workload("Deployment", "controller", {}, {})
+    controller["spec"]["template"]["spec"]["containers"] = [{"env": [
+        {"name": "MARIADB_MASTER_SERVICE_NAME", "value": "db"},
+        {"name": "MARIADB_MASTER_SERVICE_SELECTOR", "value": '{"app": "db"}'}]}]
+    docs = [{"kind": "Service", "metadata": {"name": "db"}, "spec": {}},
+            workload("StatefulSet", "db", {"app": "db"}, {"DEPENDENCY_JOBS": "early"}),
+            workload("Job", "early", {}, {}, annotations=hook),
+            workload("Job", "late", {}, {"DEPENDENCY_SERVICE": "ns:db"}, annotations=hook)]
+    out = []
+    if not any("waits on early" in f for f in check("self-test", docs + [controller])[1]):
+        out.append("self-test: a wait through a Service whose selector a controller writes was not seen")
+    if not any("no selector" in f for f in check("self-test", docs)[1]):
+        out.append("self-test: a Service without any selector was not reported")
+    return out
 
 
 def templates(docs):
@@ -237,7 +270,7 @@ def main() -> int:
         print("FAIL: no component charts found -- nothing was measured")
         return 1
 
-    failures, total_jobs, unrendered = [], 0, []
+    failures, total_jobs, unrendered = self_test(), 0, []
     for vp in root.glob("blueprints/*/chart/values.yaml"):
         values = yaml.safe_load(vp.read_text()) or {}
         if values.get("helm3_hook") is False:

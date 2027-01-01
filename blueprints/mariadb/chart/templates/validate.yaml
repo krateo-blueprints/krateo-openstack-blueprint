@@ -12,22 +12,20 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- define "libvirt.configmap.etc" }}
-{{- $configMapName := index . 0 }}
-{{- $envAll := index . 1 }}
-{{- with $envAll }}
-
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ $configMapName }}
-type: Opaque
-data:
-  qemu.conf: {{ include "libvirt.utils.to_libvirt_conf" .Values.conf.qemu | b64enc }}
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "create-sql-user"
+  "mariadb-backup"
+  "mariadb-server"
+  "mariadb-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
 {{- end }}
 {{- end }}
-
-{{- if .Values.manifests.configmap_etc }}
-{{- list "libvirt-etc" . | include "libvirt.configmap.etc" }}
 {{- end }}

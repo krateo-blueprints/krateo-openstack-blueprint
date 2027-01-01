@@ -119,7 +119,7 @@ spec:
 {{ tuple $envAll "mariadb" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
-        # #445: only the mariadb-bin keys the server mounts (start.py, stop.sh, health.sh), never the controller's,
+        # #445: only the mariadb-bin keys the server mounts (start.py, health.sh), never the controller's,
         # the test pod's or the Jobs' scripts: a change to those must not restart the database.
         configmap-bin-hash: {{ tuple (include "mariadb.server_bin_keys" . | fromJsonArray) . | include "mariadb.bin_hash" }}
         configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
@@ -127,7 +127,6 @@ spec:
         mariadb-sst-password-hash: {{ tuple "secret-sst-password.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
         mariadb-dbaudit-password-hash: {{ tuple "secret-dbaudit-password.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
         secrets-etc-exporter-hash: {{ tuple "exporter-secrets-etc.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
-{{ dict "envAll" $envAll "podName" "mariadb-server" "containerNames" (list "init" "mariadb-perms" "mariadb") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
       shareProcessNamespace: true
       serviceAccountName: {{ $serviceAccountName }}
@@ -241,10 +240,6 @@ spec:
               subPath: start.py
               readOnly: true
             - name: mariadb-bin
-              mountPath: /tmp/stop.sh
-              subPath: stop.sh
-              readOnly: true
-            - name: mariadb-bin
               mountPath: /tmp/health.sh
               subPath: health.sh
               readOnly: true
@@ -301,11 +296,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "mariadb.exporter_secret_name" $envAll }}
                   key: EXPORTER_PASSWORD
-            - name: DATA_SOURCE_NAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mariadb.exporter_secret_name" $envAll }}
-                  key: DATA_SOURCE_NAME
             - name: POD_IP
               valueFrom:
                 fieldRef:

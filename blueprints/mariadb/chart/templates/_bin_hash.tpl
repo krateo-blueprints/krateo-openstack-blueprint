@@ -28,8 +28,9 @@
 {{- $picked | toJson | sha256sum | quote -}}
 {{- end -}}
 
-{{- /* The mariadb-bin keys the server StatefulSet's containers mount (statefulset.yaml, subPath). stop.sh is mounted
-       too but rendered by no template here (upstream as vendored); it is listed so a future stop.sh is hashed. */ -}}
+{{- /* The mariadb-bin keys the server StatefulSet's containers mount (statefulset.yaml, subPath). Upstream also mounts a
+       stop.sh, which no template creates and nothing calls: the kubelet put an empty directory there. The mount is removed.
+       The server is stopped by start.py, which gets the SIGTERM and waits for mariadbd to end. */ -}}
 {{- define "mariadb.server_bin_keys" -}}
-{{- list "start.py" "stop.sh" "health.sh" | toJson -}}
+{{- list "start.py" "health.sh" | toJson -}}
 {{- end -}}

@@ -12,19 +12,17 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{- /* Krateo (#640): the claim is created by job-backup-setup.yaml, outside the release: in the release, a claim that is not
+       bound keeps the Mariadb object not ready and stops the install. Rendered here only when an earlier release of this chart
+       made it: without it in the manifest Helm would delete it, and every backup with it. An unbound one holds nothing. */ -}}
 {{- if and .Values.volume.backup.enabled .Values.manifests.pvc_backup }}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" .Release.Namespace "mariadb-backup-data" | default dict }}
+{{- $owner := dig "metadata" "annotations" "meta.helm.sh/release-name" "" $claim }}
+{{- if and (eq $owner .Release.Name) (eq (dig "status" "phase" "" $claim) "Bound") }}
+{{- $kept := include "mariadb.backup_claim" . | fromJson }}
+{{- $_ := set $kept.metadata "annotations" (dict "helm.sh/resource-policy" "keep") }}
+{{- $_ := set $kept "spec" (pick $claim.spec "accessModes" "resources" "storageClassName" "volumeName" "volumeMode") }}
 ---
-kind: PersistentVolumeClaim
-apiVersion: v1
-metadata:
-  name: mariadb-backup-data
-spec:
-  accessModes: [ "ReadWriteOnce" ]
-  resources:
-    requests:
-      storage: {{ .Values.volume.backup.size }}
-  {{- if ne .Values.volume.backup.class_name "default" }}
-  storageClassName: {{ .Values.volume.backup.class_name }}
-  {{- end }}
+{{ toYaml $kept }}
 {{- end }}
-
+{{- end }}
