@@ -22,7 +22,8 @@
         },
         "cryptoPassphraseRef": {
           "name": ""
-        }
+        },
+        "memberLastingCredentials": true
       }
     },
     "nova": {}
@@ -40,6 +41,12 @@
       "application_credential",
       "ec2credential"
     ]
+  },
+  "memberRules": {
+    "identity:create_application_credential": "rule:admin_required and user_id:%(user_id)s",
+    "identity:ec2_create_credential": "rule:admin_required",
+    "identity:create_credential": "rule:admin_required",
+    "identity:update_credential": "rule:admin_required"
   },
   "leaves": {
     "keystone": "the password of a local Keystone user, with which the user signs in again",

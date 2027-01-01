@@ -16,7 +16,9 @@ hack/gen-access-end.py), else the program's own. While a limit is set, osh.acces
 sum was made of, so a component running another version of its chart does not use another default.
 
 The render is refused when the sum is over the limit, when a part has no end or cannot be read, and while a user can
-make a credential that outlives the sign-in: an application credential, a trust, an EC2 credential, an OAuth1 token. What the
+make a credential that outlives the sign-in: an application credential, a trust, an EC2 credential, an OAuth1 token.
+Trusts must be refused to everybody, so Heat cannot be selected: it makes one for every stack. For the others keystone's
+oidc.memberLastingCredentials false is enough: administrators can still make them, which is then listed as not counted. What the
 limit does not count is listed per selected component (`leaves` of the generated file) in the ConfigMap
 openstack-access-end and in NOTES.txt.
 
@@ -148,7 +150,7 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- end -}}
 
 {{- /* (list $): "" while accessEndLimitSeconds is unset; else {limit, worst, session, token, console, calculation,
-     notCovered}, or the render is refused. */ -}}
+     notCovered, rules}, or the render is refused. `rules`: those of oidc.memberLastingCredentials the check relied on. */ -}}
 {{- define "osh.accessEnd" -}}
 {{- $top := index . 0 -}}
 {{- if hasKey $top.Values "accessEndLimitSeconds" -}}
@@ -157,7 +159,7 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- fail (printf "accessEndLimitSeconds is %v: set a whole number of seconds, 1 or more, or leave it out for no limit." $top.Values.accessEndLimitSeconds) -}}
 {{- end -}}
 {{- $known := $top.Files.Get "files/access-end.json" | fromJson -}}
-{{- if not (and $known.charts $known.programs) -}}
+{{- if not (and $known.charts $known.programs $known.memberRules) -}}
 {{- fail "files/access-end.json is missing from the chart or cannot be read: accessEndLimitSeconds cannot be checked." -}}
 {{- end -}}
 {{- $sel := splitList " " (include "osh.selected" (list $top)) -}}
@@ -206,13 +208,40 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods is no list of names" $kp) -}}
 {{- end -}}
 
+{{- $trust := include "osh.accessEnd.get" (list $ko $kd "conf.policy.identity:create_trust") | fromJson -}}
+{{- if ne (toString $trust.value | trim) "!" -}}
+{{- $problems = append $problems (printf "%sconf.policy must set identity:create_trust to \"!\", with or without oidc.memberLastingCredentials, since a trust gives access after a sign-in is ended and does not end by itself; Heat makes one for every stack, so this limit and Heat exclude each other" $kp) -}}
+{{- end -}}
+{{- if has "heat" $sel -}}
+{{- $problems = append $problems "the order selects heat, which makes a trust for every stack, and with a limit trusts are refused: leave heat out, or set no limit" -}}
+{{- end -}}
+{{- /* The other rules: "!" in conf.policy, or oidc.memberLastingCredentials false, whose rules (memberRules of the generated
+     file, the chart's own) leave them to administrators. A rule of the same name in conf.policy wins over the setting's. */ -}}
+{{- $setting := include "osh.accessEnd.get" (list $ko $kd "oidc.memberLastingCredentials") | fromJson -}}
+{{- $membersOff := and (kindIs "bool" $setting.value) (not $setting.value) -}}
 {{- $open := list -}}
-{{- range $rule := list "identity:create_application_credential" "identity:create_trust" "identity:ec2_create_credential" "identity:create_credential" -}}
+{{- $wins := list -}}
+{{- $rules := dict -}}
+{{- $admins := list -}}
+{{- $kinds := dict "identity:create_application_credential" (list "application credentials") "identity:ec2_create_credential" (list "EC2 credentials") "identity:create_credential" (list "EC2 credentials" "one-time-password seeds") -}}
+{{- range $rule, $text := $known.memberRules -}}
 {{- $g := include "osh.accessEnd.get" (list $ko $kd (printf "conf.policy.%s" $rule)) | fromJson -}}
-{{- if ne (toString $g.value | trim) "!" -}}{{- $open = append $open $rule -}}{{- end -}}
+{{- if ne (toString $g.value | trim) "!" -}}
+{{- if and $membersOff (eq $g.from "none") -}}
+{{- $_ := set $rules $rule $text -}}
+{{- $admins = concat $admins (get $kinds $rule | default list) -}}
+{{- else if $membersOff -}}
+{{- $wins = append $wins $rule -}}
+{{- else if hasKey $kinds $rule -}}
+{{- $open = append $open $rule -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if $open -}}
-{{- $problems = append $problems (printf "%sconf.policy must set %s to \"!\", since an application credential, a trust or an EC2 credential gives access after a sign-in is ended" $kp (join ", " $open)) -}}
+{{- $problems = append $problems (printf "%soidc.memberLastingCredentials must be false, or conf.policy there must set %s to \"!\", since an application credential or an EC2 credential gives access after a sign-in is ended" $kp (join ", " $open)) -}}
+{{- end -}}
+{{- if $wins -}}
+{{- $problems = append $problems (printf "%sconf.policy sets %s, which wins over oidc.memberLastingCredentials: leave it out there, or set it to \"!\"" $kp (join ", " $wins)) -}}
 {{- end -}}
 {{- $pfile := include "osh.accessEnd.get" (list $ko $kd "conf.keystone.oslo_policy.policy_file") | fromJson -}}
 {{- $pfileChart := include "osh.accessEnd.get" (list dict $kd "conf.keystone.oslo_policy.policy_file") | fromJson -}}
@@ -301,22 +330,26 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- fail (printf "\n\naccess can last %d seconds after a sign-in is ended, over accessEndLimitSeconds %s: %s. Lower %s. See docs/configuration.md, \"accessEndLimitSeconds\".\n" $worst $limit (join " + " $sum) (join ", " $lower)) -}}
 {{- end -}}
 {{- $leaves := list -}}
+{{- if $admins -}}
+{{- $leaves = append $leaves (printf "keystone: what administrators make, which they still can (oidc.memberLastingCredentials is false): %s" (join ", " (uniq $admins))) -}}
+{{- end -}}
 {{- range $c := $sel -}}
 {{- with get $known.leaves $c -}}{{- $leaves = append $leaves (printf "%s: %s" $c .) -}}{{- end -}}
 {{- end -}}
-{{- dict "limit" $limit "worst" (toString $worst) "token" $tokenS "console" $consoleS "calculation" (join " + " $sum) "notCovered" $leaves | toJson -}}
+{{- dict "limit" $limit "worst" (toString $worst) "token" $tokenS "console" $consoleS "calculation" (join " + " $sum) "notCovered" $leaves "rules" $rules | toJson -}}
 {{- end -}}
 {{- end -}}
 
-{{- /* (list $ <component>): the times the sum was made of, for that component's values; "" for any other component and
-     while no limit is set. */ -}}
+{{- /* (list $ <component>): the times the sum was made of, for that component's values, and for keystone the rules the check
+     relied on: a version of its chart without oidc.memberLastingCredentials takes them too. "" for any other component and while
+     no limit is set. */ -}}
 {{- define "osh.accessEndValues" -}}
 {{- $name := index . 1 -}}
 {{- if has $name (list "keystone" "nova") -}}
 {{- with include "osh.accessEnd" (list (index . 0)) -}}
 {{- $a := fromJson . -}}
 {{- if eq $name "keystone" -}}
-{{- dict "conf" (dict "keystone" (dict "token" (dict "expiration" (int64 $a.token)))) | toJson -}}
+{{- dict "conf" (dict "keystone" (dict "token" (dict "expiration" (int64 $a.token))) "policy" $a.rules) | toJson -}}
 {{- else -}}
 {{- dict "conf" (dict "nova" (dict "consoleauth" (dict "enforce_session_timeout" true "token_ttl" (int64 $a.console)))) | toJson -}}
 {{- end -}}
