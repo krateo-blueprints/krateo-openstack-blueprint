@@ -645,6 +645,15 @@ pod:
             failureThreshold: 3
     health_manager:
       default:
+        # Restarts the pod when one of its processes has ended, which the program itself does not notice.
+        # See templates/bin/_octavia-health-manager-live.py.tpl.
+        liveness:
+          enabled: true
+          params:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
         readiness:
           enabled: true
           params:

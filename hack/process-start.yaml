@@ -1,0 +1,140 @@
+# How each long-running program of the OpenStack images starts its processes. Read by hack/validate-cotyledon-fork.py.
+#
+# Python 3.14, which the 2026.2 images on Ubuntu 26.04 have, starts processes with a fork server by default. The child of a program
+# that relies on the default has no configuration and no logging handler, and cotyledon is not told when it ends. Whether a program
+# relies on it is only in its source, so a program that is not listed here fails the gate, and so does an image of another series:
+# read the source again then (multiprocessing, ProcessPoolExecutor, cotyledon.ServiceManager without mp_context) and raise `series`.
+#
+# needs_fork_file: takes Python's default. The container needs helm-toolkit.scripts.python_fork. Set for these programs only, as a
+#                  program that hands locks of the default context to a pool it starts with spawn would break with it.
+# chooses_fork:    asks for fork itself, or starts processes with os.fork or through oslo.service.
+#                  Measured 2027-01-01 in all 2026.2 images: no other use of multiprocessing or cotyledon in a program listed here.
+# no_processes:    starts none from Python, or is no Python program.
+# python_3_12:     takes the default, and its image is on Ubuntu 24.04, where that is fork.
+series: "2026.2"
+needs_fork_file:
+  - programs:
+      - aodh-evaluator
+      - aodh-listener
+      - aodh-notifier
+    source: aodh/cmd/alarm.py:30, 39 and 48, ServiceManager() without mp_context
+  - programs:
+      - ceilometer-polling
+      - ceilometer-agent-notification
+    source: ceilometer/cmd/polling.py and ceilometer/cmd/agent_notification.py, the same
+  - programs:
+      - cloudkitty-processor
+    source: cloudkitty/cli/processor.py, the same
+chooses_fork:
+  - programs:
+      - octavia-worker
+      - octavia-driver-agent
+      - octavia-health-manager
+    # A child started with fork has fork as its own default (CPython, multiprocessing/process.py, _bootstrap). So the pool in the
+    # health manager's listener is forked although it names no method: measured 2027-01-01 in octavia's image, it has the configuration
+    # and the logging.
+    source: octavia/cmd/octavia_worker.py:39, octavia/cmd/driver_agent.py:36, octavia/cmd/health_manager.py:37
+  - programs:
+      - nova-novncproxy
+      - nova-serialproxy
+      - nova-spicehtml5proxy
+    source: nova/cmd/baseproxy.py:77
+  - programs:
+      - ironic-novncproxy
+    source: ironic/console/novncproxy_service.py:81
+  - programs:
+      - swift-account-auditor
+      - swift-account-reaper
+      - swift-account-replicator
+      - swift-account-server
+      - swift-container-auditor
+      - swift-container-replicator
+      - swift-container-server
+      - swift-container-sharder
+      - swift-container-sync
+      - swift-container-updater
+      - swift-object-auditor
+      - swift-object-expirer
+      - swift-object-reconstructor
+      - swift-object-replicator
+      - swift-object-server
+      - swift-object-updater
+      - swift-proxy-server
+    source: os.fork, swift/common/wsgi.py:1057, swift/common/daemon.py:165
+  # oslo.service 4.8.0: with threads it hands cotyledon a fork context unless the service asks for spawn, which none does
+  # (oslo_service/backend/_threading/service.py:71), with eventlet it calls os.fork (backend/_eventlet/service.py:474)
+  - programs:
+      - barbican-worker
+      - barbican-keystone-listener
+      - blazar-manager
+      - cinder-backup
+      - cinder-scheduler
+      - cinder-volume
+      - cyborg-agent
+      - cyborg-conductor
+      - designate-central
+      - designate-mdns
+      - designate-producer
+      - designate-sink
+      - designate-worker
+      - heat-engine
+      - ironic-conductor
+      - ironic-neutron-agent
+      - ironic-pxe-filter
+      - magnum-conductor
+      - manila-data
+      - manila-scheduler
+      - manila-share
+      - masakari-api
+      - masakari-engine
+      - masakari-hostmonitor
+      - masakari-instancemonitor
+      - masakari-introspectiveinstancemonitor
+      - masakari-processmonitor
+      - neutron-bgp-dragent
+      - mistral-server
+      - neutron-dhcp-agent
+      - neutron-l3-agent
+      - neutron-metadata-agent
+      - neutron-openvswitch-agent
+      - neutron-ovn-agent
+      - neutron-ovn-maintenance-worker
+      - neutron-ovn-metadata-agent
+      - neutron-ovn-vpn-agent
+      - neutron-periodic-workers
+      - neutron-rpc-server
+      - neutron-sriov-nic-agent
+      - nova-compute
+      - nova-conductor
+      - nova-scheduler
+      - octavia-housekeeping
+      - tacker-conductor
+      - tacker-server
+      - trove-api
+      - trove-conductor
+      - trove-taskmanager
+      - watcher-applier
+      - watcher-decision-engine
+    source: oslo.service, or no process of its own (octavia-housekeeping has threads only)
+no_processes:
+  - programs:
+      # not in the images: the chart refuses these two without an image of your own. Read at networking-bagpipe 2026.2 and networking-l2gw master
+      - bagpipe-bgp
+      - neutron-l2gateway-agent
+      - apache2
+      - freezer-api
+      - gunicorn
+      - in.tftpd
+      - libvirtd
+      - neutron-netns-cleanup
+      - nginx
+      # a shell loop that runs skyline-nginx-generator, no program of its own
+      - skyline-catalog-refresh.sh
+      - uwsgi
+      - zaqar-server
+    source: uwsgi, gunicorn and apache2 fork their workers themselves. zaqar-server calls os.fork as a daemon only.
+python_3_12:
+  - programs:
+      - gnocchi-metricd
+      - gnocchi-statsd
+    source: gnocchi/cli/metricd.py, ServiceManager() without mp_context; gnocchi-statsd is one process

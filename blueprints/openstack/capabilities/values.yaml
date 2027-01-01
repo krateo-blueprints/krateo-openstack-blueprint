@@ -119,7 +119,7 @@ blueprintContract:
           (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ?
           !object.spec.enabled.all(c, c in [
           'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
-          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
+          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb',
           'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
           'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
           has(object.spec.profile) && object.spec.profile != 'identity')) ||

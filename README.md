@@ -1331,8 +1331,8 @@ umbrella renders none of them on its own.
 ### The compute tier needs an approval
 
 The approval for the compute tier applies to the profiles `full` and `full-strict`, and to component lists that include
-Nova, directly or through another component (`octavia`, `manila`, `trove`, `cyborg` and `watcher` bring it). Such an
-`Openstack` object carries the annotation `openstack.krateo.io/compute-approved`:
+Nova, directly or through another component (`octavia`, `manila`, `trove`, `cyborg`, `masakari` and `watcher` bring it).
+Such an `Openstack` object carries the annotation `openstack.krateo.io/compute-approved`:
 
 ```yaml
 metadata:

@@ -14,6 +14,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{- define "octavia.healthManagerLivenessProbeTemplate" }}
+exec:
+  command:
+    - python3
+    - /tmp/octavia-health-manager-live.py
+{{- end }}
+
 {{- define "octavia.health_manager.daemonset" }}
 {{- $daemonset := index . 0 }}
 {{- $configMapName := index . 1 }}
@@ -109,6 +116,7 @@ spec:
       containers:
         - name: octavia-health-manager
 {{ dict "envAll" $envAll "component" "health_manager" "container" "default" "args" (list "--process" "octavia-health-manager" "--listen" (printf "udp:%v" $envAll.Values.conf.octavia.health_manager.bind_port)) | include "helm-toolkit.snippets.worker_readiness_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "health_manager" "container" "default" "type" "liveness" "probeTemplate" (include "octavia.healthManagerLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
 {{ tuple $envAll "octavia_health_manager" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.health_manager | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "octavia_health_manager" "container" "octavia_health_manager" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
@@ -122,6 +130,10 @@ spec:
                   - /tmp/octavia-health-manager.sh
                   - stop
           volumeMounts:
+            - name: octavia-bin
+              mountPath: /tmp/octavia-health-manager-live.py
+              subPath: octavia-health-manager-live.py
+              readOnly: true
             - name: octavia-bin
               mountPath: /tmp/worker-health-probe.py
               subPath: worker-health-probe.py

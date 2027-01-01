@@ -31,7 +31,8 @@ forkserver, the default since 3.14:
     only thing its supervisor waits for;
   - a worker has none of what main() set up: no logging handler, so nothing below WARNING is printed, and not the
     messaging exchange the service sets for itself.
-Python imports this file at start, from PYTHONPATH. nova, octavia, ironic and oslo.service 2026.2 choose fork themselves.
+Python imports this file at start, from PYTHONPATH. nova, octavia, ironic and oslo.service 2026.2 choose fork themselves:
+hack/process-start.yaml has every program.
 No longer needed once cotyledon does: https://github.com/sileht/cotyledon/pull/94
 """
 import multiprocessing

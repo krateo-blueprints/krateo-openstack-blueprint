@@ -1,6 +1,6 @@
 # Python 3.14 starts worker processes with a fork server. cotyledon, which aodh, ceilometer and cloudkitty use for their
 # workers, then never learns that one has ended: billing stopped for good after one refused connection, with the pod running.
-name: "The metering workers are started again when they end"
+name: "Every program starts its processes with fork, and ended ones are noticed"
 job: job-hooks
 order: 219
 run: |
