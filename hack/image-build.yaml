@@ -588,8 +588,7 @@ builds:
           - --help
   # Upstream's image installs Mistral without mistral-extra, which holds the OpenStack actions (nova.*, neutron.*,
   # glance.*, ...), so a workflow that calls one fails with "Failed to find action". mistral-extra is not in OpenStack's
-  # upper constraints, so it is pinned here, as is the one requirement of it that the constraints do not list
-  # (prometheus-client); its clients come at the 2026.2 constraints.
+  # upper constraints, so it is pinned here; everything it needs comes at the 2026.2 constraints.
   - name: mistral
     dockerfiles:
       repository: https://opendev.org/openstack/openstack-helm-images
@@ -606,7 +605,6 @@ builds:
       commit: 31c1be74d05d3261336e5932ddad71f5fae6bde2
     packages:
       - mistral-extra==17.0.1
-      - prometheus-client==0.27.0
     provides:
       - mistral_extra
       - neutronclient
