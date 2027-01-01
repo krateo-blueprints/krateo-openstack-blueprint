@@ -91,8 +91,8 @@ endpoints:
         default: 8081
 
 conf:
-  # Rendered into /etc/powerdns/pdns.conf. `api-key` and `gmysql-password` are NOT here: this
-  # file lands in a ConfigMap, which anything that can read the namespace can read. They come
+  # Rendered into /etc/powerdns/pdns.conf. `api-key` and `gmysql-password` are NOT here: a
+  # value stands in the Composition, which anything that can read the namespace can read. They come
   # from Secrets as environment variables and the image's own startup script renders them into
   # pdns.d from the secrets.j2 template, which is the only route by which pdns_server sees them:
   # it does not read PDNS_* variables itself.
@@ -111,7 +111,7 @@ conf:
     webserver-port: 8081
     # designate talks to the API from inside the cluster. Narrow this to your pod CIDR in a
     # real deployment; the default is permissive because the pod CIDR is not knowable here.
-    # 127.0.0.1 is always added, for the probes (templates/configmap-etc.yaml).
+    # 127.0.0.1 is always added, for the probes (templates/secret-etc.yaml).
     webserver-allow-from: 0.0.0.0/0
     # designate creates zones over the API and they are filled by AXFR from designate-mdns, so
     # this is a secondary. `master`, `slave` and `superslave` are gone from 4.9: naming them is a
