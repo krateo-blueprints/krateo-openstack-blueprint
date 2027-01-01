@@ -9,7 +9,17 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-{{- if .Values.manifests.deployment_producer }}
+
+{{/*
+manifests.deployment_producer defaulted to true, so an override that set it
+to false to disable the producer would otherwise be silently ignored after the
+rename and the producer would start.
+*/}}
+{{- if hasKey .Values.manifests "deployment_producer" }}
+{{- fail "manifests.deployment_producer has been renamed to manifests.statefulset_producer" }}
+{{- end }}
+
+{{- if .Values.manifests.statefulset_producer }}
 
 {{- $envAll := . }}
 {{- $mounts_designate_producer := .Values.pod.mounts.designate_producer.designate_producer }}
@@ -24,7 +34,7 @@
 {{ tuple $envAll "producer" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 ---
 apiVersion: apps/v1
-kind: Deployment
+kind: StatefulSet
 metadata:
   name: designate-producer
   annotations:
@@ -32,11 +42,13 @@ metadata:
   labels:
 {{ tuple $envAll "designate" "producer" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 spec:
+  serviceName: designate-producer
   replicas: {{ .Values.pod.replicas.producer }}
   selector:
     matchLabels:
 {{ tuple $envAll "designate" "producer" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
-{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_deployment" | indent 2 }}
+  podManagementPolicy: Parallel
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
   template:
     metadata:
       labels:
@@ -44,12 +56,13 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "designate_producer" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "designate_producer" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "designate_producer" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
+{{ dict "envAll" $envAll "application" "designate" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       affinity:
 {{ tuple $envAll "designate" "producer" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
 {{- if $envAll.Values.pod.tolerations.designate.enabled }}
@@ -66,19 +79,19 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.producer | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "designate" "container" "designate_producer" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - bash
             - /tmp/designate-producer.sh
+            - start
           volumeMounts:
+            - name: designate-bin
+              mountPath: /tmp/designate-producer.sh
+              subPath: designate-producer.sh
+              readOnly: true
             - name: designate-bin
               mountPath: /tmp/worker-health-probe.py
               subPath: worker-health-probe.py
               readOnly: true
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.designate.oslo_concurrency.lock_path }}
-            - name: designate-bin
-              mountPath: /tmp/designate-producer.sh
-              subPath: designate-producer.sh
-              readOnly: true
             - name: pod-etc-designate
               mountPath: /etc/designate
             - name: pod-var-cache-designate
