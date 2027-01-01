@@ -29,3 +29,7 @@ values:
     take: absent
     why: >-
       Upstream waits on the identity controller's custom resources, which is not vendored; the ks jobs do that work.
+  - path: "endpoints.oslo_messaging.statefulset.replicas"
+    value: 1
+    why: >-
+      This repository's RabbitMQ has one server by default; nothing in the chart reads the number today.

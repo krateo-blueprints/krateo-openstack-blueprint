@@ -248,7 +248,7 @@ endpoints:
         default: 15672
     statefulset:
       name: rabbitmq-rabbitmq
-      replicas: 2
+      replicas: 1
   oslo_cache:
     auth:
       # NOTE(portdirect): this is used to define the value for keystone
@@ -663,9 +663,9 @@ manifests:
   secret_registry: true
   service_api: true
   statefulset_decision_engine: true
+  statefulset_applier: true
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
-  statefulset_applier: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
