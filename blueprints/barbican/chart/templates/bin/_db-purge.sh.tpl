@@ -15,14 +15,16 @@ limitations under the License.
 */}}
 
 set -ex
-COMMAND="${@:-start}"
 
-function start () {
-  exec uwsgi --ini /etc/barbican/barbican-api-uwsgi.ini
-}
+args=(--min-days {{ .Values.conf.db_purge.min_days | quote }})
+{{- if .Values.conf.db_purge.clean_unassociated_projects }}
+args+=(--clean-unassociated-projects)
+{{- end }}
+{{- if .Values.conf.db_purge.soft_delete_expired_secrets }}
+args+=(--soft-delete-expired-secrets)
+{{- end }}
 
-function stop () {
-  kill -TERM 1
-}
-
-$COMMAND
+exec barbican-manage \
+     --config-file /etc/barbican/barbican.conf \
+     --config-dir /etc/barbican/barbican.conf.d \
+     db clean "${args[@]}"

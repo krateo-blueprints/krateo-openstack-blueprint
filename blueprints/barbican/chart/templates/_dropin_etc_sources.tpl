@@ -1,6 +1,6 @@
 {{/* Krateo (#228, #319). barbican's simple_crypto key-encryption key (KEK) reference, as JSON ({} when unset): the
      umbrella generates it once per install and it reaches barbican.conf.d as the drop-in barbican-simple-crypto-kek
-     (secret-simple-crypto-kek.yaml). In 2026.1 [simple_crypto_plugin] kek has NO default (SimpleCrypto KEK is
+     (secret-simple-crypto-kek.yaml). Since 2026.1 [simple_crypto_plugin] kek has NO default (SimpleCrypto KEK is
      undefined), so without a source every POST /v1/secrets answers 500. */}}
 {{- define "barbican.kek_ref" -}}
 {{- (((.Values.endpoints.key_manager | default dict).auth | default dict).simple_crypto_kekFrom | default dict) | toJson -}}

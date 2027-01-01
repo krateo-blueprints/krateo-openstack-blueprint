@@ -19,7 +19,7 @@ limitations under the License.
 {{- $dbInitJob := dict "envAll" . "serviceName" "barbican" -}}
 {{- $_ := set $dbInitJob "etcSources" (include "barbican.dropin_etc_sources" . | fromJsonArray) -}}
 {{- if .Values.tls.oslo_db -}}
-{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.secrets.tls.oslo_db.barbican.internal -}}
+{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.secrets.tls.client.barbican -}}
 {{- end -}}
 {{- $_ := set $dbInitJob "jobAnnotations" (include "metadata.annotations.job.db_init" . | fromYaml) }}
 {{- if .Values.pod.tolerations.barbican.enabled -}}
