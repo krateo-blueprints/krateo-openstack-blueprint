@@ -16,4 +16,5 @@ limitations under the License.
 pip install python-cinderclient
 pip install retrying
 pip install boto3
+{{ include "tacker.sol001_place" . }}
 tacker-server --config-file /etc/tacker/tacker.conf --config-dir /etc/tacker/tacker.conf.d

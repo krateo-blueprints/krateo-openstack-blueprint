@@ -117,6 +117,10 @@ spec:
             mountPath: /tmp/tacker-server.sh
             subPath: tacker-server.sh
             readOnly: true
+          - name: tacker-server-sh
+            mountPath: /tmp/etsi_nfv_sol001_common_types.yaml
+            subPath: etsi_nfv_sol001_common_types.yaml
+            readOnly: true
           - name: oslo-lock-path
             mountPath: {{ .Values.conf.tacker.oslo_concurrency.lock_path }}
           ports:
