@@ -84,6 +84,9 @@ merges.
 - **2026-12-28 builds (#617):** every airshipit image moved to its `-20261228` build (the infrastructure images to
   `ubuntu_noble-20261228`), which carries the stable/2026.1 fixes since 2026-11-17 and keystonemiddleware 12.1.1
   (OSSA-2026-052). The inventory and the allowlist were re-derived from the scan of the new references.
+- **OpenStack 2026.2 (#667):** the allowlist moved with the images. 38 exceptions were re-keyed with their expiry unchanged,
+  one is new (Django in Horizon), and three were dropped because the new images carry the fix. Upstream keeps the package
+  versions of a stable series fixed also for a CVE, so the fixed PyJWT, Pillow and Django arrive with OpenStack's next series or an own build.
 - **rabbitmq:** `docker.io/rabbitmq:3.13-management` became `3.13.7-management`, which serves the same digest.
 - **RabbitMQ 4.3 (#618):** the broker, its Jobs and every rabbit-init run `docker.io/rabbitmq:4.3.9`, the newest patch of the
   line OpenStack-Helm runs with OpenStack 2026.1. `airshipit/rabbitmq:3.10.18` (Ubuntu 20.04, past end of support) is gone.
