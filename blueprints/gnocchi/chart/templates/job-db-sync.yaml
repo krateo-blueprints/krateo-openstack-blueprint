@@ -14,6 +14,10 @@ limitations under the License.
 
 {{- if .Values.manifests.job_db_sync }}
 {{- $envAll := . }}
+{{- $etcSources := .Values.pod.etcSources.gnocchi_db_sync }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "gnocchi-db-sync" }}
 {{ tuple $envAll "db_sync" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -46,6 +50,7 @@ spec:
 {{- if eq .Values.conf.gnocchi.storage.driver "ceph" }}
         - name: ceph-keyring-placement
 {{ tuple $envAll "gnocchi_api" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.jobs.db_sync | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
             - /tmp/ceph-keyring.sh
           volumeMounts:
@@ -71,12 +76,12 @@ spec:
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/gnocchi.conf
               subPath: gnocchi.conf
+            - name: gnocchi-etc-snippets
+              mountPath: /etc/gnocchi/gnocchi.conf.d/
+              readOnly: true
             - name: gnocchi-bin
               mountPath: /tmp/db-sync.sh
               subPath: db-sync.sh
@@ -95,13 +100,18 @@ spec:
       volumes:
         - name: pod-tmp
           emptyDir: {}
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
         - name: gnocchi-etc
           secret:
             secretName: gnocchi-etc
             defaultMode: 0444
+        - name: gnocchi-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: gnocchi-bin
           configMap:
             name: gnocchi-bin

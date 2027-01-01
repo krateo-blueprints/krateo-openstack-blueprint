@@ -1,21 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for watcher
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -38,36 +20,21 @@ release_group: null
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    watcher_db_sync: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    watcher_db_sync: quay.io/airshipit/watcher:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    watcher_api: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
-    watcher_decision_engine: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
-    watcher_applier: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    watcher_api: quay.io/airshipit/watcher:2026.2-ubuntu_resolute-20261228
+    watcher_decision_engine: quay.io/airshipit/watcher:2026.2-ubuntu_resolute-20261228
+    watcher_applier: quay.io/airshipit/watcher:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     node_port:
       enabled: false
       port: 31233
@@ -79,92 +46,78 @@ bootstrap:
     openstack token issue
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - watcher-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
-        - watcher-db-sync
-        - watcher-ks-user
-        - watcher-ks-endpoints
-        - watcher-rabbit-init
+      - watcher-db-sync
+      - watcher-ks-user
+      - watcher-ks-endpoints
+      - watcher-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - watcher-db-init
+      - watcher-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     decision_engine:
       jobs:
-        - watcher-db-sync
-        - watcher-ks-user
-        - watcher-ks-endpoints
-        - watcher-rabbit-init
+      - watcher-db-sync
+      - watcher-ks-user
+      - watcher-ks-endpoints
+      - watcher-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
     applier:
       jobs:
-        - watcher-db-sync
-        - watcher-ks-user
-        - watcher-ks-endpoints
-        - watcher-rabbit-init
+      - watcher-db-sync
+      - watcher-ks-user
+      - watcher-ks-endpoints
+      - watcher-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
     ks_endpoints:
       jobs:
-        - watcher-ks-service
+      - watcher-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
-        - service: oslo_messaging
-          endpoint: internal
+      - service: oslo_messaging
+        endpoint: internal
     tests:
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: infra_optim
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
-# Names of secrets used by bootstrap and environmental checks
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: infra_optim
 secrets:
   identity:
     admin: watcher-keystone-admin
@@ -172,7 +125,6 @@ secrets:
     test: watcher-keystone-test
   oslo_db:
     admin: watcher-db-admin
-    watcher: watcher-db-user
   oslo_messaging:
     admin: watcher-rabbitmq-admin
     watcher: watcher-rabbitmq-user
@@ -189,18 +141,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -306,6 +246,9 @@ endpoints:
         default: 5672
       http:
         default: 15672
+    statefulset:
+      name: rabbitmq-rabbitmq
+      replicas: 1
   oslo_cache:
     auth:
       # NOTE(portdirect): this is used to define the value for keystone
@@ -406,24 +349,25 @@ conf:
   logging:
     loggers:
       keys:
-        - root
-        - watcher
+      - root
+      - watcher
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+      - stdout
     logger_watcher:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: watcher
       propagate: 0
     logger_amqp:
@@ -465,6 +409,32 @@ conf:
       format: "%(message)s"
       datefmt: "%Y-%m-%d %H:%M:%S"
 
+  watcher_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      module: watcher.wsgi.api:application
+      need-app: true
+      processes: 2
+      procname-prefix-spaced: "watcher-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      thunder-lock: true
+      worker-reload-mercy: 80
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 pod:
   probes:
     applier:
@@ -489,12 +459,12 @@ pod:
     watcher:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
-          effect: NoSchedule
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
   user:
     watcher:
       uid: 1000
@@ -512,23 +482,23 @@ pod:
     watcher_api:
       init_container: null
       watcher_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     watcher_decision_engine:
       init_container: null
       watcher_decision_engine:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     watcher_applier:
       init_container: null
       watcher_applier:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     watcher_tests:
       init_container: null
       watcher_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
     decision_engine: 1
@@ -541,6 +511,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -635,12 +608,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -648,39 +615,41 @@ pod:
       limits:
         memory: 128Mi
 
+  etcSources:
+    watcher_api: []
+    watcher_applier: []
+    watcher_db_sync: []
+    watcher_decision_engine: []
 network_policy:
   watcher:
     ingress:
-      - from:
-        - podSelector:
-            matchLabels:
-              application: watcher
-        - podSelector:
-            matchLabels:
-              application: horizon
-        - podSelector:
-            matchLabels:
-              application: ingress
-        - podSelector:
-            matchLabels:
-              application: heat
-        ports:
-        - protocol: TCP
-          port: 80
-        - protocol: TCP
-          port: 9322
+    - from:
+      - podSelector:
+          matchLabels:
+            application: watcher
+      - podSelector:
+          matchLabels:
+            application: horizon
+      - podSelector:
+          matchLabels:
+            application: ingress
+      - podSelector:
+          matchLabels:
+            application: heat
+      ports:
+      - protocol: TCP
+        port: 80
+      - protocol: TCP
+        port: 9322
 
 manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  deployment_applier: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -692,9 +661,9 @@ manifests:
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
-  service_ingress_api: false
   service_api: true
   statefulset_decision_engine: true
+  statefulset_applier: true
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
 extraObjects: []
@@ -731,4 +700,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

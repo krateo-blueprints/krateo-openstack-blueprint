@@ -45,7 +45,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "ceilometer_ipmi" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -68,7 +68,13 @@ spec:
           securityContext:
             privileged: true
           command:
-            - /tmp/ceilometer-ipmi.sh
+            - ceilometer-polling
+            - --polling-namespaces
+            - ipmi
+            - --config-file
+            - /etc/ceilometer/ceilometer.conf
+            - --config-dir
+            - /etc/ceilometer/ceilometer.conf.d
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
@@ -82,14 +88,6 @@ spec:
               readOnly: true
             - name: ceilometer-etc-snippets
               mountPath: /etc/ceilometer/ceilometer.conf.d/
-              readOnly: true
-            - name: ceilometer-etc
-              mountPath: /etc/ceilometer/api_paste.ini
-              subPath: api_paste.ini
-              readOnly: true
-            - name: ceilometer-etc
-              mountPath: /etc/ceilometer/policy.yaml
-              subPath: policy.yaml
               readOnly: true
             - name: ceilometer-etc
               mountPath: /etc/ceilometer/event_definitions.yaml
@@ -110,10 +108,6 @@ spec:
             - name: ceilometer-etc
               mountPath: /etc/ceilometer/polling.yaml
               subPath: polling.yaml
-              readOnly: true
-            - name: ceilometer-bin
-              mountPath: /tmp/ceilometer-ipmi.sh
-              subPath: ceilometer-ipmi.sh
               readOnly: true
             - name: ipmi-device
               mountPath: {{ .Values.ipmi_device }}

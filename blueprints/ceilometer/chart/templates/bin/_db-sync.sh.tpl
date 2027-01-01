@@ -16,4 +16,4 @@ limitations under the License.
 
 set -ex
 
-exec ceilometer-upgrade $([ -d /etc/ceilometer/ceilometer.conf.d ] && echo --config-dir /etc/ceilometer/ceilometer.conf.d)
+exec ceilometer-upgrade --config-file /etc/ceilometer/ceilometer.conf --config-dir /etc/ceilometer/ceilometer.conf.d

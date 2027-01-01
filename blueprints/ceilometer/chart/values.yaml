@@ -1,21 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for ceilometer.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
 
 labels:
@@ -34,48 +16,37 @@ labels:
   job:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
-  test:
-    node_selector_key: openstack-control-plane
-    node_selector_value: enabled
-
 images:
   tags:
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     # Built here (hack/image-build.yaml, #564): the upstream image lacks the Python libvirt module, so ceilometer-compute
     # skipped every libvirt pollster and no VM ever got cpu, memory, disk or network measurements.
     # It opens libvirt read-only as root. Any other user is refused there (polkit) unless the libvirt chart also sets
     # conf.libvirt.auth_unix_ro: none.
-    ceilometer_central: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    ceilometer_central: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
     # helm-toolkit's job_db_sync takes images.tags.<service>_db_sync. Without this key the
     # ceilometer-db-sync Job rendered with no image, the API server refused it, and every
     # ceilometer pod waited on a Job that never existed (#179).
-    ceilometer_db_sync: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_compute: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_ipmi: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
-    ceilometer_notification: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    ceilometer_db_sync: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_compute: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_ipmi: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
+    ceilometer_notification: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 ipmi_device: /dev/ipmi0
 
 conf:
   # Krateo blueprint addition (#281): the vhosts whose notifications the notification agent consumes, one
   # [notification] messaging_urls each (upstream's literal list, same order).
   notification_vhosts:
-    - ceilometer
-    - cinder
-    - glance
-    - nova
-    - keystone
-    - neutron
-    - heat
+  - ceilometer
+  - cinder
+  - glance
+  - nova
+  - keystone
+  - neutron
+  - heat
   # Krateo blueprint addition (#298): the rabbit-init Jobs that create the vhosts above (other components' Jobs, in this
   # namespace), added to ceilometer-notification's dependency jobs so it starts only once they exist. The umbrella
   # passes the Jobs of the vhosts it passes. Empty: only ceilometer's own Jobs.
@@ -97,8 +68,8 @@ conf:
     oslo_messaging_notifications:
       driver: messagingv2
       topics:
-        - notifications
-        - profiler
+      - notifications
+      - profiler
     oslo_concurrency:
       lock_path: /var/lock
     cache:
@@ -106,603 +77,1304 @@ conf:
       backend: dogpile.cache.memcached
       expiration_time: 86400
   event_definitions:
-    - event_type: 'compute.instance.*'
-      traits: &instance_traits
-        tenant_id:
-          fields: payload.tenant_id
-        user_id:
-          fields: payload.user_id
-        instance_id:
-          fields: payload.instance_id
-        resource_id:
-          fields: payload.instance_id
-        host:
-          fields: publisher_id.`split(., 1, 1)`
-        service:
-          fields: publisher_id.`split(., 0, -1)`
-        memory_mb:
-          type: int
-          fields: payload.memory_mb
-        disk_gb:
-          type: int
-          fields: payload.disk_gb
-        root_gb:
-          type: int
-          fields: payload.root_gb
-        ephemeral_gb:
-          type: int
-          fields: payload.ephemeral_gb
-        vcpus:
-          type: int
-          fields: payload.vcpus
-        instance_type_id:
-          type: int
-          fields: payload.instance_type_id
-        instance_type:
-          fields: payload.instance_type
-        state:
-          fields: payload.state
-        os_architecture:
-          fields: payload.image_meta.'org.openstack__1__architecture'
-        os_version:
-          fields: payload.image_meta.'org.openstack__1__os_version'
-        os_distro:
-          fields: payload.image_meta.'org.openstack__1__os_distro'
-        launched_at:
-          type: datetime
-          fields: payload.launched_at
-        deleted_at:
-          type: datetime
-          fields: payload.deleted_at
-    - event_type: compute.instance.update
-      traits:
-        <<: *instance_traits
-        old_state:
-          fields: payload.old_state
-    - event_type: compute.instance.exists
-      traits:
-        <<: *instance_traits
-        audit_period_beginning:
-          type: datetime
-          fields: payload.audit_period_beginning
-        audit_period_ending:
-          type: datetime
-          fields: payload.audit_period_ending
-    - event_type: ['volume.exists', 'volume.create.*', 'volume.delete.*', 'volume.resize.*', 'volume.attach.*', 'volume.detach.*', 'volume.update.*', 'snapshot.exists', 'snapshot.create.*', 'snapshot.delete.*', 'snapshot.update.*']
-      traits: &cinder_traits
-        user_id:
-          fields: payload.user_id
-        project_id:
-          fields: payload.tenant_id
-        availability_zone:
-          fields: payload.availability_zone
-        display_name:
-          fields: payload.display_name
-        replication_status:
-          fields: payload.replication_status
-        status:
-          fields: payload.status
-        created_at:
-          fields: payload.created_at
-    - event_type: ['volume.exists', 'volume.create.*', 'volume.delete.*', 'volume.resize.*', 'volume.attach.*', 'volume.detach.*', 'volume.update.*']
-      traits:
-        <<: *cinder_traits
-        resource_id:
-          fields: payload.volume_id
-        host:
-          fields: payload.host
-        size:
-          fields: payload.size
-        type:
-          fields: payload.volume_type
-        replication_status:
-          fields: payload.replication_status
-    - event_type: ['snapshot.exists', 'snapshot.create.*', 'snapshot.delete.*', 'snapshot.update.*']
-      traits:
-        <<: *cinder_traits
-        resource_id:
-          fields: payload.snapshot_id
-        volume_id:
-          fields: payload.volume_id
-    - event_type: ['image_volume_cache.*']
-      traits:
-        image_id:
-          fields: payload.image_id
-        host:
-          fields: payload.host
-    - event_type: ['image.create', 'image.update', 'image.upload', 'image.delete']
-      traits: &glance_crud
-        project_id:
-          fields: payload.owner
-        resource_id:
-          fields: payload.id
-        name:
-          fields: payload.name
-        status:
-          fields: payload.status
-        created_at:
-          fields: payload.created_at
-        user_id:
-          fields: payload.owner
-        deleted_at:
-          fields: payload.deleted_at
-        size:
-          fields: payload.size
-    - event_type: image.send
-      traits: &glance_send
-        receiver_project:
-          fields: payload.receiver_tenant_id
-        receiver_user:
-          fields: payload.receiver_user_id
-        user_id:
-          fields: payload.owner_id
-        image_id:
-          fields: payload.image_id
-        destination_ip:
-          fields: payload.destination_ip
-        bytes_sent:
-          type: int
-          fields: payload.bytes_sent
-    - event_type: orchestration.stack.*
-      traits: &orchestration_crud
-        project_id:
-          fields: payload.tenant_id
-        user_id:
-          fields: ['_context_trustor_user_id', '_context_user_id']
-        resource_id:
-          fields: payload.stack_identity
-    - event_type: sahara.cluster.*
-      traits: &sahara_crud
-        project_id:
-          fields: payload.project_id
-        user_id:
-          fields: _context_user_id
-        resource_id:
-          fields: payload.cluster_id
-    - event_type: sahara.cluster.health
-      traits: &sahara_health
-        <<: *sahara_crud
-        verification_id:
-          fields: payload.verification_id
-        health_check_status:
-          fields: payload.health_check_status
-        health_check_name:
-          fields: payload.health_check_name
-        health_check_description:
-          fields: payload.health_check_description
-        created_at:
-          type: datetime
-          fields: payload.created_at
-        updated_at:
-          type: datetime
-          fields: payload.updated_at
-    - event_type: ['identity.user.*', 'identity.project.*', 'identity.group.*', 'identity.role.*', 'identity.OS-TRUST:trust.*',
-                   'identity.region.*', 'identity.service.*', 'identity.endpoint.*', 'identity.policy.*']
-      traits: &identity_crud
-        resource_id:
-          fields: payload.resource_info
-        initiator_id:
-          fields: payload.initiator.id
-        project_id:
-          fields: payload.initiator.project_id
-        domain_id:
-          fields: payload.initiator.domain_id
-    - event_type: identity.role_assignment.*
-      traits: &identity_role_assignment
-        role:
-          fields: payload.role
-        group:
-          fields: payload.group
-        domain:
-          fields: payload.domain
-        user:
-          fields: payload.user
-        project:
-          fields: payload.project
-    - event_type: identity.authenticate
-      traits: &identity_authenticate
-        typeURI:
-          fields: payload.typeURI
-        id:
-          fields: payload.id
-        action:
-          fields: payload.action
-        eventType:
-          fields: payload.eventType
-        eventTime:
-          fields: payload.eventTime
-        outcome:
-          fields: payload.outcome
-        initiator_typeURI:
-          fields: payload.initiator.typeURI
-        initiator_id:
-          fields: payload.initiator.id
-        initiator_name:
-          fields: payload.initiator.name
-        initiator_host_agent:
-          fields: payload.initiator.host.agent
-        initiator_host_addr:
-          fields: payload.initiator.host.address
-        target_typeURI:
-          fields: payload.target.typeURI
-        target_id:
-          fields: payload.target.id
-        observer_typeURI:
-          fields: payload.observer.typeURI
-        observer_id:
-          fields: payload.observer.id
-    - event_type: objectstore.http.request
-      traits: &objectstore_request
-        typeURI:
-          fields: payload.typeURI
-        id:
-          fields: payload.id
-        action:
-          fields: payload.action
-        eventType:
-          fields: payload.eventType
-        eventTime:
-          fields: payload.eventTime
-        outcome:
-          fields: payload.outcome
-        initiator_typeURI:
-          fields: payload.initiator.typeURI
-        initiator_id:
-          fields: payload.initiator.id
-        initiator_project_id:
-          fields: payload.initiator.project_id
-        target_typeURI:
-          fields: payload.target.typeURI
-        target_id:
-          fields: payload.target.id
-        target_action:
-          fields: payload.target.action
-        target_metadata_path:
-          fields: payload.target.metadata.path
-        target_metadata_version:
-          fields: payload.target.metadata.version
-        target_metadata_container:
-          fields: payload.target.metadata.container
-        target_metadata_object:
-          fields: payload.target.metadata.object
-        observer_id:
-          fields: payload.observer.id
-    - event_type: ['network.*', 'subnet.*', 'port.*', 'router.*', 'floatingip.*', 'pool.*', 'vip.*', 'member.*', 'health_monitor.*', 'healthmonitor.*', 'listener.*', 'loadbalancer.*', 'firewall.*', 'firewall_policy.*', 'firewall_rule.*', 'vpnservice.*', 'ipsecpolicy.*', 'ikepolicy.*', 'ipsec_site_connection.*']
-      traits: &network_traits
-        user_id:
-          fields: _context_user_id
-        project_id:
-          fields: _context_tenant_id
-    - event_type: network.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.network.id', 'payload.id']
-    - event_type: subnet.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.subnet.id', 'payload.id']
-    - event_type: port.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.port.id', 'payload.id']
-    - event_type: router.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.router.id', 'payload.id']
-    - event_type: floatingip.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.floatingip.id', 'payload.id']
-    - event_type: pool.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.pool.id', 'payload.id']
-    - event_type: vip.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.vip.id', 'payload.id']
-    - event_type: member.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.member.id', 'payload.id']
-    - event_type: health_monitor.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.health_monitor.id', 'payload.id']
-    - event_type: healthmonitor.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.healthmonitor.id', 'payload.id']
-    - event_type: listener.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.listener.id', 'payload.id']
-    - event_type: loadbalancer.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.loadbalancer.id', 'payload.id']
-    - event_type: firewall.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.firewall.id', 'payload.id']
-    - event_type: firewall_policy.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.firewall_policy.id', 'payload.id']
-    - event_type: firewall_rule.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.firewall_rule.id', 'payload.id']
-    - event_type: vpnservice.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.vpnservice.id', 'payload.id']
-    - event_type: ipsecpolicy.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.ipsecpolicy.id', 'payload.id']
-    - event_type: ikepolicy.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.ikepolicy.id', 'payload.id']
-    - event_type: ipsec_site_connection.*
-      traits:
-        <<: *network_traits
-        resource_id:
-          fields: ['payload.ipsec_site_connection.id', 'payload.id']
-    - event_type: '*http.*'
-      traits: &http_audit
-        project_id:
-          fields: payload.initiator.project_id
-        user_id:
-          fields: payload.initiator.id
-        typeURI:
-          fields: payload.typeURI
-        eventType:
-          fields: payload.eventType
-        action:
-          fields: payload.action
-        outcome:
-          fields: payload.outcome
-        id:
-          fields: payload.id
-        eventTime:
-          fields: payload.eventTime
-        requestPath:
-          fields: payload.requestPath
-        observer_id:
-          fields: payload.observer.id
-        target_id:
-          fields: payload.target.id
-        target_typeURI:
-          fields: payload.target.typeURI
-        target_name:
-          fields: payload.target.name
-        initiator_typeURI:
-          fields: payload.initiator.typeURI
-        initiator_id:
-          fields: payload.initiator.id
-        initiator_name:
-          fields: payload.initiator.name
-        initiator_host_address:
-          fields: payload.initiator.host.address
-    - event_type: '*http.response'
-      traits:
-        <<: *http_audit
-        reason_code:
-          fields: payload.reason.reasonCode
-    - event_type: ['dns.domain.create', 'dns.domain.update', 'dns.domain.delete']
-      traits: &dns_domain_traits
-        status:
-          fields: payload.status
-        retry:
-          fields: payload.retry
-        description:
-          fields: payload.description
-        expire:
-          fields: payload.expire
-        email:
-          fields: payload.email
-        ttl:
-          fields: payload.ttl
-        action:
-          fields: payload.action
-        name:
-          fields: payload.name
-        resource_id:
-          fields: payload.id
-        created_at:
-          fields: payload.created_at
-        updated_at:
-          fields: payload.updated_at
-        version:
-          fields: payload.version
-        parent_domain_id:
-          fields: parent_domain_id
-        serial:
-          fields: payload.serial
-    - event_type: dns.domain.exists
-      traits:
-        <<: *dns_domain_traits
-        audit_period_beginning:
-          type: datetime
-          fields: payload.audit_period_beginning
-        audit_period_ending:
-          type: datetime
-          fields: payload.audit_period_ending
-    - event_type: trove.*
-      traits: &trove_base_traits
-        instance_type:
-          fields: payload.instance_type
-        user_id:
-          fields: payload.user_id
-        resource_id:
-          fields: payload.instance_id
-        instance_type_id:
-          fields: payload.instance_type_id
-        launched_at:
-          type: datetime
-          fields: payload.launched_at
-        instance_name:
-          fields: payload.instance_name
-        state:
-          fields: payload.state
-        nova_instance_id:
-          fields: payload.nova_instance_id
-        service_id:
-          fields: payload.service_id
-        created_at:
-          type: datetime
-          fields: payload.created_at
-        region:
-          fields: payload.region
-    - event_type: ['trove.instance.create', 'trove.instance.modify_volume', 'trove.instance.modify_flavor', 'trove.instance.delete']
-      traits: &trove_common_traits
-        name:
-          fields: payload.name
-        availability_zone:
-          fields: payload.availability_zone
-        instance_size:
-          type: int
-          fields: payload.instance_size
-        volume_size:
-          type: int
-          fields: payload.volume_size
-        nova_volume_id:
-          fields: payload.nova_volume_id
-    - event_type: trove.instance.create
-      traits:
-        <<: [*trove_base_traits, *trove_common_traits]
-    - event_type: trove.instance.modify_volume
-      traits:
-        <<: [*trove_base_traits, *trove_common_traits]
-        old_volume_size:
-          type: int
-          fields: payload.old_volume_size
-        modify_at:
-          type: datetime
-          fields: payload.modify_at
-    - event_type: trove.instance.modify_flavor
-      traits:
-        <<: [*trove_base_traits, *trove_common_traits]
-        old_instance_size:
-          type: int
-          fields: payload.old_instance_size
-        modify_at:
-          type: datetime
-          fields: payload.modify_at
-    - event_type: trove.instance.delete
-      traits:
-        <<: [*trove_base_traits, *trove_common_traits]
-        deleted_at:
-          type: datetime
-          fields: payload.deleted_at
-    - event_type: trove.instance.exists
-      traits:
-        <<: *trove_base_traits
-        display_name:
-          fields: payload.display_name
-        audit_period_beginning:
-          type: datetime
-          fields: payload.audit_period_beginning
-        audit_period_ending:
-          type: datetime
-          fields: payload.audit_period_ending
-    - event_type: profiler.*
-      traits:
-        project:
-          fields: payload.project
-        service:
-          fields: payload.service
-        name:
-          fields: payload.name
-        base_id:
-          fields: payload.base_id
-        trace_id:
-          fields: payload.trace_id
-        parent_id:
-          fields: payload.parent_id
-        timestamp:
-          fields: payload.timestamp
-        host:
-          fields: payload.info.host
-        path:
-          fields: payload.info.request.path
-        query:
-          fields: payload.info.request.query
-        method:
-          fields: payload.info.request.method
-        scheme:
-          fields: payload.info.request.scheme
-        db.statement:
-          fields: payload.info.db.statement
-        db.params:
-          fields: payload.info.db.params
-    - event_type: 'magnum.bay.*'
-      traits: &magnum_bay_crud
-        id:
-          fields: payload.id
-        typeURI:
-          fields: payload.typeURI
-        eventType:
-          fields: payload.eventType
-        eventTime:
-          fields: payload.eventTime
-        action:
-          fields: payload.action
-        outcome:
-          fields: payload.outcome
-        initiator_id:
-          fields: payload.initiator.id
-        initiator_typeURI:
-          fields: payload.initiator.typeURI
-        initiator_name:
-          fields: payload.initiator.name
-        initiator_host_agent:
-          fields: payload.initiator.host.agent
-        initiator_host_address:
-          fields: payload.initiator.host.address
-        target_id:
-          fields: payload.target.id
-        target_typeURI:
-          fields: payload.target.typeURI
-        observer_id:
-          fields: payload.observer.id
-        observer_typeURI:
-          fields: payload.observer.typeURI
-  # Krateo blueprint divergence (#294): publish only to gnocchi. Upstream also listed notifier://, which sends each event
-  # back onto ceilometer's own vhost as topic `event` (queue event.sample), and nothing in this blueprint consumes it
-  # (its consumers, the collector and panko, are retired): the queue grew without bound (GKE 2026-11-17, 954 -> 1062
-  # messages in 10 minutes). hack/validate-ceilometer-publishers.py requires every publisher to have a consumer.
+  - event_type: 'compute.instance.*'
+    traits:
+      tenant_id:
+        fields: payload.tenant_id
+      user_id:
+        fields: payload.user_id
+      instance_id:
+        fields: payload.instance_id
+      display_name:
+        fields: payload.display_name
+      resource_id:
+        fields: payload.instance_id
+      cell_name:
+        fields: payload.cell_name
+      host:
+        fields: publisher_id.`split(., 1, 1)`
+      service:
+        fields: publisher_id.`split(., 0, -1)`
+      memory_mb:
+        type: int
+        fields: payload.memory_mb
+      disk_gb:
+        type: int
+        fields: payload.disk_gb
+      root_gb:
+        type: int
+        fields: payload.root_gb
+      ephemeral_gb:
+        type: int
+        fields: payload.ephemeral_gb
+      vcpus:
+        type: int
+        fields: payload.vcpus
+      instance_type_id:
+        fields: payload.instance_type_id
+      instance_flavor_id:
+        fields: payload.instance_flavor_id
+      instance_type:
+        fields: payload.instance_type
+      state:
+        fields: payload.state
+      os_architecture:
+        fields: payload.image_meta.'org.openstack__1__architecture'
+      os_version:
+        fields: payload.image_meta.'org.openstack__1__os_version'
+      os_distro:
+        fields: payload.image_meta.'org.openstack__1__os_distro'
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+  - event_type: compute.instance.create.end
+    traits:
+      availability_zone:
+        fields: payload.availability_zone
+      tenant_id:
+        fields: payload.tenant_id
+      user_id:
+        fields: payload.user_id
+      instance_id:
+        fields: payload.instance_id
+      display_name:
+        fields: payload.display_name
+      resource_id:
+        fields: payload.instance_id
+      cell_name:
+        fields: payload.cell_name
+      host:
+        fields: publisher_id.`split(., 1, 1)`
+      service:
+        fields: publisher_id.`split(., 0, -1)`
+      memory_mb:
+        type: int
+        fields: payload.memory_mb
+      disk_gb:
+        type: int
+        fields: payload.disk_gb
+      root_gb:
+        type: int
+        fields: payload.root_gb
+      ephemeral_gb:
+        type: int
+        fields: payload.ephemeral_gb
+      vcpus:
+        type: int
+        fields: payload.vcpus
+      instance_type_id:
+        fields: payload.instance_type_id
+      instance_flavor_id:
+        fields: payload.instance_flavor_id
+      instance_type:
+        fields: payload.instance_type
+      state:
+        fields: payload.state
+      os_architecture:
+        fields: payload.image_meta.'org.openstack__1__architecture'
+      os_version:
+        fields: payload.image_meta.'org.openstack__1__os_version'
+      os_distro:
+        fields: payload.image_meta.'org.openstack__1__os_distro'
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+  - event_type: compute.instance.update
+    traits:
+      old_state:
+        fields: payload.old_state
+      tenant_id:
+        fields: payload.tenant_id
+      user_id:
+        fields: payload.user_id
+      instance_id:
+        fields: payload.instance_id
+      display_name:
+        fields: payload.display_name
+      resource_id:
+        fields: payload.instance_id
+      cell_name:
+        fields: payload.cell_name
+      host:
+        fields: publisher_id.`split(., 1, 1)`
+      service:
+        fields: publisher_id.`split(., 0, -1)`
+      memory_mb:
+        type: int
+        fields: payload.memory_mb
+      disk_gb:
+        type: int
+        fields: payload.disk_gb
+      root_gb:
+        type: int
+        fields: payload.root_gb
+      ephemeral_gb:
+        type: int
+        fields: payload.ephemeral_gb
+      vcpus:
+        type: int
+        fields: payload.vcpus
+      instance_type_id:
+        fields: payload.instance_type_id
+      instance_flavor_id:
+        fields: payload.instance_flavor_id
+      instance_type:
+        fields: payload.instance_type
+      state:
+        fields: payload.state
+      os_architecture:
+        fields: payload.image_meta.'org.openstack__1__architecture'
+      os_version:
+        fields: payload.image_meta.'org.openstack__1__os_version'
+      os_distro:
+        fields: payload.image_meta.'org.openstack__1__os_distro'
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+  - event_type: compute.instance.exists
+    traits:
+      audit_period_beginning:
+        type: datetime
+        fields: payload.audit_period_beginning
+      audit_period_ending:
+        type: datetime
+        fields: payload.audit_period_ending
+      tenant_id:
+        fields: payload.tenant_id
+      user_id:
+        fields: payload.user_id
+      instance_id:
+        fields: payload.instance_id
+      display_name:
+        fields: payload.display_name
+      resource_id:
+        fields: payload.instance_id
+      cell_name:
+        fields: payload.cell_name
+      host:
+        fields: publisher_id.`split(., 1, 1)`
+      service:
+        fields: publisher_id.`split(., 0, -1)`
+      memory_mb:
+        type: int
+        fields: payload.memory_mb
+      disk_gb:
+        type: int
+        fields: payload.disk_gb
+      root_gb:
+        type: int
+        fields: payload.root_gb
+      ephemeral_gb:
+        type: int
+        fields: payload.ephemeral_gb
+      vcpus:
+        type: int
+        fields: payload.vcpus
+      instance_type_id:
+        fields: payload.instance_type_id
+      instance_flavor_id:
+        fields: payload.instance_flavor_id
+      instance_type:
+        fields: payload.instance_type
+      state:
+        fields: payload.state
+      os_architecture:
+        fields: payload.image_meta.'org.openstack__1__architecture'
+      os_version:
+        fields: payload.image_meta.'org.openstack__1__os_version'
+      os_distro:
+        fields: payload.image_meta.'org.openstack__1__os_distro'
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+  - event_type:
+    - 'volume.exists'
+    - 'volume.retype'
+    - 'volume.create.*'
+    - 'volume.delete.*'
+    - 'volume.resize.*'
+    - 'volume.attach.*'
+    - 'volume.detach.*'
+    - 'volume.update.*'
+    - 'snapshot.exists'
+    - 'snapshot.create.*'
+    - 'snapshot.delete.*'
+    - 'snapshot.update.*'
+    - 'volume.transfer.accept.end'
+    - 'snapshot.transfer.accept.end'
+    traits:
+      user_id:
+        fields: payload.user_id
+      project_id:
+        fields: payload.tenant_id
+      availability_zone:
+        fields: payload.availability_zone
+      display_name:
+        fields: payload.display_name
+      replication_status:
+        fields: payload.replication_status
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      image_id:
+        fields: payload.glance_metadata[?key=image_id].value
+      instance_id:
+        fields: payload.volume_attachment[0].server_id
+  - event_type:
+    - 'volume.transfer.*'
+    - 'volume.exists'
+    - 'volume.retype'
+    - 'volume.create.*'
+    - 'volume.delete.*'
+    - 'volume.resize.*'
+    - 'volume.attach.*'
+    - 'volume.detach.*'
+    - 'volume.update.*'
+    - 'snapshot.transfer.accept.end'
+    traits:
+      resource_id:
+        fields: payload.volume_id
+      host:
+        fields: payload.host
+      size:
+        type: int
+        fields: payload.size
+      type:
+        fields: payload.volume_type
+      replication_status:
+        fields: payload.replication_status
+      user_id:
+        fields: payload.user_id
+      project_id:
+        fields: payload.tenant_id
+      availability_zone:
+        fields: payload.availability_zone
+      display_name:
+        fields: payload.display_name
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      image_id:
+        fields: payload.glance_metadata[?key=image_id].value
+      instance_id:
+        fields: payload.volume_attachment[0].server_id
+  - event_type:
+    - 'snapshot.transfer.accept.end'
+    traits:
+      resource_id:
+        fields: payload.snapshot_id
+      project_id:
+        fields: payload.tenant_id
+      user_id:
+        fields: payload.user_id
+      availability_zone:
+        fields: payload.availability_zone
+      display_name:
+        fields: payload.display_name
+      replication_status:
+        fields: payload.replication_status
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      image_id:
+        fields: payload.glance_metadata[?key=image_id].value
+      instance_id:
+        fields: payload.volume_attachment[0].server_id
+  - event_type:
+    - 'share.create.*'
+    - 'share.delete.*'
+    - 'share.extend.*'
+    - 'share.shrink.*'
+    traits:
+      share_id:
+        fields: payload.share_id
+      user_id:
+        fields: payload.user_id
+      project_id:
+        fields: payload.tenant_id
+      snapshot_id:
+        fields: payload.snapshot_id
+      availability_zone:
+        fields: payload.availability_zone
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      share_group_id:
+        fields: payload.share_group_id
+      size:
+        type: int
+        fields: payload.size
+      name:
+        fields: payload.name
+      proto:
+        fields: payload.proto
+      is_public:
+        fields: payload.is_public
+      description:
+        fields: payload.description
+      host:
+        fields: payload.host
+  - event_type:
+    - 'snapshot.exists'
+    - 'snapshot.create.*'
+    - 'snapshot.delete.*'
+    - 'snapshot.update.*'
+    traits:
+      resource_id:
+        fields: payload.snapshot_id
+      volume_id:
+        fields: payload.volume_id
+      user_id:
+        fields: payload.user_id
+      project_id:
+        fields: payload.tenant_id
+      availability_zone:
+        fields: payload.availability_zone
+      display_name:
+        fields: payload.display_name
+      replication_status:
+        fields: payload.replication_status
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      image_id:
+        fields: payload.glance_metadata[?key=image_id].value
+      instance_id:
+        fields: payload.volume_attachment[0].server_id
+  - event_type:
+    - 'image_volume_cache.*'
+    traits:
+      image_id:
+        fields: payload.image_id
+      host:
+        fields: payload.host
+  - event_type:
+    - 'image.create'
+    - 'image.update'
+    - 'image.upload'
+    - 'image.delete'
+    traits:
+      project_id:
+        fields: payload.owner
+      resource_id:
+        fields: payload.id
+      name:
+        fields: payload.name
+      status:
+        fields: payload.status
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      user_id:
+        fields: payload.owner
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+      size:
+        type: int
+        fields: payload.size
+  - event_type: image.send
+    traits:
+      receiver_project:
+        fields: payload.receiver_tenant_id
+      receiver_user:
+        fields: payload.receiver_user_id
+      user_id:
+        fields: payload.owner_id
+      image_id:
+        fields: payload.image_id
+      destination_ip:
+        fields: payload.destination_ip
+      bytes_sent:
+        type: int
+        fields: payload.bytes_sent
+  - event_type: orchestration.stack.*
+    traits:
+      project_id:
+        fields: payload.tenant_id
+      user_id:
+        fields:
+        - 'ctxt.trustor_user_id'
+        - 'ctxt.user_id'
+      resource_id:
+        fields: payload.stack_identity
+      name:
+        fields: payload.name
+  - event_type:
+    - 'identity.user.*'
+    - 'identity.project.*'
+    - 'identity.group.*'
+    - 'identity.role.*'
+    - 'identity.OS-TRUST:trust.*'
+    - 'identity.region.*'
+    - 'identity.service.*'
+    - 'identity.endpoint.*'
+    - 'identity.policy.*'
+    traits:
+      resource_id:
+        fields: payload.resource_info
+      initiator_id:
+        fields: payload.initiator.id
+      project_id:
+        fields: payload.initiator.project_id
+      domain_id:
+        fields: payload.initiator.domain_id
+  - event_type: identity.role_assignment.*
+    traits:
+      role:
+        fields: payload.role
+      group:
+        fields: payload.group
+      domain:
+        fields: payload.domain
+      user:
+        fields: payload.user
+      project:
+        fields: payload.project
+  - event_type: identity.authenticate
+    traits:
+      typeURI:
+        fields: payload.typeURI
+      id:
+        fields: payload.id
+      action:
+        fields: payload.action
+      eventType:
+        fields: payload.eventType
+      eventTime:
+        type: datetime
+        fields: payload.eventTime
+      outcome:
+        fields: payload.outcome
+      initiator_typeURI:
+        fields: payload.initiator.typeURI
+      initiator_id:
+        fields: payload.initiator.id
+      initiator_name:
+        fields: payload.initiator.name
+      initiator_host_agent:
+        fields: payload.initiator.host.agent
+      initiator_host_addr:
+        fields: payload.initiator.host.address
+      target_typeURI:
+        fields: payload.target.typeURI
+      target_id:
+        fields: payload.target.id
+      observer_typeURI:
+        fields: payload.observer.typeURI
+      observer_id:
+        fields: payload.observer.id
+  - event_type: objectstore.http.request
+    traits:
+      typeURI:
+        fields: payload.typeURI
+      id:
+        fields: payload.id
+      action:
+        fields: payload.action
+      eventType:
+        fields: payload.eventType
+      eventTime:
+        type: datetime
+        fields: payload.eventTime
+      outcome:
+        fields: payload.outcome
+      initiator_typeURI:
+        fields: payload.initiator.typeURI
+      initiator_id:
+        fields: payload.initiator.id
+      initiator_project_id:
+        fields: payload.initiator.project_id
+      target_typeURI:
+        fields: payload.target.typeURI
+      target_id:
+        fields: payload.target.id
+      target_action:
+        fields: payload.target.action
+      target_metadata_path:
+        fields: payload.target.metadata.path
+      target_metadata_version:
+        fields: payload.target.metadata.version
+      target_metadata_container:
+        fields: payload.target.metadata.container
+      target_metadata_object:
+        fields: payload.target.metadata.object
+      observer_id:
+        fields: payload.observer.id
+  - event_type:
+    - 'network.*'
+    - 'subnet.*'
+    - 'port.*'
+    - 'router.*'
+    - 'floatingip.*'
+    - 'firewall.*'
+    - 'firewall_policy.*'
+    - 'firewall_rule.*'
+    - 'vpnservice.*'
+    - 'ipsecpolicy.*'
+    - 'ikepolicy.*'
+    - 'ipsec_site_connection.*'
+    traits:
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: network.*
+    traits:
+      name:
+        fields: payload.network.name
+      resource_id:
+        fields:
+        - 'payload.network.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: subnet.*
+    traits:
+      name:
+        fields: payload.subnet.name
+      resource_id:
+        fields:
+        - 'payload.subnet.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: port.*
+    traits:
+      name:
+        fields: payload.port.name
+      resource_id:
+        fields:
+        - 'payload.port.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: router.*
+    traits:
+      name:
+        fields: payload.router.name
+      resource_id:
+        fields:
+        - 'payload.router.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: floatingip.*
+    traits:
+      resource_id:
+        fields:
+        - 'payload.floatingip.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: firewall.*
+    traits:
+      name:
+        fields: payload.firewall.name
+      resource_id:
+        fields:
+        - 'payload.firewall.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: firewall_policy.*
+    traits:
+      name:
+        fields: payload.firewall_policy.name
+      resource_id:
+        fields:
+        - 'payload.firewall_policy.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: firewall_rule.*
+    traits:
+      name:
+        fields: payload.firewall_rule.name
+      resource_id:
+        fields:
+        - 'payload.firewall_rule.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: vpnservice.*
+    traits:
+      name:
+        fields: payload.vpnservice.name
+      resource_id:
+        fields:
+        - 'payload.vpnservice.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: ipsecpolicy.*
+    traits:
+      name:
+        fields: payload.ipsecpolicy.name
+      resource_id:
+        fields:
+        - 'payload.ipsecpolicy.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: ikepolicy.*
+    traits:
+      name:
+        fields: payload.ikepolicy.name
+      resource_id:
+        fields:
+        - 'payload.ikepolicy.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: ipsec_site_connection.*
+    traits:
+      resource_id:
+        fields:
+        - 'payload.ipsec_site_connection.id'
+        - 'payload.id'
+      user_id:
+        fields: ctxt.user_id
+      project_id:
+        fields: ctxt.tenant_id
+  - event_type: '*http.*'
+    traits:
+      project_id:
+        fields: payload.initiator.project_id
+      user_id:
+        fields: payload.initiator.id
+      typeURI:
+        fields: payload.typeURI
+      eventType:
+        fields: payload.eventType
+      action:
+        fields: payload.action
+      outcome:
+        fields: payload.outcome
+      id:
+        fields: payload.id
+      eventTime:
+        type: datetime
+        fields: payload.eventTime
+      requestPath:
+        fields: payload.requestPath
+      observer_id:
+        fields: payload.observer.id
+      target_id:
+        fields: payload.target.id
+      target_typeURI:
+        fields: payload.target.typeURI
+      target_name:
+        fields: payload.target.name
+      initiator_typeURI:
+        fields: payload.initiator.typeURI
+      initiator_id:
+        fields: payload.initiator.id
+      initiator_name:
+        fields: payload.initiator.name
+      initiator_host_address:
+        fields: payload.initiator.host.address
+  - event_type: '*http.response'
+    traits:
+      reason_code:
+        fields: payload.reason.reasonCode
+      project_id:
+        fields: payload.initiator.project_id
+      user_id:
+        fields: payload.initiator.id
+      typeURI:
+        fields: payload.typeURI
+      eventType:
+        fields: payload.eventType
+      action:
+        fields: payload.action
+      outcome:
+        fields: payload.outcome
+      id:
+        fields: payload.id
+      eventTime:
+        type: datetime
+        fields: payload.eventTime
+      requestPath:
+        fields: payload.requestPath
+      observer_id:
+        fields: payload.observer.id
+      target_id:
+        fields: payload.target.id
+      target_typeURI:
+        fields: payload.target.typeURI
+      target_name:
+        fields: payload.target.name
+      initiator_typeURI:
+        fields: payload.initiator.typeURI
+      initiator_id:
+        fields: payload.initiator.id
+      initiator_name:
+        fields: payload.initiator.name
+      initiator_host_address:
+        fields: payload.initiator.host.address
+  - event_type:
+    - 'dns.domain.create'
+    - 'dns.domain.update'
+    - 'dns.domain.delete'
+    traits:
+      status:
+        fields: payload.status
+      retry:
+        fields: payload.retry
+      description:
+        fields: payload.description
+      expire:
+        fields: payload.expire
+      email:
+        fields: payload.email
+      ttl:
+        fields: payload.ttl
+      action:
+        fields: payload.action
+      name:
+        fields: payload.name
+      resource_id:
+        fields: payload.id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      updated_at:
+        type: datetime
+        fields: payload.updated_at
+      version:
+        fields: payload.version
+      parent_domain_id:
+        fields: parent_domain_id
+      serial:
+        fields: payload.serial
+  - event_type: dns.domain.exists
+    traits:
+      audit_period_beginning:
+        type: datetime
+        fields: payload.audit_period_beginning
+      audit_period_ending:
+        type: datetime
+        fields: payload.audit_period_ending
+      status:
+        fields: payload.status
+      retry:
+        fields: payload.retry
+      description:
+        fields: payload.description
+      expire:
+        fields: payload.expire
+      email:
+        fields: payload.email
+      ttl:
+        fields: payload.ttl
+      action:
+        fields: payload.action
+      name:
+        fields: payload.name
+      resource_id:
+        fields: payload.id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      updated_at:
+        type: datetime
+        fields: payload.updated_at
+      version:
+        fields: payload.version
+      parent_domain_id:
+        fields: parent_domain_id
+      serial:
+        fields: payload.serial
+  - event_type:
+    - 'dns.zone.create'
+    - 'dns.zone.update'
+    - 'dns.zone.delete'
+    traits:
+      resource_id:
+        fields: payload.id
+      project_id:
+        fields: payload.tenant_id
+      name:
+        fields: payload.name
+      description:
+        fields: payload.description
+      action:
+        fields: payload.action
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      email:
+        fields: payload.email
+      expire:
+        fields: payload.expire
+      pool_id:
+        fields: payload.pool_id
+      refresh:
+        fields: payload.refresh
+      retry:
+        fields: payload.retry
+      serial:
+        fields: payload.serial
+      status:
+        fields: payload.status
+      ttl:
+        fields: payload.ttl
+      type:
+        fields: payload.type
+      updated_at:
+        type: datetime
+        fields: payload.updated_at
+      version:
+        fields: payload.version
+  - event_type: dns.zone.exists
+    traits:
+      audit_period_beginning:
+        type: datetime
+        fields: payload.audit_period_beginning
+      audit_period_ending:
+        type: datetime
+        fields: payload.audit_period_ending
+      resource_id:
+        fields: payload.id
+      project_id:
+        fields: payload.tenant_id
+      name:
+        fields: payload.name
+      description:
+        fields: payload.description
+      action:
+        fields: payload.action
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      email:
+        fields: payload.email
+      expire:
+        fields: payload.expire
+      pool_id:
+        fields: payload.pool_id
+      refresh:
+        fields: payload.refresh
+      retry:
+        fields: payload.retry
+      serial:
+        fields: payload.serial
+      status:
+        fields: payload.status
+      ttl:
+        fields: payload.ttl
+      type:
+        fields: payload.type
+      updated_at:
+        type: datetime
+        fields: payload.updated_at
+      version:
+        fields: payload.version
+  - event_type: trove.*
+    traits:
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+  - event_type:
+    - 'trove.instance.create'
+    - 'trove.instance.modify_volume'
+    - 'trove.instance.modify_flavor'
+    - 'trove.instance.delete'
+    traits:
+      name:
+        fields: payload.name
+      availability_zone:
+        fields: payload.availability_zone
+      instance_size:
+        type: int
+        fields: payload.instance_size
+      volume_size:
+        type: int
+        fields: payload.volume_size
+      nova_volume_id:
+        fields: payload.nova_volume_id
+  - event_type: trove.instance.create
+    traits:
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+      name:
+        fields: payload.name
+      availability_zone:
+        fields: payload.availability_zone
+      instance_size:
+        type: int
+        fields: payload.instance_size
+      volume_size:
+        type: int
+        fields: payload.volume_size
+      nova_volume_id:
+        fields: payload.nova_volume_id
+  - event_type: trove.instance.modify_volume
+    traits:
+      old_volume_size:
+        type: int
+        fields: payload.old_volume_size
+      modify_at:
+        type: datetime
+        fields: payload.modify_at
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+      name:
+        fields: payload.name
+      availability_zone:
+        fields: payload.availability_zone
+      instance_size:
+        type: int
+        fields: payload.instance_size
+      volume_size:
+        type: int
+        fields: payload.volume_size
+      nova_volume_id:
+        fields: payload.nova_volume_id
+  - event_type: trove.instance.modify_flavor
+    traits:
+      old_instance_size:
+        type: int
+        fields: payload.old_instance_size
+      modify_at:
+        type: datetime
+        fields: payload.modify_at
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+      name:
+        fields: payload.name
+      availability_zone:
+        fields: payload.availability_zone
+      instance_size:
+        type: int
+        fields: payload.instance_size
+      volume_size:
+        type: int
+        fields: payload.volume_size
+      nova_volume_id:
+        fields: payload.nova_volume_id
+  - event_type: trove.instance.delete
+    traits:
+      deleted_at:
+        type: datetime
+        fields: payload.deleted_at
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+      name:
+        fields: payload.name
+      availability_zone:
+        fields: payload.availability_zone
+      instance_size:
+        type: int
+        fields: payload.instance_size
+      volume_size:
+        type: int
+        fields: payload.volume_size
+      nova_volume_id:
+        fields: payload.nova_volume_id
+  - event_type: trove.instance.exists
+    traits:
+      display_name:
+        fields: payload.display_name
+      audit_period_beginning:
+        type: datetime
+        fields: payload.audit_period_beginning
+      audit_period_ending:
+        type: datetime
+        fields: payload.audit_period_ending
+      instance_type:
+        fields: payload.instance_type
+      user_id:
+        fields: payload.user_id
+      resource_id:
+        fields: payload.instance_id
+      instance_type_id:
+        fields: payload.instance_type_id
+      launched_at:
+        type: datetime
+        fields: payload.launched_at
+      instance_name:
+        fields: payload.instance_name
+      state:
+        fields: payload.state
+      nova_instance_id:
+        fields: payload.nova_instance_id
+      service_id:
+        fields: payload.service_id
+      created_at:
+        type: datetime
+        fields: payload.created_at
+      region:
+        fields: payload.region
+  - event_type: profiler.*
+    traits:
+      project:
+        fields: payload.project
+      service:
+        fields: payload.service
+      name:
+        fields: payload.name
+      base_id:
+        fields: payload.base_id
+      trace_id:
+        fields: payload.trace_id
+      parent_id:
+        fields: payload.parent_id
+      timestamp:
+        type: datetime
+        fields: payload.timestamp
+      host:
+        fields: payload.info.host
+      path:
+        fields: payload.info.request.path
+      query:
+        fields: payload.info.request.query
+      method:
+        fields: payload.info.request.method
+      scheme:
+        fields: payload.info.request.scheme
+      db.statement:
+        fields: payload.info.db.statement
+      db.params:
+        fields: payload.info.db.params
+  - event_type: 'magnum.cluster.*'
+    traits:
+      id:
+        fields: payload.id
+      typeURI:
+        fields: payload.typeURI
+      eventType:
+        fields: payload.eventType
+      eventTime:
+        type: datetime
+        fields: payload.eventTime
+      action:
+        fields: payload.action
+      outcome:
+        fields: payload.outcome
+      initiator_id:
+        fields: payload.initiator.id
+      initiator_typeURI:
+        fields: payload.initiator.typeURI
+      initiator_name:
+        fields: payload.initiator.name
+      initiator_host_agent:
+        fields: payload.initiator.host.agent
+      initiator_host_address:
+        fields: payload.initiator.host.address
+      target_id:
+        fields: payload.target.id
+      target_typeURI:
+        fields: payload.target.typeURI
+      observer_id:
+        fields: payload.observer.id
+      observer_typeURI:
+        fields: payload.observer.typeURI
+  - event_type: 'octavia.loadbalancer.*'
+    traits:
+      resource_id:
+        fields: payload.loadbalancer_id
+      project_id:
+        fields: payload.project_id
+      name:
+        fields: payload.name
+      description:
+        fields: payload.description
+      admin_state_up:
+        fields: payload.admin_state_up
+      availability_zone:
+        fields: payload.availability_zone
+      vip_address:
+        fields: payload.vip_address
+      vip_network_id:
+        fields: payload.vip_network_id
+      vip_port_id:
+        fields: payload.vip_port_id
+      vip_qos_policy_id:
+        fields: payload.vip_qos_policy_id
+      vip_subnet_id:
+        fields: payload.vip_subnet_id
+  - event_type: 'alarm.*'
+    traits:
+      id:
+        fields: payload.alarm_id
+      user_id:
+        fields: payload.user_id
+      project_id:
+        fields: payload.project_id
+      on_behalf_of:
+        fields: payload.on_behalf_of
+      severity:
+        fields: payload.severity
+      detail:
+        fields: payload.detail
+      type:
+        fields: payload.type
   event_pipeline:
     sinks:
-      - name: event_sink
-        publishers:
-          - gnocchi://
+    - name: event_sink
+      publishers:
+      - gnocchi://
     sources:
-      - events:
-          - '*'
-        name: event_source
-        sinks:
-          - event_sink
+    - events:
+      - '*'
+      name: event_source
+      sinks:
+      - event_sink
   gnocchi_resources:
     archive_policy_default: ceilometer-low
     archive_policies:
@@ -713,194 +1385,299 @@ conf:
         definition:
           - granularity: 5 minutes
             timespan: 30 days
+      # As in ceilometer's own file. The cumulative meters below use it; upstream's chart names it and defines it nowhere, and
+      # gnocchi refuses a whole batch of measures that names an unknown policy. cloudkitty reads mean, watcher rate:mean.
+      - name: ceilometer-low-rate
+        aggregation_methods:
+          - mean
+          - rate:mean
+        back_window: 0
+        definition:
+          - granularity: 5 minutes
+            timespan: 30 days
     resources:
-      - metrics:
-          - identity.authenticate.success
-          - identity.authenticate.pending
-          - identity.authenticate.failure
-          - identity.user.created
-          - identity.user.deleted
-          - identity.user.updated
-          - identity.group.created
-          - identity.group.deleted
-          - identity.group.updated
-          - identity.role.created
-          - identity.role.deleted
-          - identity.role.updated
-          - identity.project.created
-          - identity.project.deleted
-          - identity.project.updated
-          - identity.trust.created
-          - identity.trust.deleted
-          - identity.role_assignment.created
-          - identity.role_assignment.deleted
-        resource_type: identity
-      - metrics:
-          - radosgw.objects
-          - radosgw.objects.size
-          - radosgw.objects.containers
-          - radosgw.api.request
-          - radosgw.containers.objects
-          - radosgw.containers.objects.size
-        resource_type: ceph_account
-      - attributes:
-          created_at: resource_metadata.created_at
-          deleted_at: resource_metadata.deleted_at
-          display_name: resource_metadata.display_name
-          # flavor_id and flavor_name as upstream 2026.1: gnocchi's resource type "instance" requires both, and a
-          # notification sample carries them under exactly these names. Without them gnocchi refuses every VM.
-          flavor_id: resource_metadata.(instance_flavor_id|(flavor.id)|flavor_id)
-          flavor_name: resource_metadata.(instance_type|(flavor.name)|flavor_name)
+      - resource_type: identity
+        metrics:
+          identity.authenticate.success: null
+          identity.authenticate.pending: null
+          identity.authenticate.failure: null
+          identity.user.created: null
+          identity.user.deleted: null
+          identity.user.updated: null
+          identity.group.created: null
+          identity.group.deleted: null
+          identity.group.updated: null
+          identity.role.created: null
+          identity.role.deleted: null
+          identity.role.updated: null
+          identity.project.created: null
+          identity.project.deleted: null
+          identity.project.updated: null
+          identity.trust.created: null
+          identity.trust.deleted: null
+          identity.role_assignment.created: null
+          identity.role_assignment.deleted: null
+      - resource_type: ceph_account
+        metrics:
+          radosgw.objects: null
+          radosgw.objects.size: null
+          radosgw.objects.containers: null
+          radosgw.api.request: null
+          radosgw.containers.objects: null
+          radosgw.containers.objects.size: null
+      - resource_type: instance
+        metrics:
+          memory: null
+          memory.available: null
+          memory.usage: null
+          memory.resident: null
+          memory.swap.in: null
+          memory.swap.out: null
+          vcpus: null
+          power.state: null
+          cpu:
+            archive_policy_name: ceilometer-low-rate
+          disk.root.size: null
+          disk.ephemeral.size: null
+          disk.latency: null
+          disk.iops: null
+          disk.capacity: null
+          disk.allocation: null
+          disk.usage: null
+          compute.instance.booting.time: null
+          perf.cpu.cycles: null
+          perf.instructions: null
+          perf.cache.references: null
+          perf.cache.misses: null
+        attributes:
           host: resource_metadata.(instance_host|host)
           image_ref: resource_metadata.image_ref
           launched_at: resource_metadata.launched_at
+          created_at: resource_metadata.created_at
+          deleted_at: resource_metadata.deleted_at
+          display_name: resource_metadata.display_name
+          flavor_id: resource_metadata.(instance_flavor_id|(flavor.id)|flavor_id)
+          flavor_name: resource_metadata.(instance_type|(flavor.name)|flavor_name)
           server_group: resource_metadata.user_metadata.server_group
-        event_associated_resources:
-          instance_disk: '{"=": {"instance_id": "%s"}}'
-          instance_network_interface: '{"=": {"instance_id": "%s"}}'
+        # delete.end, not delete.start: the samples the delete.end notification
+        # still produces (memory, vcpus, disk.*) are newer than an ended_at set
+        # at delete.start, and gnocchi >= 4.7 clears ended_at again when a
+        # resource receives newer measures.
+        event_delete: compute.instance.delete.end
+        event_create: compute.instance.create.end
         event_attributes:
           id: instance_id
-        event_delete: compute.instance.delete.start
+          display_name: display_name
+          host: host
+          availability_zone: availability_zone
+          flavor_id: instance_flavor_id
+          flavor_name: instance_type
+          user_id: user_id
+          project_id: project_id
+        event_associated_resources:
+          instance_network_interface: '{"=": {"instance_id": "%s"}}'
+          instance_disk: '{"=": {"instance_id": "%s"}}'
+      - resource_type: instance_network_interface
         metrics:
-          - memory
-          - memory.usage
-          - memory.resident
-          - vcpus
-          - cpu
-          - cpu.delta
-          - cpu_util
-          - disk.root.size
-          - disk.ephemeral.size
-          - disk.read.requests
-          - disk.read.requests.rate
-          - disk.write.requests
-          - disk.write.requests.rate
-          - disk.read.bytes
-          - disk.read.bytes.rate
-          - disk.write.bytes
-          - disk.write.bytes.rate
-          - disk.latency
-          - disk.iops
-          - disk.capacity
-          - disk.allocation
-          - disk.usage
-          - compute.instance.booting.time
-          - perf.cpu.cycles
-          - perf.instructions
-          - perf.cache.references
-          - perf.cache.misses
-        resource_type: instance
-      - attributes:
-          instance_id: resource_metadata.instance_id
+          network.outgoing.packets:
+            archive_policy_name: ceilometer-low-rate
+          network.incoming.packets:
+            archive_policy_name: ceilometer-low-rate
+          network.outgoing.packets.drop:
+            archive_policy_name: ceilometer-low-rate
+          network.incoming.packets.drop:
+            archive_policy_name: ceilometer-low-rate
+          network.outgoing.packets.error:
+            archive_policy_name: ceilometer-low-rate
+          network.incoming.packets.error:
+            archive_policy_name: ceilometer-low-rate
+          network.outgoing.bytes:
+            archive_policy_name: ceilometer-low-rate
+          network.incoming.bytes:
+            archive_policy_name: ceilometer-low-rate
+        attributes:
           name: resource_metadata.vnic_name
-        metrics:
-          - network.outgoing.packets.rate
-          - network.incoming.packets.rate
-          - network.outgoing.packets
-          - network.outgoing.packets.drop
-          - network.incoming.packets.drop
-          - network.outgoing.packets.error
-          - network.incoming.packets.error
-          - network.outgoing.bytes.rate
-          - network.incoming.bytes.rate
-          - network.outgoing.bytes
-          - network.incoming.bytes
-        resource_type: instance_network_interface
-      - attributes:
           instance_id: resource_metadata.instance_id
-          name: resource_metadata.disk_name
+      - resource_type: instance_disk
         metrics:
-          - disk.device.read.requests
-          - disk.device.read.requests.rate
-          - disk.device.write.requests
-          - disk.device.write.requests.rate
-          - disk.device.read.bytes
-          - disk.device.read.bytes.rate
-          - disk.device.write.bytes
-          - disk.device.write.bytes.rate
-          - disk.device.latency
-          - disk.device.iops
-          - disk.device.capacity
-          - disk.device.allocation
-          - disk.device.usage
-        resource_type: instance_disk
-      - attributes:
+          disk.device.read.requests:
+            archive_policy_name: ceilometer-low-rate
+          disk.device.write.requests:
+            archive_policy_name: ceilometer-low-rate
+          disk.device.read.bytes:
+            archive_policy_name: ceilometer-low-rate
+          disk.device.write.bytes:
+            archive_policy_name: ceilometer-low-rate
+          disk.device.read.latency: null
+          disk.device.write.latency: null
+          disk.device.capacity: null
+          disk.device.allocation: null
+          disk.device.usage: null
+        attributes:
+          name: resource_metadata.disk_name
+          instance_id: resource_metadata.instance_id
+      - resource_type: image
+        metrics:
+          image.size: null
+          image.download: null
+          image.serve: null
+        attributes:
+          name: resource_metadata.name
           container_format: resource_metadata.container_format
           disk_format: resource_metadata.disk_format
-          name: resource_metadata.name
-        event_attributes:
-          id: resource_id
         event_delete: image.delete
-        metrics:
-          - image.size
-          - image.download
-          - image.serve
-        resource_type: image
-      - metrics:
-          - hardware.ipmi.node.power
-          - hardware.ipmi.node.temperature
-          - hardware.ipmi.node.inlet_temperature
-          - hardware.ipmi.node.outlet_temperature
-          - hardware.ipmi.node.fan
-          - hardware.ipmi.node.current
-          - hardware.ipmi.node.voltage
-          - hardware.ipmi.node.airflow
-          - hardware.ipmi.node.cups
-          - hardware.ipmi.node.cpu_util
-          - hardware.ipmi.node.mem_util
-          - hardware.ipmi.node.io_util
-        resource_type: ipmi
-      - event_delete: floatingip.delete.end
         event_attributes:
           id: resource_id
+      - resource_type: ipmi
         metrics:
-          - bandwidth
-          - network
-          - network.create
-          - network.update
-          - subnet
-          - subnet.create
-          - subnet.update
-          - port
-          - port.create
-          - port.update
-          - router
-          - router.create
-          - router.update
-          - ip.floating
-          - ip.floating.create
-          - ip.floating.update
-        resource_type: network
-      - metrics:
-          - stack.create
-          - stack.update
-          - stack.delete
-          - stack.resume
-          - stack.suspend
-        resource_type: stack
-      - metrics:
-          - storage.objects.incoming.bytes
-          - storage.objects.outgoing.bytes
-          - storage.api.request
-          - storage.objects.size
-          - storage.objects
-          - storage.objects.containers
-          - storage.containers.objects
-          - storage.containers.objects.size
-        resource_type: swift_account
-      - attributes:
-          display_name: resource_metadata.display_name
+          hardware.ipmi.node.power: null
+          hardware.ipmi.node.temperature: null
+          hardware.ipmi.node.inlet_temperature: null
+          hardware.ipmi.node.outlet_temperature: null
+          hardware.ipmi.node.fan: null
+          hardware.ipmi.node.current: null
+          hardware.ipmi.node.voltage: null
+          hardware.ipmi.node.airflow: null
+          hardware.ipmi.node.cups: null
+          hardware.ipmi.node.cpu_util: null
+          hardware.ipmi.node.mem_util: null
+          hardware.ipmi.node.io_util: null
+      - resource_type: ipmi_sensor
+        metrics:
+          - hardware.ipmi.power
+          - hardware.ipmi.temperature
+          - hardware.ipmi.current
+          - hardware.ipmi.voltage
+          - hardware.ipmi.fan
+        attributes:
+          node: resource_metadata.node
+      - resource_type: network
+        metrics:
+          bandwidth: null
+          ip.floating: null
+        event_delete: floatingip.delete.end
+        event_attributes:
+          id: resource_id
+      - resource_type: stack
+        metrics:
+          stack.create: null
+          stack.update: null
+          stack.delete: null
+          stack.resume: null
+          stack.suspend: null
+      - resource_type: swift_account
+        metrics:
+          storage.objects.incoming.bytes: null
+          storage.objects.outgoing.bytes: null
+          storage.objects.size: null
+          storage.objects: null
+          storage.objects.containers: null
+          storage.containers.objects: null
+          storage.containers.objects.size: null
+        attributes:
+          storage_policy: resource_metadata.storage_policy
+      - resource_type: volume
+        metrics:
+          volume: null
+          volume.size: null
+          snapshot.size: null
+          volume.snapshot.size: null
+          volume.backup.size: null
+          backup.size: null
+          volume.manage_existing.start: null
+          volume.manage_existing.end: null
+          volume.manage_existing_snapshot.start: null
+          volume.manage_existing_snapshot.end: null
+        attributes:
+          display_name: resource_metadata.(display_name|name)
           volume_type: resource_metadata.volume_type
-        event_delete: volume.delete.start
+          volume_type_id: resource_metadata.volume_type_id
+          image_id: resource_metadata.image_id
+          instance_id: resource_metadata.instance_id
+        event_delete:
+          - volume.delete.end
+          - snapshot.delete.end
+        event_update:
+          - volume.transfer.accept.end
+          - snapshot.transfer.accept.end
         event_attributes:
           id: resource_id
+          project_id: project_id
+      # 2026.2: volume.service.health pollster (one sample per cinder service).
+      - resource_type: volume_service
         metrics:
-          - volume
-          - volume.size
-          - snapshot.size
-          - volume.snapshot.size
-          - volume.backup.size
-        resource_type: volume
+          volume.service.health: null
+        attributes:
+          host: resource_metadata.host
+          binary: resource_metadata.binary
+          zone: resource_metadata.zone
+          status: resource_metadata.status
+      - resource_type: volume_provider
+        metrics:
+          volume.provider.capacity.total: null
+          volume.provider.capacity.free: null
+          volume.provider.capacity.allocated: null
+          volume.provider.capacity.provisioned: null
+          volume.provider.capacity.virtual_free: null
+      - resource_type: volume_provider_pool
+        metrics:
+          volume.provider.pool.capacity.total: null
+          volume.provider.pool.capacity.free: null
+          volume.provider.pool.capacity.allocated: null
+          volume.provider.pool.capacity.provisioned: null
+          volume.provider.pool.capacity.virtual_free: null
+        attributes:
+          provider: resource_metadata.provider
+      - resource_type: nova_compute
+        metrics:
+          compute.node.cpu.frequency: null
+          compute.node.cpu.idle.percent: null
+          compute.node.cpu.idle.time: null
+          compute.node.cpu.iowait.percent: null
+          compute.node.cpu.iowait.time: null
+          compute.node.cpu.kernel.percent: null
+          compute.node.cpu.kernel.time: null
+          compute.node.cpu.percent: null
+          compute.node.cpu.user.percent: null
+          compute.node.cpu.user.time: null
+        attributes:
+          host_name: resource_metadata.host
+      - resource_type: manila_share
+        metrics:
+          manila.share.size: null
+          manila.share.status: null
+        attributes:
+          name: resource_metadata.name
+          host: resource_metadata.host
+          status: resource_metadata.status
+          availability_zone: resource_metadata.availability_zone
+          protocol: resource_metadata.protocol
+      - resource_type: loadbalancer
+        metrics:
+          loadbalancer.operating: null
+          loadbalancer.provisioning: null
+        attributes:
+          name: resource_metadata.name
+          availability_zone: resource_metadata.availability_zone
+          vip_address: resource_metadata.vip_address
+          provider: resource_metadata.provider
+        event_delete: octavia.loadbalancer.delete.end
+        event_attributes:
+          id: resource_id
+      - resource_type: dns_zone
+        metrics:
+          dns.zone.status: null
+          dns.zone.recordsets: null
+          dns.zone.ttl: null
+          dns.zone.serial: null
+        attributes:
+          zone_name: resource_metadata.name
+          email: resource_metadata.email
+          zone_type: resource_metadata.type
+          pool_id: resource_metadata.pool_id
+        event_delete: dns.zone.delete
+        event_attributes:
+          id: resource_id
       - attributes:
           host_name: resource_metadata.resource_url
         metrics:
@@ -937,6 +1714,7 @@ conf:
         resource_type: host_network_interface
   meters:
     metric:
+      # Image
       - name: "image.size"
         event_type:
           - "image.upload"
@@ -947,6 +1725,7 @@ conf:
         volume: $.payload.size
         resource_id: $.payload.id
         project_id: $.payload.owner
+
       - name: "image.download"
         event_type: "image.send"
         type: "delta"
@@ -955,6 +1734,7 @@ conf:
         resource_id: $.payload.image_id
         user_id: $.payload.receiver_user_id
         project_id: $.payload.receiver_tenant_id
+
       - name: "image.serve"
         event_type: "image.send"
         type: "delta"
@@ -962,17 +1742,100 @@ conf:
         volume: $.payload.bytes_sent
         resource_id: $.payload.image_id
         project_id: $.payload.owner_id
+
+      - name: 'volume.provider.capacity.total'
+        event_type: 'capacity.backend.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.total
+        resource_id: $.payload.name_to_id
+
+      - name: 'volume.provider.capacity.free'
+        event_type: 'capacity.backend.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.free
+        resource_id: $.payload.name_to_id
+
+      - name: 'volume.provider.capacity.allocated'
+        event_type: 'capacity.backend.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.allocated
+        resource_id: $.payload.name_to_id
+
+      - name: 'volume.provider.capacity.provisioned'
+        event_type: 'capacity.backend.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.provisioned
+        resource_id: $.payload.name_to_id
+
+      - name: 'volume.provider.capacity.virtual_free'
+        event_type: 'capacity.backend.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.virtual_free
+        resource_id: $.payload.name_to_id
+
+      - name: 'volume.provider.pool.capacity.total'
+        event_type: 'capacity.pool.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.total
+        resource_id: $.payload.name_to_id
+        metadata: &provider_pool_meta
+          provider: $.payload.name_to_id.`split(#, 0, 1)`
+
+      - name: 'volume.provider.pool.capacity.free'
+        event_type: 'capacity.pool.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.free
+        resource_id: $.payload.name_to_id
+        metadata:
+          <<: *provider_pool_meta
+
+      - name: 'volume.provider.pool.capacity.allocated'
+        event_type: 'capacity.pool.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.allocated
+        resource_id: $.payload.name_to_id
+        metadata:
+          <<: *provider_pool_meta
+
+      - name: 'volume.provider.pool.capacity.provisioned'
+        event_type: 'capacity.pool.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.provisioned
+        resource_id: $.payload.name_to_id
+        metadata:
+          <<: *provider_pool_meta
+
+      - name: 'volume.provider.pool.capacity.virtual_free'
+        event_type: 'capacity.pool.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.virtual_free
+        resource_id: $.payload.name_to_id
+        metadata:
+          <<: *provider_pool_meta
+
       - name: 'volume.size'
         event_type:
           - 'volume.exists'
+          - 'volume.retype'
           - 'volume.create.*'
           - 'volume.delete.*'
           - 'volume.resize.*'
           - 'volume.attach.*'
           - 'volume.detach.*'
           - 'volume.update.*'
+          - 'volume.manage.*'
         type: 'gauge'
-        unit: 'GB'
+        unit: 'GiB'
         volume: $.payload.size
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
@@ -980,19 +1843,25 @@ conf:
         metadata:
           display_name: $.payload.display_name
           volume_type: $.payload.volume_type
+          volume_type_id: $.payload.volume_type
+          image_id: $.payload.glance_metadata[?key=image_id].value
+          instance_id: $.payload.volume_attachment[0].server_id
+
       - name: 'snapshot.size'
         event_type:
           - 'snapshot.exists'
           - 'snapshot.create.*'
           - 'snapshot.delete.*'
+          - 'snapshot.manage.*'
         type: 'gauge'
-        unit: 'GB'
+        unit: 'GiB'
         volume: $.payload.volume_size
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
         resource_id: $.payload.snapshot_id
         metadata:
           display_name: $.payload.display_name
+
       - name: 'backup.size'
         event_type:
           - 'backup.exists'
@@ -1000,13 +1869,15 @@ conf:
           - 'backup.delete.*'
           - 'backup.restore.*'
         type: 'gauge'
-        unit: 'GB'
+        unit: 'GiB'
         volume: $.payload.size
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
         resource_id: $.payload.backup_id
         metadata:
           display_name: $.payload.display_name
+
+      # Magnum
       - name: $.payload.metrics.[*].name
         event_type: 'magnum.bay.metrics.*'
         type: 'gauge'
@@ -1016,6 +1887,8 @@ conf:
         project_id: $.payload.project_id
         resource_id: $.payload.resource_id
         lookup: ['name', 'unit', 'volume']
+
+      # Swift
       - name: $.payload.measurements.[*].metric.[*].name
         event_type: 'objectstore.http.request'
         type: 'delta'
@@ -1025,10 +1898,11 @@ conf:
         user_id: $.payload.initiator.id
         project_id: $.payload.initiator.project_id
         lookup: ['name', 'unit', 'volume']
+
       - name: 'memory'
-        event_type: 'compute.instance.*'
+        event_type: &instance_events compute.instance.(?!create.start|update).*
         type: 'gauge'
-        unit: 'MB'
+        unit: 'MiB'
         volume: $.payload.memory_mb
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
@@ -1044,8 +1918,9 @@ conf:
           launched_at: $.payload.launched_at
           created_at: $.payload.created_at
           deleted_at: $.payload.deleted_at
+
       - name: 'vcpus'
-        event_type: 'compute.instance.*'
+        event_type: *instance_events
         type: 'gauge'
         unit: 'vcpu'
         volume: $.payload.vcpus
@@ -1055,6 +1930,7 @@ conf:
         user_metadata: $.payload.metadata
         metadata:
           <<: *instance_meta
+
       - name: 'compute.instance.booting.time'
         event_type: 'compute.instance.create.end'
         type: 'gauge'
@@ -1067,10 +1943,11 @@ conf:
         user_metadata: $.payload.metadata
         metadata:
           <<: *instance_meta
+
       - name: 'disk.root.size'
-        event_type: 'compute.instance.*'
+        event_type: *instance_events
         type: 'gauge'
-        unit: 'GB'
+        unit: 'GiB'
         volume: $.payload.root_gb
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
@@ -1078,10 +1955,11 @@ conf:
         user_metadata: $.payload.metadata
         metadata:
           <<: *instance_meta
+
       - name: 'disk.ephemeral.size'
-        event_type: 'compute.instance.*'
+        event_type: *instance_events
         type: 'gauge'
-        unit: 'GB'
+        unit: 'GiB'
         volume: $.payload.ephemeral_gb
         user_id: $.payload.user_id
         project_id: $.payload.tenant_id
@@ -1089,6 +1967,7 @@ conf:
         user_metadata: $.payload.metadata
         metadata:
           <<: *instance_meta
+
       - name: 'bandwidth'
         event_type: 'l3.meter'
         type: 'delta'
@@ -1096,6 +1975,7 @@ conf:
         volume: $.payload.bytes
         project_id: $.payload.tenant_id
         resource_id: $.payload.label_id
+
       - name: 'compute.node.cpu.frequency'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1107,6 +1987,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.frequency')].source
+
       - name: 'compute.node.cpu.user.time'
         event_type: 'compute.metrics.update'
         type: 'cumulative'
@@ -1118,6 +1999,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.user.time')].source
+
       - name: 'compute.node.cpu.kernel.time'
         event_type: 'compute.metrics.update'
         type: 'cumulative'
@@ -1129,6 +2011,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.kernel.time')].source
+
       - name: 'compute.node.cpu.idle.time'
         event_type: 'compute.metrics.update'
         type: 'cumulative'
@@ -1140,6 +2023,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.idle.time')].source
+
       - name: 'compute.node.cpu.iowait.time'
         event_type: 'compute.metrics.update'
         type: 'cumulative'
@@ -1151,6 +2035,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.iowait.time')].source
+
       - name: 'compute.node.cpu.kernel.percent'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1162,6 +2047,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.kernel.percent')].source
+
       - name: 'compute.node.cpu.idle.percent'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1173,6 +2059,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.idle.percent')].source
+
       - name: 'compute.node.cpu.user.percent'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1184,6 +2071,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.user.percent')].source
+
       - name: 'compute.node.cpu.iowait.percent'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1195,6 +2083,7 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.iowait.percent')].source
+
       - name: 'compute.node.cpu.percent'
         event_type: 'compute.metrics.update'
         type: 'gauge'
@@ -1206,7 +2095,10 @@ conf:
           event_type: $.event_type
           host: $.publisher_id
           source: $.payload.metrics[?(@.name='cpu.percent')].source
-      - name: $.payload.outcome - $.payload.outcome + 'identity.authenticate.' + $.payload.outcome
+
+      # Identity
+      # NOTE(gordc): hack because jsonpath-rw-ext can't concat starting with string.
+      - name: $.payload.outcome.`sub(/.*/, )` + 'identity.authenticate.' + $.payload.outcome
         type: 'delta'
         unit: 'user'
         volume: 1
@@ -1214,6 +2106,8 @@ conf:
           - 'identity.authenticate'
         resource_id: $.payload.initiator.id
         user_id: $.payload.initiator.id
+
+      # DNS
       - name: 'dns.domain.exists'
         event_type: 'dns.domain.exists'
         type: 'cumulative'
@@ -1223,11 +2117,13 @@ conf:
           plugin: 'timedelta'
         project_id: $.payload.tenant_id
         resource_id: $.payload.id
-        user_id: $._context_user
+        user_id: $.ctxt.user
         metadata:
           status: $.payload.status
           pool_id: $.payload.pool_id
           host: $.publisher_id
+
+      # Trove
       - name: 'trove.instance.exists'
         event_type: 'trove.instance.exists'
         type: 'cumulative'
@@ -1244,115 +2140,104 @@ conf:
           service_id: $.payload.service_id
           instance_type: $.payload.instance_type
           instance_type_id: $.payload.instance_type_id
+
+      # Manila
+      - name: 'manila.share.size'
+        event_type:
+          - 'share.create.*'
+          - 'share.delete.*'
+          - 'share.extend.*'
+          - 'share.shrink.*'
+        type: 'gauge'
+        unit: 'GiB'
+        volume: $.payload.size
+        user_id: $.payload.user_id
+        project_id: $.payload.project_id
+        resource_id: $.payload.share_id
+        metadata:
+          name: $.payload.name
+          host: $.payload.host
+          status: $.payload.status
+          availability_zone: $.payload.availability_zone
+          protocol: $.payload.proto
   polling:
     sources:
-      - name: all_pollsters
-        interval: 600
-        meters:
-          - "*"
+    - name: all_pollsters
+      interval: 600
+      meters:
+      - "*"
   # Krateo blueprint divergence (#294): publish only to gnocchi, as event_pipeline above. notifier:// sent every sample
   # to topic `metering` on ceilometer's vhost (queue metering.sample), which nothing consumes.
   pipeline:
     sinks:
-      - name: meter_sink
-        publishers:
-          - gnocchi://
+    - name: meter_sink
+      publishers:
+      - gnocchi://
     sources:
-      - meters:
-          - "*"
-        name: meter_source
-        sinks:
-          - meter_sink
+    - meters:
+      - "*"
+      name: meter_source
+      sinks:
+      - meter_sink
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - ceilometer-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
-    api:
-      jobs:
-        - ceilometer-db-sync
-        - ceilometer-rabbit-init
-        - ceilometer-ks-user
-      services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
     central:
       jobs:
-        - ceilometer-db-sync
-        - ceilometer-rabbit-init
-        - ceilometer-ks-user
+      - ceilometer-db-sync
+      - ceilometer-rabbit-init
+      - ceilometer-ks-user
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: metric
     ipmi:
       jobs:
-        - ceilometer-db-sync
-        - ceilometer-rabbit-init
-        - ceilometer-ks-user
+      - ceilometer-db-sync
+      - ceilometer-rabbit-init
+      - ceilometer-ks-user
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: metric
     compute:
       jobs:
-        - ceilometer-db-sync
-        - ceilometer-rabbit-init
-        - ceilometer-ks-user
+      - ceilometer-db-sync
+      - ceilometer-rabbit-init
+      - ceilometer-ks-user
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: metric
     db_sync:
       services:
-        - endpoint: internal
-          service: metric
+      - endpoint: internal
+        service: metric
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
       - service: oslo_messaging
         endpoint: internal
     notification:
       jobs:
-        - ceilometer-db-sync
-        - ceilometer-rabbit-init
-        - ceilometer-ks-user
+      - ceilometer-db-sync
+      - ceilometer-rabbit-init
+      - ceilometer-ks-user
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
-    tests:
-      services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: metric
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
-# Names of secrets used by bootstrap and environmental checks
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: metric
 secrets:
   identity:
     admin: ceilometer-keystone-admin
     ceilometer: ceilometer-keystone-user
-    test: ceilometer-keystone-test
   oslo_messaging:
     admin: ceilometer-rabbitmq-admin
     ceilometer: ceilometer-rabbitmq-user
@@ -1375,18 +2260,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -1413,19 +2286,13 @@ endpoints:
         user_domain_name: default
         project_domain_name: default
       ceilometer:
+        # Swift's meters of every project also need ResellerAdmin: role is then a list of both. Without Swift it would be a right
+        # that nothing uses.
         role: admin
         region_name: RegionOne
         username: ceilometer
         password: password
         project_name: service
-        user_domain_name: service
-        project_domain_name: service
-      test:
-        role: admin
-        region_name: RegionOne
-        username: ceilometer-test
-        password: password
-        project_name: test
         user_domain_name: service
         project_domain_name: service
     hosts:
@@ -1536,42 +2403,34 @@ pod:
     ceilometer:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
-          effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
   mounts:
-    ceilometer_tests:
-      init_container: null
-      ceilometer_tests:
-        volumeMounts:
-        volumes:
     ceilometer_compute:
       init_container: null
       ceilometer_compute:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ceilometer_central:
       init_container: null
       ceilometer_central:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ceilometer_ipmi:
       init_container: null
       ceilometer_ipmi:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ceilometer_notification:
       init_container: null
       ceilometer_notification:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ceilometer_db_sync:
       ceilometer_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/ceilometer/ceilometer.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -1598,6 +2457,11 @@ pod:
           enabled: true
           min_ready_seconds: 0
           max_unavailable: 1
+        ipmi:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
+        revision_history: 3
   # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
   # ResourceQuota admits it, and capacity is visible to the scheduler. No CPU limit by default: throttling an API worker
   # shows up as latency and probe timeouts. The figures are OpenStack-Helm's own per-container ones unless named below;
@@ -1656,18 +2520,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      tests:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
       bootstrap:
         requests:
           cpu: 100m
@@ -1690,17 +2542,11 @@ manifests:
   deployment_notification: true
   job_bootstrap: true
   job_db_sync: true
-  job_image_repo_sync: false
   job_ks_user: true
   job_rabbit_init: true
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
-  service_api: true
-  service_ingress_api: false
-
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -1735,4 +2581,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
