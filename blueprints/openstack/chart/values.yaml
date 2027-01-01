@@ -2143,10 +2143,6 @@ publicEndpointComponents:
       - service_ingress_cfn
     proxyHeaders: heat
   horizon:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress
     dashboard: true
   ironic:
     ingressManifests:
@@ -2195,10 +2191,6 @@ publicEndpointComponents:
     ingressManifests:
       - ingress_management
       - service_ingress_management
-  skyline:
-    ingressManifests:
-      - ingress
-      - service_ingress
   swift:
     ingressManifests:
       - ingress_proxy

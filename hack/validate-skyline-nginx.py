@@ -11,25 +11,27 @@ locations to resolve per request through the cluster DNS.
 
   1. THE CHART. skyline renders skyline-nginx-tolerant.py in skyline-bin. The api-init container mounts it, and its
      init script runs it on /etc/nginx/nginx.conf after skyline-nginx-generator.
-  2. THE REWRITE. A config is generated from UPSTREAM's template (hack/fixtures/skyline-apiserver-2026.1-nginx.conf.j2,
+  2. THE REWRITE. A config is generated from UPSTREAM's template (hack/fixtures/skyline-apiserver-2026.2-nginx.conf.j2,
      vendored, rendered with Jinja2 as the generator renders it). It has an endpoint whose host does not resolve and an
      endpoint on 127.0.0.1. The rendered script, run on it:
      - leaves no literal host in any endpoint proxy_pass;
      - leaves skyline's own upstream locations unchanged;
      - adds `resolver` with the given resolv.conf's nameservers, an IPv6 one bracketed;
-     - refuses a resolv.conf with no nameserver.
+     - refuses a resolv.conf with no nameserver;
+     - refuses an endpoint address that carries a directive.
   3. NGINX. `nginx -t` on the config BEFORE the rewrite must fail on the unresolvable host (the defect, a positive
      control). AFTER it, `nginx -t` must pass. A running nginx then:
      - proxies a request through the 127.0.0.1 endpoint with the same upstream path and query as the literal config
        sends (rewrite semantics equal);
+     - answers a path under /api/ that no location serves with 503 and `no-store`, and `/` still with the page;
      - answers the unresolvable location with 502, while it keeps running. Its `resolver` points at a stand-in DNS on
        127.0.0.1 that answers NXDOMAIN at once, as the cluster DNS does for a missing Service (nothing answers at
        10.96.0.10 on a runner, so nginx would only time out), and nginx must have asked it for the dead host.
-  4. MUTANTS. The script with its rewrite disabled, with its resolver dropped, and with its path suffix ($1) dropped.
+  4. MUTANTS. The script with its rewrite disabled, with its resolver dropped, without the 503 block, and with its path suffix ($1) dropped.
      Each must be caught.
 
-nginx: the `nginx` on PATH (GitHub's Ubuntu runners ship Ubuntu's, the same nginx 1.24 as the skyline image's Ubuntu
-noble). If none is on PATH, docker with the chart's skyline_nginx image. Neither: FAILED MEASUREMENT. Also fails when
+nginx: the `nginx` on PATH (GitHub's Ubuntu runners ship Ubuntu's, 1.24 on noble; the skyline image
+has the newer one of Ubuntu resolute). If none is on PATH, docker with the chart's skyline_nginx image. Neither: FAILED MEASUREMENT. Also fails when
 helm, PyYAML or Jinja2 is missing, and when any part finds nothing to check.
 """
 import base64
@@ -56,7 +58,7 @@ except ImportError as e:
 ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else ".")
 CHART = os.path.join(ROOT, "blueprints", "skyline", "chart")
 TOOLKIT = os.path.join(ROOT, "charts", "helm-toolkit")
-TEMPLATE = os.path.join(ROOT, "hack", "fixtures", "skyline-apiserver-2026.1-nginx.conf.j2")
+TEMPLATE = os.path.join(ROOT, "hack", "fixtures", "skyline-apiserver-2026.2-nginx.conf.j2")
 DEAD = "manila-api.openstack.svc.cluster.local:8786"      # the host #444 found: it does not resolve here either
 CALL = "python3 /tmp/skyline-nginx-tolerant.py /etc/nginx/nginx.conf"
 sys.path.insert(0, os.path.join(ROOT, "hack"))
@@ -161,6 +163,9 @@ def check_rewrite(script, tmp, base, fails, label=""):
     rc6, out6, _ = run_script(script, tmp, base, "nameserver fd00:10:96::a\n")
     if rc6 != 0 or "resolver [fd00:10:96::a] valid=30s;" not in out6:
         fails.append("2%s: an IPv6 nameserver is not bracketed in `resolver`" % label)
+    bad = re.sub(r"proxy_pass http://127\.0\.0\.1:\d+/v2\.1/;", "proxy_pass http://a/; return 200; #;", base)
+    if bad == base or run_script(script, tmp, bad, "nameserver 10.96.0.10\n")[0] == 0:
+        fails.append("2%s: an endpoint address that carries a directive is accepted into nginx's configuration" % label)
     rc0, _, _ = run_script(script, tmp, base, "search x\n")
     if rc0 == 0:
         fails.append("2%s: a resolv.conf with no nameserver is accepted; every endpoint would fail at request time" % label)
@@ -251,6 +256,9 @@ class Echo(http.server.BaseHTTPRequestHandler):
         pass
 
 
+NOPATH = "/api/openstack/regionone/nosuch/v1/"       # a service nginx has no path for
+
+
 def serve_and_get(ng, d, conf, port, paths):
     p = subprocess.Popen(ng.cmd(d, "-c", conf, "-g", "daemon off;"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     got = {}
@@ -264,9 +272,9 @@ def serve_and_get(ng, d, conf, port, paths):
         for path in paths:
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=10) as r:
-                    got[path] = (r.status, r.read().decode())
+                    got[path] = (r.status, r.read().decode(), dict(r.headers))
             except urllib.error.HTTPError as e:
-                got[path] = (e.code, "")
+                got[path] = (e.code, "", dict(e.headers))
             except OSError as e:
                 got[path] = (None, str(e))
         got["alive"] = p.poll() is None
@@ -283,6 +291,7 @@ def check_nginx(ng, script, tmp, fails, label=""):
     d = tempfile.mkdtemp(dir=tmp)
     static = os.path.join(d, "static")
     os.makedirs(static)
+    write(static, "index.html", "the start page\n")
     echo = http.server.HTTPServer(("127.0.0.1", 0), Echo)
     threading.Thread(target=echo.serve_forever, daemon=True).start()
     eport, lport = echo.server_address[1], free_port()
@@ -309,7 +318,7 @@ def check_nginx(ng, script, tmp, fails, label=""):
                 fails.append("3: the rewritten config has no `resolver ... valid=30s;` line to point at the stand-in DNS")
             t0 = time.monotonic()
             a = serve_and_get(ng, d, write(d, "run-after.conf", for_test(live, d)), lport,
-                              [req, "/api/openstack/regionone/manila/shares"])
+                              [req, "/api/openstack/regionone/manila/shares", NOPATH, "/"])
             took = time.monotonic() - t0
         finally:
             dns.close()
@@ -331,7 +340,12 @@ def check_nginx(ng, script, tmp, fails, label=""):
         if a.get("/api/openstack/regionone/manila/shares", (None,))[0] != 502 or not a.get("alive"):
             fails.append("3%s: the unresolvable location answered %s (want 502), nginx alive %s (run took %.1fs)"
                          % (label, a.get("/api/openstack/regionone/manila/shares"), a.get("alive"), took))
-        counts["3"] = counts.get("3", 0) + 5
+        no = a.get(NOPATH, (None, "", {}))
+        if no[0] != 503 or "no-store" not in str(no[2:]):
+            fails.append("3%s: a service without a path answered %s (want 503 with Cache-Control no-store)" % (label, no[:1]))
+        if a.get("/", (None, ""))[:2] != (200, "the start page\n"):
+            fails.append("3%s: / no longer gives the start page: %s" % (label, a.get("/", (None,))[:1]))
+        counts["3"] = counts.get("3", 0) + 7
     finally:
         echo.shutdown()
 
@@ -353,6 +367,7 @@ def main():
                 "the rewrite disabled": ("        if m.group(\"host\") in upstreams:\n            continue",
                                          "        if True:\n            continue"),
                 "the resolver dropped": ('"    resolver %s valid=30s;\\n" % " ".join(ns)', '""'),
+                "the 503 for a service without a path dropped": ("location /api/ {", "location /krateo-unused/ {"),
                 "the path suffix dropped": ("rewrite ^%s(.*)$ %s$1 break;", "rewrite ^%s(.*)$ %s break;"),
             }
             for what, (old, new) in mutants.items():
