@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack manila",
-  "description": "Configuration for the OpenStack manila service (OpenStack-Helm manila, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack manila service (OpenStack-Helm manila, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -89,19 +89,7 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "deployment_scheduler": {
-          "type": "boolean"
-        },
-        "deployment_data": {
-          "type": "boolean"
-        },
-        "deployment_share": {
-          "type": "boolean"
-        },
         "statefulset_share": {
-          "type": "boolean"
-        },
-        "ingress_api": {
           "type": "boolean"
         },
         "job_bootstrap": {
@@ -114,9 +102,6 @@
           "type": "boolean"
         },
         "job_db_drop": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_rabbit_init": {
@@ -143,9 +128,6 @@
         "network_policy": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -155,10 +137,13 @@
         "secret_registry": {
           "type": "boolean"
         },
-        "service_ingress_api": {
+        "service_api": {
           "type": "boolean"
         },
-        "service_api": {
+        "statefulset_data": {
+          "type": "boolean"
+        },
+        "statefulset_scheduler": {
           "type": "boolean"
         }
       },
