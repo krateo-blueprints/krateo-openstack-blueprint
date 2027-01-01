@@ -1,0 +1,7 @@
+# A rotation drops the oldest of three keys, and a credential still encrypted with it is lost for good.
+# Runs the rendered script against stand-ins, then with one protection taken out at a time.
+name: "Rotating Keystone's keys must lose no credential, and a failed rotation must fail its Job"
+job: capability-roles
+order: 241
+run: |
+  python3 hack/validate-key-rotation.py .

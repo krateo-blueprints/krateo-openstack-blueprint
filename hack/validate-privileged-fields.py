@@ -998,6 +998,14 @@ try:
         rc, _, err = helm(st, v)
         check(f"7 {chart} refuses spec.{path}.enabled without the platform's opt-in",
               rc != 0 and f"spec.{path}.enabled [{path}]" in err, err[-400:])
+    # keystone's extra containers and volumes are maps of lists, and a uWSGI option can run a command.
+    kx = stage(ROOT / "blueprints/keystone/chart", tmp / "keystone-extra")
+    for field, values in {
+        "spec.pod.extraContainers.keystone_api": {"pod": {"extraContainers": {"keystone_api": [{"name": "x", "image": "x"}]}}},
+        "spec.pod.extraVolumes.keystone_api": {"pod": {"extraVolumes": {"keystone_api": [{"name": "h", "hostPath": {"path": "/"}}]}}},
+    }.items():
+        rc, _, err = helm(kx, values)
+        check(f"7 keystone refuses {field}", rc != 0 and "Only the platform may set" in err and field in err, err[-400:])
     # A field a manifest writes as it is, set to more than one line of plain text.
     picked = None
     for chart in ("memcached", "keystone", "nova"):
@@ -1040,6 +1048,9 @@ try:
           rc != 0 and "spec.componentValues.keystone.extraObjects" in err, err[-400:])
     rc, _, err = helm(um, {"ociRepo": "oci://registry.example/charts"})
     check("7 the umbrella refuses spec.ociRepo other than its default", rc != 0 and "spec.ociRepo" in err, err[-400:])
+    rc, _, err = helm(um, {"componentValues": {"keystone": {"conf": {"keystone_api_uwsgi": {"uwsgi": {"processes": 2}}}}}})
+    check("7 the umbrella refuses spec.componentValues.keystone.conf.keystone_api_uwsgi",
+          rc != 0 and "[conf.keystone_api_uwsgi]" in err, err[-400:])
     # null, "" and [] count as set in an order, at the end of a field and above it; {} passes.
     for empty in (None, "", []):
         rc, _, err = helm(um, {"componentValues": {"keystone": {"pod": {"security_context": empty}}}})

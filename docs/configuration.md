@@ -292,7 +292,8 @@ Notable per-component fields:
 - **keystone**
   - `images.tags.keystone_api` — full image ref for the keystone-api container. OIDC federation
     needs `mod_auth_openidc`, which the default image does not ship: use
-    `ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble`, the same OpenStack series as the
+    `ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute-0.3.0@sha256:6ec961b572690e9a6e232c806931a5342b3c056c0c6800656bab5c543371cccc`,
+    the same OpenStack series as the
     chart's other keystone images (db-sync and bootstrap run those, so a different series would run
     keystone-api against a schema another release migrated, #229).
   - `network.api.node_port.{enabled,port}` — expose the API on a NodePort (30000..32767,
@@ -300,6 +301,34 @@ Notable per-component fields:
     a public HTTPS hostname.
   - `conf.keystone.{auth.methods,openid.remote_id_attribute,federation,auto_provisioning}`,
     `conf.software.apache2.a2enmod`, `conf.wsgi_keystone` — OIDC federation overrides.
+    Keystone runs under uWSGI (`conf.keystone_api_uwsgi`). Setting `conf.wsgi_keystone`, the Apache virtual host, runs it
+    under Apache instead, which federation needs because mod_auth_openidc is an Apache module; only then do
+    `conf.software`, `conf.security`, `conf.mpm_event` and `conf.wsgi_script` have an effect. The chart refuses an OIDC
+    configuration without it, `openid`, `mapped`, `saml2` or `x509` in `conf.keystone.auth.methods` and a
+    `remote_id_attribute` in any group of `conf.keystone` included.
+    uWSGI serves four requests at a time. `harakiri` (60) starts the worker again when no request starts or ends for that
+    many seconds, in practice when all four are stuck; the requests it holds are lost. One request stuck on the database
+    beside healthy ones, the probes among them, is not ended and keeps its thread. To limit that, set
+    `conf.keystone.database.connection_parameters: read_timeout=<seconds>&write_timeout=<seconds>`, which oslo.db adds to
+    the database connection. The chart sets no such limit itself: the schema jobs read the same file, and one step of a
+    migration may take longer. With LDAP, `connection_timeout` and `pool_connection_timeout` in `[ldap]` limit the
+    connecting, not a slow answer; Keystone's default for both is no limit.
+    The chart protects every federated sign-in address itself: names that begin with the claim prefix are reserved for
+    the sign-in module, and Keystone reads them from the module's own variables (`OIDC-iss`, `OIDC-sub`) only. This is part
+    of `wsgi.py`, the script Keystone is started with, also when `conf.wsgi_script` is set. So with federation the virtual
+    host must name that script, `WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py`. The usual ways to start another one
+    are refused (`WSGICallableObject`, `WSGIDispatchScript`, `WSGIHandlerScript`, `Include`); this stops mistakes, it is no
+    complete check of an Apache config. `OIDCPassClaimsAs` must be `both`, the module's default, or `environment`, since
+    Keystone reads the variables. `OIDCClaimPrefix` must be letters, digits, `-` and `_`, in double quotes
+    or none; `"OIDC-"` is the one to use. Sign-in of command-line clients needs a `<Location>` of its own with
+    `AuthType openid-connect`.
+    Rotating the keys that encrypt stored credentials (`manifests.cron_credential_rotate`, off by default): another rotation
+    is refused within `jobs.credential_rotate.min_interval` seconds (3600) of the last one; 0 turns this off. A Job stopped
+    at its very end can be shown as failed although the rotation is complete: the log of its next attempt then says when a
+    rotation was completed, and nothing has to be done. Do not change a stored credential
+    while the Job runs: Keystone reads all of them and writes them back, so a change made in between can be lost.
+    An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
+    without it Keystone answers 503 to EC2 and S3 token requests.
     Free-form subtrees (`federation`, `wsgi_keystone`) carry preserve-unknown-fields because
     the upstream OSH conf tree does not round-trip cleanly through crdgen.
   - `oidc.clientSecretRef.{name,key}` and `oidc.cryptoPassphraseRef.{name,key}` — the Secrets
@@ -532,12 +561,15 @@ are fixed. Do these steps in one change, before or together with the version bum
    conf:
      keystone:
        openid:
-         remote_id_attribute: HTTP_OIDC_ISS
+         remote_id_attribute: OIDC-iss
    ```
 
-   `HTTP_OIDC_ISS` is the issuer as Keystone sees it with `OIDCClaimPrefix "OIDC-"`; use the
-   matching name if your prefix differs. Without it, Keystone does not compare the token's issuer
-   with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
+   `OIDC-iss` is the variable in which mod_auth_openidc gives Keystone the issuer with `OIDCClaimPrefix "OIDC-"`; use the
+   matching name if your prefix differs. Write the remote types of the mapping the same way, `OIDC-sub` or `OIDC-groups`.
+   The issuer and the claims are read from the module's own variables. Use the module's variable names (`OIDC-iss`), not
+   names that start with `HTTP_`: the chart refuses those here, and a mapping that uses `HTTP_OIDC_...` finds nothing. So change `HTTP_OIDC_SUB` to `OIDC-sub`, and the others likewise.
+
+   Without `remote_id_attribute`, Keystone does not compare the token's issuer with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
    `remote_ids` constrain nothing and nothing logs it above debug level. `[federation]` is only
    Keystone's fallback; the chart keeps the setting in one place, the group named after the
    protocol id `openid`. The Keystone `FederationProtocol` (openstack-keystone-operator-kog) has
@@ -568,13 +600,17 @@ If you skip this, the render fails with one of these messages. Helm prefixes eac
   conf.keystone.openid.remote_id_attribute is not set: Keystone then skips checking the token's
   issuer against the identity provider's remote_ids (keystone.federation.utils.validate_idp
   returns early), so remote_ids bind nothing. Set it to the request variable that carries the
-  issuer, HTTP_OIDC_ISS with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
+  issuer, OIDC-iss with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
   "Upgrading an install that already uses OIDC".`;
 - `remote_id_attribute` in `[federation]`:
   `conf.keystone.federation.remote_id_attribute is set: Keystone reads it only when the
   protocol's own group has none, so two places would decide which identity provider a token came
   from. Set conf.keystone.openid.remote_id_attribute instead and remove this one. See
   docs/configuration.md, section "Upgrading an install that already uses OIDC".`
+- a header's name in `remote_id_attribute`:
+  `conf.keystone.openid.remote_id_attribute is HTTP_OIDC_ISS: names that begin with HTTP_ are request headers. Set it to the
+  variable in which the sign-in module itself gives the issuer, OIDC-iss with OIDCClaimPrefix "OIDC-", and write the remote
+  types of the mapping the same way. See docs/configuration.md, section "Upgrading an install that already uses OIDC".`
 
 ## `monitoring` — metrics and alerts (#312)
 

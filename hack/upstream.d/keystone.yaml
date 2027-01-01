@@ -1,0 +1,54 @@
+chart: blueprints/keystone/chart
+upstream: keystone
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.wsgi_keystone"
+    value: ""
+    why: >-
+      Keystone runs under uWSGI, as upstream now does. Setting this key still runs it under Apache, which mod_auth_openidc
+      needs; upstream dropped the Apache path.
+  - path: "conf.keystone_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.keystone_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.keystone_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck, on the database for example, the worker starts again before the liveness probe restarts the
+      pod. uWSGI keeps one deadline per worker, so one stuck request beside healthy ones is not ended.
+  - path: "conf.software.*"
+    take: ours
+    why: The Apache path above.
+  - path: "conf.security"
+    take: ours
+    why: The Apache path above.
+  - path: "conf.mpm_event"
+    take: ours
+    why: The Apache path above.
+  - path: "conf.wsgi_script"
+    take: ours
+    why: The Apache path above.
+  - path: "manifests.secret_*_keys"
+    take: ours
+    why: Our templates write the Fernet and credential keys again only when they exist, so an update cannot empty them.
+  - path: "*identity_controller*"
+    take: absent
+    why: The controller is not vendored; see drop.
+  - path: "manifests.crds"
+    take: absent
+    why: The controller's custom resource definitions; see drop.
+  - path: "manifests.clusterrole_crds_view"
+    take: absent
+    why: The controller's custom resource definitions; see drop.
+drop:
+  - path: "templates/*identity[-_]controller*"
+    why: >-
+      A controller with rights over custom resources in the whole cluster. The ks jobs do its work here, per platform.
+  - path: "templates/crd*"
+    why: That controller's custom resource definitions.
+  - path: "templates/clusterrole*"
+    why: Read access to them for the built-in view role.

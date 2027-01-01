@@ -1,0 +1,5 @@
+chart: blueprints/ironic/chart
+upstream: ironic
+commit: 24d1f3d0080c4603bce94ad153ba93507ec9012a
+date: "2025-10-17"
+basis: nearest

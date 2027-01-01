@@ -1,0 +1,5 @@
+chart: blueprints/aodh/chart
+upstream: aodh
+commit: 872fd69e7f42ad175ceede7e07a288cb4df5f83c
+date: "2026-05-28"
+basis: nearest

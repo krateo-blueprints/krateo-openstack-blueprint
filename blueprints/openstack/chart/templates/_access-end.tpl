@@ -199,7 +199,7 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- if has "oauth1" $names -}}
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods must be set without oauth1, whose access tokens give new tokens after a sign-in is ended" $kp) -}}
 {{- end -}}
-{{- if and (ne $methods.from "none") (not $session.oidc) (or (has "openid" $names) (has "mapped" $names) (has "saml2" $names)) -}}
+{{- if and (ne $methods.from "none") (not $session.oidc) (or (has "openid" $names) (has "mapped" $names) (has "saml2" $names) (has "x509" $names)) -}}
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods names a federated sign-in, but conf.wsgi_keystone holds no OIDC configuration to read its session from" $kp) -}}
 {{- end -}}
 {{- else -}}

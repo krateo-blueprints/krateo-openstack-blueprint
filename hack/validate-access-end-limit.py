@@ -94,6 +94,8 @@ POLICY = ["componentValues", "keystone", "conf", "policy"]
 CONSOLE = ["componentValues", "nova", "conf", "nova", "consoleauth"]
 
 oidc = yaml.safe_load(FIXTURE.read_text())
+# The fixture is a published order, kept as it was. Keystone's chart now wants the module's variable here, not a header's name.
+oidc["componentValues"]["keystone"]["conf"]["keystone"]["openid"]["remote_id_attribute"] = "OIDC-iss"
 chart_values = {n: yaml.safe_load((ROOT / f"blueprints/{n}/chart/values.yaml").read_text()) for n in ("keystone", "nova")}
 TOKEN_DEFAULT = chart_values["keystone"]["conf"]["keystone"]["token"]["expiration"]
 SESSION = int(re.search(r"^\s*OIDCSessionMaxDuration (\d+)$", oidc["componentValues"]["keystone"]["conf"]["wsgi_keystone"],
@@ -202,8 +204,8 @@ def refusals():
         ("a file included", order(BIG, (WSGI, session("OIDCSessionMaxDuration 60\nInclude /etc/x.conf"))), "includes another"),
         ("a file per provider", order(BIG, (WSGI, session("OIDCSessionMaxDuration 60\nOIDCMetadataDir /x"))),
          "OIDCMetadataDir"),
-        ("a federated method without OIDC", order(BIG, (KS + ["auth", "methods"], "password,token,mapped"), base=PLAIN),
-         "federated sign-in"),
+        *[(f"the federated method {m} without OIDC", order(BIG, (KS + ["auth", "methods"], f"password,token,{m}"), base=PLAIN),
+           "federated sign-in") for m in ("openid", "mapped", "saml2", "x509")],
         ("oauth1 allowed", order(BIG, (KS + ["auth", "methods"], "password, oauth1,openid")), "oauth1"),
         ("the methods left out: Keystone's own allow oauth1", order(BIG, (KS + ["auth"], {})), "oauth1"),
         ("another policy file", order(BIG, (KS + ["oslo_policy"], {"policy_file": "/x"})), "policy files"),

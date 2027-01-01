@@ -1,0 +1,5 @@
+chart: blueprints/zaqar/chart
+upstream: zaqar
+commit: 72bc3884dff60cf56fa1320e98331fb96387af75
+date: "2026-06-08"
+basis: nearest

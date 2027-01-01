@@ -1,0 +1,5 @@
+chart: blueprints/libvirt/chart
+upstream: libvirt
+commit: 85ff3f0cc90b6f63d94bf26b812838b79746d4ec
+date: "2026-02-27"
+basis: nearest

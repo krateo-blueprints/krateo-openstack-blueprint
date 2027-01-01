@@ -1,0 +1,5 @@
+chart: blueprints/redis/chart
+upstream: redis
+commit: 025ee069f68fd6b974bcab8dc297a3068f6dccbb
+date: "2026-10-20"
+basis: nearest

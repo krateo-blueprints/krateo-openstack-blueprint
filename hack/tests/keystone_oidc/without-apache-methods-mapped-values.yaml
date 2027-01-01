@@ -1,0 +1,5 @@
+# The same with the method every protocol name is an alias of.
+conf:
+  keystone:
+    auth:
+      methods: password,token,mapped

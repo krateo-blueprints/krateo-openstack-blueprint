@@ -72,9 +72,10 @@ charts:
     source: series
   blueprints/octavia/chart:
     source: series
+  # nova, not keystone: keystone is the first chart on 2026.2 and nova one of the last, so this says 2026.2 when most do.
   blueprints/openstack/chart:
     source: series-of
-    chart: blueprints/keystone/chart
+    chart: blueprints/nova/chart
   # Krateo's own chart (#312): what it runs that versions it is openstack-exporter; the collector and mysqld-exporter
   # images carry their own versions in their tags. Measured, not `tag`: the tag rule drops a suffix after `-`, which
   # would read 2.0.0-alpha as the release 2.0.0.
@@ -120,7 +121,7 @@ charts:
     source: series
   blueprints/openstack/capabilities:
     source: series-of
-    chart: blueprints/keystone/chart
+    chart: blueprints/nova/chart
   charts/helm-toolkit:
     source: library
   distribution/identity-derive-poc:

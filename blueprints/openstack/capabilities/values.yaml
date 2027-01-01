@@ -270,6 +270,8 @@ privilegedFields:
     - openvswitch.extraContainers
     - memcached.extraContainers
     - memcached.extraServicePorts
+    - pod.extraContainers
+    - pod.extraVolumes
     - conf.apache
     - conf.mpm_event
     - conf.nginx
@@ -297,6 +299,7 @@ privilegedFields:
     - conf.init_modules.script
     - conf.dynamic_options.script
     - conf.vencrypt.cert_init_sh
+    - conf.keystone_api_uwsgi
     - conf.hooks.scripts
     - conf.swift_store
     - conductor.pxe.script
@@ -306,6 +309,7 @@ privilegedFields:
     - network.ssh.public_key
     - images.*
     - bootstrap.script
+    - identity.openrc
     - bootstrap.image.script
     - bootstrap.wait_for_computes.scripts
     - jobs.*.extra_command

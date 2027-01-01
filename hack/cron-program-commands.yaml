@@ -81,7 +81,7 @@ indirect:
   - chart: keystone
     script: fernet-manage.py
     program: keystone-manage
-    # execute_command(args.command), whose argparse choices are the first four, and execute_command('credential_migrate')
+    # The argparse choices are the first four (execute_command(args.command), rotate_keys), and credential_migrate runs before and
     # after credential_rotate (templates/bin/_fernet-manage.py.tpl).
     commands:
       - fernet_setup

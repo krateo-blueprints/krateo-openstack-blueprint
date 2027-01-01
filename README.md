@@ -1219,6 +1219,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.hypervisor.host_network_cidr` | platform |
 | `conf.init_modules.script` | platform |
 | `conf.keystone.identity.domain_config_dir` | platform |
+| `conf.keystone_api_uwsgi` | platform |
 | `conf.ks_domains` | platform |
 | `conf.kubernetes.cgroup_controllers` | platform |
 | `conf.libvirt` | platform |
@@ -1313,6 +1314,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `extraObjects` | platform |
 | `health_probe.logging.level` | platform |
 | `hosts_uuids` | platform |
+| `identity.openrc` | platform |
 | `images.*` | platform |
 | `jobs.*.extra_command` | platform |
 | `jobs.cell_setup.extended_wait.duration` | platform |
@@ -1338,6 +1340,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `openstack_exporter.endpoint_type` | platform |
 | `openstack_exporter.port` | platform |
 | `openvswitch.extraContainers` | platform |
+| `pod.extraContainers` | platform |
+| `pod.extraVolumes` | platform |
 | `pod.mounts` | platform |
 | `pod.priorityClassName` | platform |
 | `pod.probes.*.*.*.params` | platform |
@@ -1412,7 +1416,8 @@ change is done.
 **When a chart is rendered.** Every component chart, and the umbrella for each `componentValues` entry, refuses to render
 when its values hold:
 - any value of `extraObjects`, `conductor.initContainers`, `conductor.extraContainers`, `libvirt.extraContainers`,
-  `openvswitch.extraContainers`, `memcached.extraContainers` or `memcached.extraServicePorts`;
+  `openvswitch.extraContainers`, `memcached.extraContainers`, `memcached.extraServicePorts`, `pod.extraContainers` or
+  `pod.extraVolumes`;
 - a `hostPath` volume under `pod.mounts`;
 - `images.local_registry.active`, `volume.use_local_path.enabled` or
   `volume.use_local_path_for_single_pod_cluster.enabled` set to `true`;

@@ -6,12 +6,12 @@
       "text": 327
     },
     "manifests": {
-      "helper": 1567,
-      "safe": 1260,
-      "template": 77,
-      "text": 832
+      "helper": 1561,
+      "safe": 1254,
+      "template": 79,
+      "text": 834
     },
-    "unscanned": 536
+    "unscanned": 533
   },
   "fields": [
     "backup.external_ceph_rbd.admin_keyring",
