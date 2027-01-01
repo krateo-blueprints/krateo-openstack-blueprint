@@ -3,7 +3,7 @@
   "insertions": {
     "scripts": {
       "safe": 70,
-      "text": 327
+      "text": 328
     },
     "manifests": {
       "helper": 1567,
@@ -37,6 +37,7 @@
     "conf.dnsmasq",
     "conf.glance.file.filesystem_store_datadir",
     "conf.glance.glance_store.default_swift_reference",
+    "conf.glance_api_uwsgi.uwsgi.stats",
     "conf.glance_sudoers",
     "conf.gnocchi.api.workers",
     "conf.gnocchi.storage.ceph_username",

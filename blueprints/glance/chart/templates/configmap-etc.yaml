@@ -108,6 +108,12 @@ limitations under the License.
 {{- $http_socket := printf "0.0.0.0:%s" $http_socket_port }}
 {{- $_ := set .Values.conf.glance_api_uwsgi.uwsgi "http-socket" $http_socket -}}
 {{- end -}}
+{{- /* A number from a values file is a float64: 4194304 would print as 4.194304e+06, which uwsgi reads as 4. */ -}}
+{{- range $key, $value := .Values.conf.glance_api_uwsgi.uwsgi -}}
+{{- if kindIs "float64" $value -}}
+{{- $_ := set $envAll.Values.conf.glance_api_uwsgi.uwsgi $key ($value | int64 | toString) -}}
+{{- end -}}
+{{- end -}}
 
 {{- if and (empty .Values.conf.logging.handler_fluent) (has "fluent" .Values.conf.logging.handlers.keys) -}}
 {{- $fluentd_host := tuple "fluentd" "internal" $envAll | include "helm-toolkit.endpoints.hostname_namespaced_endpoint_lookup" }}

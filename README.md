@@ -1202,6 +1202,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.dynamic_options.script` | platform |
 | `conf.glance.file.filesystem_store_datadir` | platform |
 | `conf.glance.glance_store.default_swift_reference` | platform |
+| `conf.glance_api_uwsgi.uwsgi.stats` | platform |
 | `conf.glance_sudoers` | platform |
 | `conf.gnocchi.api.workers` | platform |
 | `conf.gnocchi.storage.ceph_username` | platform |

@@ -373,6 +373,7 @@
     "conf.db_purge.before",
     "conf.glance.file.filesystem_store_datadir",
     "conf.glance.glance_store.default_swift_reference",
+    "conf.glance_api_uwsgi.uwsgi.stats",
     "conf.gnocchi.api.workers",
     "conf.gnocchi.storage.ceph_username",
     "conf.gnocchi.storage.provided_keyring",

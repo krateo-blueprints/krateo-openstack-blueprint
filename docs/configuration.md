@@ -485,6 +485,33 @@ Set `spec: {}` (or omit `componentValues.<name>`) to use the validated defaults.
 
 The commands that check the class are in the README section "Upgrading to 0.3.71 or later".
 
+### `componentValues.glance.conf.glance_api_uwsgi.uwsgi`: uploads side by side
+
+An upload or a download of an image holds one thread of glance-api to its last byte. Uploads side by side were tested with images
+on a volume (`storage: pvc`, the default). With images in Ceph (`glanceStore: rbd`) they are not tested yet.
+
+| Field | Default | What it does |
+|---|---|---|
+| `threads` | `16` | Requests one process serves at the same time. When all are taken, further requests wait; see below for more than 30 s. |
+| `processes` | empty | Number of processes; empty takes `componentValues.glance.conf.glance.DEFAULT.workers` (`1`). One more costs about 240 MiB, of the container's 2 GiB. |
+| `chunked-input-limit` | `4194304` | Largest chunk of an upload in bytes. A client should stay at least 4 KiB below it: uwsgi may refuse a chunk that is closer to the limit. `python-glanceclient`, and so nova's snapshots, sends 1 MiB. |
+| `stats` | `127.0.0.1:1717` | uwsgi's stats listen on the loopback address, since only the container reads them: the liveness probe does. Only the platform may set this field where `openstack-capabilities` is installed (README, "Fields that only the platform may set"). `127.0.0.1:<port>`, `0.0.0.0:<port>` or null; anything else is refused. With null the probe asks `/healthcheck` alone, and uploads on every thread get the container restarted. |
+
+**A chunk that is too large.** The client sees a broken connection (`ConnectionError` in Python) or an HTTP 500, and the image stays
+`queued`. glance-api's log says "unable to receive chunked part" (2026.1) or "Client disconnected during chunk" (2026.2), although the
+client did not disconnect. Send smaller chunks or raise `chunked-input-limit`.
+
+**Every thread taken for more than about 30 s.** Readiness fails three times, and glance-api leaves its Service. With one pod, the
+default, new requests are then refused, not only delayed, until a transfer ends; running transfers go on and nothing is restarted.
+Example: 20 compute nodes fetch a large image for the first time; 16 are served, and the other 4 are refused and try again as often as
+nova is set to. If that can happen, raise `threads`, or `processes`. More pods (`pod.replicas.api`) need an image store that several
+pods can use at once, which the default volume is not.
+
+**The liveness probe** restarts glance-api when a thread is free and `/healthcheck` gets no answer, or when uwsgi itself does not answer.
+It reads `stats` over HTTP and counts free threads, so while `stats` is set, `stats-http` must be `true` and `cheaper` (processes started
+on demand) must not be set: the chart refuses to render otherwise and says so. With more than one process, it does not notice one that
+hangs while another answers.
+
 ## Upgrading an install that already uses OIDC
 
 Until the keystone chart gained `oidc.clientSecretRef` and `oidc.cryptoPassphraseRef`, the only
