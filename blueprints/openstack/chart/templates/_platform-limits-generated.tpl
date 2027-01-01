@@ -7,6 +7,7 @@
   "registries": [
     "docker.io/bitnami/kubectl",
     "docker.io/docker",
+    "docker.io/library/memcached",
     "docker.io/nginx",
     "docker.io/otel/opentelemetry-collector-k8s",
     "docker.io/powerdns/pdns-auth-49",
@@ -42,7 +43,6 @@
     "quay.io/airshipit/manila",
     "quay.io/airshipit/mariadb",
     "quay.io/airshipit/masakari-monitors",
-    "quay.io/airshipit/memcached",
     "quay.io/airshipit/mistral",
     "quay.io/airshipit/neutron",
     "quay.io/airshipit/nova",

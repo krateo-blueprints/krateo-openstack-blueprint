@@ -90,7 +90,7 @@ images:
   tags:
     dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
-    memcached: quay.io/airshipit/memcached:1.6.32
+    memcached: docker.io/library/memcached:1.6.47-alpine3.25
 labels:
   server:
     node_selector_key: openstack-control-plane
@@ -208,9 +208,6 @@ pod:
     memcached:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
-        operator: Exists
       - effect: NoSchedule
         key: node-role.kubernetes.io/control-plane
         operator: Exists
