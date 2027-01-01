@@ -205,10 +205,29 @@ def overlay(base, over):
     return out
 
 
+# Switches a chart refuses with its own image, because the program is not in it (hack/oslo-config-dir-programs.yaml,
+# not_in_image). The gates that switch every workload on give those workloads an image of their own, which only a render sees.
+# The tag says it is the gate's; the repository stays the default's, because the platform limits refuse any other one.
+OWN_TAG = ":gate-own-"
+
+
+def own_image(entry):
+    """An image "of one's own" for one not_in_image entry."""
+    return entry["image"].rsplit(":", 1)[0] + OWN_TAG + entry["name"]
+
+
+def own_images(component, root=ROOT):
+    with open(os.path.join(root, "hack", "oslo-config-dir-programs.yaml")) as f:
+        entries = (yaml.safe_load(f) or {}).get("not_in_image") or []
+    tags = {e["image_key"]: own_image(e) for e in entries if e["chart"] == component}
+    return {"images": {"tags": tags}} if tags else {}
+
+
 def helm_args(chart_dir, root=ROOT):
-    """["-f", file] carrying the broker's address and values_for(the chart's component), or [] when there are none."""
+    """["-f", file] carrying the broker's address, values_for(the chart's component) and own_images(it), or [] when there
+    are none."""
     component = component_of(chart_dir)
-    vals = overlay(messaging_address(component, root), values_for(component, root))
+    vals = overlay(overlay(messaging_address(component, root), values_for(component, root)), own_images(component, root))
     if not vals:
         return []
     d = tempfile.mkdtemp(prefix="gate-values-")

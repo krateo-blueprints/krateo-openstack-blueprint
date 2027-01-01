@@ -18,6 +18,10 @@ For every component chart:
   4. with `manifests.network_policy: true` the chart renders, with a NetworkPolicy in it. Where it renders a Service, every
      such policy has an ingress rule: one without lets nothing in.
 
+  5. a switch whose program is not in the chart's default image (hack/oslo-config-dir-programs.yaml, not_in_image) is refused
+     while the image is that default, and renders with another image. The listed image is the chart's default: a new
+     image is a new measurement.
+
 --self-test breaks a copy of one chart for each rule and expects the fault to be found.
 
 Fails when PyYAML or helm is missing, when a chart does not render, and when a rule found nothing to check.
@@ -163,6 +167,64 @@ def netpol(name, chart, spec):
                for d in policies if not (d.get("spec") or {}).get("ingress")]
 
 
+def absent_programs():
+    with open(os.path.join(ROOT, "hack", "oslo-config-dir-programs.yaml")) as f:
+        return (yaml.safe_load(f) or {}).get("not_in_image") or []
+
+
+def not_in_image(entry, chart, spec):
+    """Faults of rule 5 for one entry of not_in_image."""
+    values = yaml.safe_load(open(os.path.join(chart, "values.yaml"))) or {}
+    switch, key = entry["switch"], entry["image_key"]
+    default = ((values.get("images") or {}).get("tags") or {}).get(key)
+    if default != entry["image"]:
+        return ["images.tags.%s is %s, but not_in_image was measured in %s: look for %s in the new image" % (
+            key, default, entry["image"], entry["name"])]
+    if (values.get("manifests") or {}).get(switch) is not False:
+        return ["manifests.%s is not off by default" % switch]
+    base = merged(spec, gate_values.values_for(entry["chart"], ROOT))
+    on = merged(base, {"manifests": {switch: True}})
+    bad = []
+    out, err = render(chart, on)
+    if out is not None:
+        bad.append("manifests.%s renders with the default image, which does not contain %s" % (switch, entry["name"]))
+    elif "manifests.%s cannot be switched on" % switch not in err:
+        bad.append("manifests.%s does not render, but not with its refusal: %s" % (switch, err[:300]))
+    own = gate_values.own_image(entry)
+    out, err = render(chart, merged(on, {"images": {"tags": {key: own}}}))
+    if out is None or own not in out:
+        bad.append("manifests.%s does not render its workload with an image of one's own: %s" % (switch, err[:300]))
+    return bad
+
+
+def self_test_absent(specs):
+    """Breaks a copy of the chart of the first not_in_image entry, twice."""
+    entries = absent_programs()
+    if not entries:
+        return ["self-test: not_in_image has no entry"]
+    entry, fails = entries[0], []
+    name = entry["chart"]
+    for what, rel, old, new in (
+            ("a switch nobody refuses", "templates/validate.yaml", '"switch" "%s"' % entry["switch"], '"switch" "gate_not_there"'),
+            ("an image that was not measured", "values.yaml", "%s: %s" % (entry["image_key"], entry["image"]),
+             "%s: %s-other" % (entry["image_key"], entry["image"]))):
+        with tempfile.TemporaryDirectory() as tmp:
+            c = os.path.join(tmp, "chart")
+            shutil.copytree(os.path.join(ROOT, "blueprints", name, "chart"), c)
+            if not_in_image(entry, c, specs.get(name) or {}):
+                fails.append("self-test: %s: %s as it is has a fault already" % (what, name))
+                continue
+            p = os.path.join(c, rel)
+            text = open(p).read()
+            if old not in text:
+                fails.append("self-test: %s: nothing to break in %s" % (what, rel))
+                continue
+            open(p, "w").write(text.replace(old, new))
+            if not not_in_image(entry, c, specs.get(name) or {}):
+                fails.append("self-test: %s was not found" % what)
+    return fails
+
+
 def self_test(specs):
     """Breaks a copy of glance, one place per rule."""
     fails = []
@@ -211,7 +273,7 @@ def main():
         print("FAILED MEASUREMENT: %s" % e)
         return 2
     if "--self-test" in sys.argv:
-        fails = self_test(specs)
+        fails = self_test(specs) + self_test_absent(specs)
         for f in fails:
             print("FAIL: " + f)
         print("OK: every planted fault was found" if not fails else "%d fault(s) not found" % len(fails))
@@ -231,15 +293,21 @@ def main():
         p, policy = netpol(name, chart, specs.get(name) or {})
         n4 += p
         fails += ["%s: %s" % (name, b) for b in bad + more + last + policy]
-    for n, what in ((n1, "switches"), (n2, "uWSGI sections"), (n3, "database URLs"), (n4, "network policy switches")):
+    absent = absent_programs()
+    for e in absent:
+        chart = os.path.join(bp, e["chart"], "chart")
+        fails += ["%s: %s" % (e["chart"], b) for b in not_in_image(e, chart, specs.get(e["chart"]) or {})]
+    for n, what in ((n1, "switches"), (n2, "uWSGI sections"), (n3, "database URLs"), (n4, "network policy switches"),
+                    (len(absent), "programs absent from their image")):
         if not n:
             fails.append("no %s found: nothing was checked" % what)
     for f in fails:
         print("FAIL: " + f)
     if fails:
         return 1
-    print("OK: %d charts: %d switches, %d uWSGI sections, %d database URLs with TLS, %d network policies; tls.oslo_db refused by: %s"
-          % (len(names), n1, n2, n3, n4, ", ".join(refused) or "none"))
+    print("OK: %d charts: %d switches, %d uWSGI sections, %d database URLs with TLS, %d network policies, %d switches refused "
+          "with the default image; tls.oslo_db refused by: %s"
+          % (len(names), n1, n2, n3, n4, len(absent), ", ".join(refused) or "none"))
     return 0
 
 

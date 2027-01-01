@@ -105,7 +105,7 @@ four things hold, and each is checked here:
      decision engine lost every drop-in). Which programs accept the flag is measured, in
      hack/oslo-config-dir-programs.yaml: an unlisted program fails, a listed rejecting one must not get the flag
      (0.3.66 gave it to barbican-db-manage, an argparse program, and its db-sync crash-looped), and a stale entry
-     fails. 19b: an unguarded --config-dir names a directory mounted at defaults.
+     fails. A program listed as not_in_image is not judged, and fails where it would start in that image. 19b: an unguarded --config-dir names a directory mounted at defaults.
   16b. RELOCATED FILES. A file that carried a service user's password and that the references render drops from
      its Secret (glance's swift-store.conf) is rendered by an ExternalSecret reading that user's root, identical
      to the values-mode file with the sentinel, and mounted at the same path by every container that read it.
@@ -2172,6 +2172,8 @@ OSLO_PROJECTS = ("aodh", "barbican", "blazar", "ceilometer", "cinder", "cloudkit
 _CDP = yaml.safe_load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "oslo-config-dir-programs.yaml")))
 CONFIG_DIR_ACCEPTS = set(_CDP.get("accepts") or [])
 CONFIG_DIR_REJECTS = {r["name"]: r.get("measured", "") for r in (_CDP.get("rejects") or [])}
+# Not in the chart's default image, so neither measured: {program: that image}. The chart refuses the switch with it.
+CONFIG_DIR_NOT_IN_IMAGE = {r["name"]: r["image"] for r in (_CDP.get("not_in_image") or [])}
 OSLO_PROGRAM = re.compile(r"(?:^\s*|[;&|(]\s*|\bexec\s+|\btimeout\s+\d+\s+)((?:%s)-[a-z0-9-]+)(?=\s|$)" % "|".join(OSLO_PROJECTS))
 PY_PROGRAM = re.compile(r"""(?:subprocess\.(?:call|run|check_call|check_output|Popen)|os\.exec\w+)\(\s*\[\s*['"]((?:%s)-[a-z0-9-]+)['"]""" % "|".join(OSLO_PROJECTS))
 CONFIG_DIR_CHECKED = []
@@ -2255,6 +2257,11 @@ def config_dir_check(chart, docs):
                     code = line.split("#", 1)[0] if not line.lstrip().startswith("#") else ""
                     for prog in OSLO_PROGRAM.findall(code):
                         CONFIG_DIR_CHECKED.append((chart, podname, cont["name"], prog))
+                        if prog in CONFIG_DIR_NOT_IN_IMAGE:
+                            if cont.get("image") == CONFIG_DIR_NOT_IN_IMAGE[prog]:
+                                fail("19: %s: %s container %s starts %s in %s, which does not contain it; "
+                                     "hack/oslo-config-dir-programs.yaml" % (chart, podname, cont["name"], prog, cont["image"]))
+                            continue
                         has_flag = re.search(r"--config-dir[ =]", code) is not None
                         if prog in CONFIG_DIR_REJECTS:
                             if has_flag:
@@ -3376,7 +3383,8 @@ def main():
     if checked and not CONFIG_DIR_CHECKED:
         fail("19: no OpenStack program was found in any container that mounts a .conf.d; the check had no input")
     seen = {p for _, _, _, p in CONFIG_DIR_CHECKED}
-    for stale in sorted((CONFIG_DIR_ACCEPTS | set(CONFIG_DIR_REJECTS)) - seen):
+    listed = CONFIG_DIR_ACCEPTS | set(CONFIG_DIR_REJECTS) | {p for p in CONFIG_DIR_NOT_IN_IMAGE if p.startswith(OSLO_PROJECTS)}
+    for stale in sorted(listed - seen):
         fail("19: hack/oslo-config-dir-programs.yaml lists %s, which no chart starts in a container with a .conf.d; "
              "remove it (a list that keeps entries nothing checks stops meaning anything)" % stale)
     if failures:

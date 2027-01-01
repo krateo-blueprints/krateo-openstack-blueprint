@@ -234,7 +234,8 @@ def derive():
                 renders += len(sets)
                 for s in sets:
                     for img in s:
-                        note(img, name, "every-manifest-on")
+                        if gate_values.OWN_TAG not in img:
+                            note(img, name, "every-manifest-on")
             tags = (values.get("images") or {}).get("tags") or {}
             for key, img in sorted(tags.items()):
                 if isinstance(img, str) and img.strip():

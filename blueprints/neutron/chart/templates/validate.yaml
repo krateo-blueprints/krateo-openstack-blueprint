@@ -62,3 +62,12 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 
 {{- /* Krateo: the test pod's user needs a password of its own. */}}
 {{- dict "envAll" . "service" "neutron" | include "helm-toolkit.utils.require_test_password" }}
+
+{{- /* Krateo: upstream's Neutron image does not contain these agents' programs, so with it their pods could not start. With an image
+       of your own in images.tags they render. The image named here is this chart's default
+       (hack/validate-chart-switches.py checks that). */}}
+{{- range $agent := list (dict "switch" "daemonset_bagpipe_bgp" "image" "neutron_bagpipe_bgp" "program" "bagpipe-bgp") (dict "switch" "daemonset_bgp_dragent" "image" "neutron_bgp_dragent" "program" "neutron-bgp-dragent") (dict "switch" "daemonset_l2gw_agent" "image" "neutron_l2gw" "program" "neutron-l2gateway-agent") }}
+{{- if and (index $.Values.manifests $agent.switch) (eq (index $.Values.images.tags $agent.image) "quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228") }}
+{{- fail (printf "manifests.%s cannot be switched on with the chart's own image: it does not contain the program %s. Set images.tags.%s to an image of your own that contains it, or leave the switch off." $agent.switch $agent.program $agent.image) }}
+{{- end }}
+{{- end }}

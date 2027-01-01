@@ -95,7 +95,8 @@
           "type": "boolean"
         },
         "daemonset_l2gw_agent": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_l2gw."
         },
         "daemonset_l3_agent": {
           "type": "boolean"
