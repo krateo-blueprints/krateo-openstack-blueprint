@@ -1574,6 +1574,8 @@ components:
       - oslo-messaging-blazar
     deps:
       - keystone
+      # Host reservation is reservation of Nova compute hosts, and the chart's bootstrap creates a Nova aggregate.
+      - nova
       - rabbitmq
       - mariadb
     tier: compute

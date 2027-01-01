@@ -1114,6 +1114,50 @@ After the install the Trove API answers. To create a database, Trove also needs 
 names it (`trove-manage datastore_version_update`), and a network from which the instances reach the message server. This blueprint makes
 none of them.
 
+## Blazar: a reservation is not enforced
+
+Blazar records leases, moves compute hosts between Nova host aggregates and creates the flavors of instance reservations.
+**It does not keep anybody else off a reserved host.** That is the work of `BlazarFilter`, a nova-scheduler filter in the
+separate package `blazar-nova`, and the Nova image this blueprint runs (`quay.io/airshipit/nova`) does not contain it.
+Until a scheduler runs it, another project's server can be placed on a reserved host or on a host of the free pool, and
+the `reservation` scheduler hint does nothing. Do not offer Blazar to users as a guarantee of capacity.
+
+**At the end of a host lease Blazar deletes every server on the reserved host, whoever owns it.** Without the filter that
+includes servers other projects were able to place there.
+
+- The chart's bootstrap Job creates the aggregate `freepool`. Blazar adds hosts to it and never creates it. Adding a host
+  without it answers 404 and leaves the Placement provider `blazar_<host>` behind, after which every further try answers
+  409: delete that provider (`openstack resource provider delete`), then add the host again.
+- The name is `conf.blazar.nova.aggregate_freepool_name`. nova-scheduler's filter reads its own
+  `[blazar:physical:host] aggregate_freepool_name`; change both.
+- Blazar needs Nova. The umbrella installs Nova when `enabled` lists Blazar; a standalone Blazar Composition waits for the
+  Nova API.
+
+### With a Nova image of your own that contains blazar-nova
+
+Only nova-scheduler needs the package (2026.2 is `blazar-nova` 10). With such an image, these values of the Nova component
+switch enforcement on. Do **not** set them with the image above: nova-scheduler then does not start.
+
+```yaml
+images:
+  tags:
+    nova_scheduler: <your image>
+conf:
+  nova:
+    filter_scheduler:
+      available_filters:
+        type: multistring
+        values:
+          - nova.scheduler.filters.all_filters
+          - blazarnova.scheduler.filters.blazar_filter.BlazarFilter
+      # Nova's own defaults, the two filters instance reservation needs, and BlazarFilter. Keep any filter you already set.
+      enabled_filters: ComputeFilter,ComputeCapabilitiesFilter,ImagePropertiesFilter,ServerGroupAntiAffinityFilter,ServerGroupAffinityFilter,AggregateInstanceExtraSpecsFilter,AggregateMultiTenancyIsolation,BlazarFilter
+```
+
+The list in Blazar's install guide names `AvailabilityZoneFilter`, which Nova 2026.2 no longer has. With the filter on,
+hosts in the free pool refuse every server made without a reservation: adding every compute host to Blazar stops ordinary
+servers.
+
 ## Cluster size
 
 From 0.3.75, every container requests CPU and memory (#283), and every API runs two replicas (#286).
