@@ -10,7 +10,7 @@ oidc:
 conf:
   keystone:
     openid:
-      remote_id_attribute: HTTP_OIDC_ISS
+      remote_id_attribute: OIDC-iss
   wsgi_keystone: |
     {{- $portInt := tuple "identity" "service" "api" $ | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
     Listen 0.0.0.0:{{ $portInt }}

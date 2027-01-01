@@ -1,0 +1,5 @@
+# No federated method named: this must render under uWSGI.
+conf:
+  keystone:
+    auth:
+      methods: password,token,application_credential,ec2credential

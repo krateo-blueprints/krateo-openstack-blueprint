@@ -1,0 +1,5 @@
+# The issuer's variable set, and no Apache virtual host.
+conf:
+  keystone:
+    openid:
+      remote_id_attribute: OIDC-iss

@@ -22,7 +22,11 @@ plaintext, so these helpers make that impossible rather than discouraged. The tw
       - any free-form Apache config carries its own OIDCClientSecret or OIDCCryptoPassphrase,
         whatever the value: the only allowed directives are the ones the chart renders itself;
       - OIDC is configured (a clientSecretRef, or any OIDC* directive or `AuthType openid-connect`
-        in the free-form config) but oidc.cryptoPassphraseRef is not set.
+        in the free-form config) but oidc.cryptoPassphraseRef is not set;
+      - OIDC is configured, conf.keystone.auth.methods names a federated method or
+        conf.keystone.openid.remote_id_attribute is set, and keystone-api runs under uWSGI
+        (conf.wsgi_keystone not set);
+      - auth.methods names openid and the Apache config has no OIDC directive.
 
   keystone.oidc.caBundleEnabled / keystone.oidc.ownedConfEnabled
     oidc.caBundleRef (kind ConfigMap|Secret, name, key) names the identity provider's CA
@@ -55,7 +59,8 @@ plaintext, so these helpers make that impossible rather than discouraged. The tw
 
   keystone.oidc.secretsConf
     The chart-owned Apache file: one server-level directive per configured reference, each
-    resolved by Apache from the process environment at startup. keystone-api.sh sources
+    resolved by Apache from the process environment at startup. With OIDC configured it also
+    holds the chart's own access rules, see there. keystone-api.sh sources
     /etc/apache2/envvars, which only unsets HOME, then execs apache2, so env vars set from the
     Secrets reach the parser. Server-level mod_auth_openidc settings are inherited by every
     VirtualHost that does not set its own, and keystone.oidc.refuseLiteralSecret guarantees none
@@ -152,6 +157,23 @@ true
 {{- if and (include "keystone.oidc.configured" $envAll) (not (include "keystone.apache" $envAll)) -}}
 {{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in conf.security or conf.mpm_event) but conf.wsgi_keystone is not set: keystone-api then runs under uWSGI, which has no mod_auth_openidc, and every sign-in through the identity provider would fail. Set conf.wsgi_keystone to the Apache virtual host with the OIDC directives. See docs/configuration.md, keystone, \"Federation\"." -}}
 {{- end -}}
+{{- /* The same for the settings in Keystone's own configuration. A federated sign-in takes the user's claims from the
+       request's variables, so it is only right behind the module that sets them. Unset auth.methods pass: nobody asked. */ -}}
+{{- $ks := $envAll.Values.conf.keystone | default dict -}}
+{{- $federated := list -}}
+{{- range $m := splitList "," (($ks.auth | default dict).methods | default "" | toString) -}}
+{{- if has (toString $m | trim) (list "openid" "mapped" "saml2") -}}{{- $federated = append $federated (toString $m | trim) -}}{{- end -}}
+{{- end -}}
+{{- if not (include "keystone.apache" $envAll) -}}
+{{- if $federated -}}
+{{- fail (printf "conf.keystone.auth.methods names %s, a sign-in through an identity provider, but conf.wsgi_keystone is not set: it needs Keystone under Apache with the provider's module. Set conf.wsgi_keystone to the Apache virtual host with the OIDC directives, or remove %s from the list. See docs/configuration.md, keystone." (join ", " $federated) (join ", " $federated)) -}}
+{{- end -}}
+{{- if ($ks.openid | default dict).remote_id_attribute -}}
+{{- fail "conf.keystone.openid.remote_id_attribute is set, but conf.wsgi_keystone is not set: a sign-in through an identity provider needs Keystone under Apache with the provider's module. Set conf.wsgi_keystone to the Apache virtual host with the OIDC directives, or remove remote_id_attribute. See docs/configuration.md, keystone." -}}
+{{- end -}}
+{{- else if and (has "openid" $federated) (not (include "keystone.oidc.configured" $envAll)) -}}
+{{- fail "conf.keystone.auth.methods names openid, but conf.wsgi_keystone holds no OIDC directive: nothing would check a sign-in through the identity provider. Add the OIDC directives to conf.wsgi_keystone, or remove openid from the list. See docs/configuration.md, keystone." -}}
+{{- end -}}
 {{- if and (include "keystone.oidc.configured" $envAll) (not (include "keystone.oidc.cryptoPassphraseEnabled" $envAll)) -}}
 {{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in the Apache config) but oidc.cryptoPassphraseRef is not set: mod_auth_openidc refuses to start without OIDCCryptoPassphrase, so keystone-api would crash-loop. Set oidc.cryptoPassphraseRef (name, key) to a Secret. See docs/configuration.md, section \"Upgrading an install that already uses OIDC\"." -}}
 {{- end -}}
@@ -164,7 +186,35 @@ true
 {{- fail "conf.keystone.federation.remote_id_attribute is set: Keystone reads it only when the protocol's own group has none, so two places would decide which identity provider a token came from. Set conf.keystone.openid.remote_id_attribute instead and remove this one. See docs/configuration.md, section \"Upgrading an install that already uses OIDC\"." -}}
 {{- end -}}
 {{- if and (include "keystone.oidc.configured" $envAll) (not (($ks.openid | default dict).remote_id_attribute)) -}}
-{{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in the Apache config) but conf.keystone.openid.remote_id_attribute is not set: Keystone then skips checking the token's issuer against the identity provider's remote_ids (keystone.federation.utils.validate_idp returns early), so remote_ids bind nothing. Set it to the request variable that carries the issuer, HTTP_OIDC_ISS with OIDCClaimPrefix \"OIDC-\". See docs/configuration.md, section \"Upgrading an install that already uses OIDC\"." -}}
+{{- fail "OIDC is configured (oidc.clientSecretRef, or OIDC directives in the Apache config) but conf.keystone.openid.remote_id_attribute is not set: Keystone then skips checking the token's issuer against the identity provider's remote_ids (keystone.federation.utils.validate_idp returns early), so remote_ids bind nothing. Set it to the request variable that carries the issuer, OIDC-iss with OIDCClaimPrefix \"OIDC-\". See docs/configuration.md, section \"Upgrading an install that already uses OIDC\"." -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* The start of the names of the headers mod_auth_openidc writes claims to, as a regular expression: OIDC, which covers
+       its default and the prefix the docs recommend, and any other OIDCClaimPrefix of the Apache config. */ -}}
+{{- define "keystone.oidc.claimHeaders" -}}
+{{- $names := list "OIDC" -}}
+{{- range $line := regexFindAll "(?im)^[ \\t]*OIDCClaimPrefix[ \\t]+\"?[A-Za-z0-9_-]+" (include "keystone.oidc.apacheText" .) -1 -}}
+{{- $prefix := regexFind "[A-Za-z0-9_-]+$" $line -}}
+{{- if not (hasPrefix "OIDC" (upper $prefix)) -}}{{- $names = append $names $prefix -}}{{- end -}}
+{{- end -}}
+^({{ join "|" (uniq $names) }})
+{{- end -}}
+
+{{- /* The Apache config from values, rendered, without its comments. */ -}}
+{{- define "keystone.oidc.apacheText" -}}
+{{- $envAll := . -}}
+{{- range $field := list "wsgi_keystone" "security" "mpm_event" -}}
+{{- with index $envAll.Values.conf $field }}
+{{ regexReplaceAll "(?m)^[ \\t]*#.*$" (tpl (toString .) $envAll) "" }}
+{{ end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* "true" when the Apache config has a section of its own for the sign-in of command-line clients, behind the module. */ -}}
+{{- define "keystone.oidc.commandLineEnabled" -}}
+{{- if regexMatch "(?i)<Location(Match)?[ \\t][^>\\n]*OS-FEDERATION/[^>\\n]*/auth[^A-Za-z0-9_>\\n]*>[^<]*\\n[ \\t]*AuthType[ \\t]+\"?(openid-connect|auth-openidc|oauth20)" (include "keystone.oidc.apacheText" .) -}}
+true
 {{- end -}}
 {{- end -}}
 
@@ -180,5 +230,23 @@ OIDCCryptoPassphrase ${OIDC_CRYPTO_PASSPHRASE}
 {{- if include "keystone.oidc.caBundleEnabled" . }}
 # The identity provider's CA certificate, from oidc.caBundleRef, mounted read-only by the chart.
 OIDCCABundlePath /etc/keystone/oidc-ca/{{ .Values.oidc.caBundleRef.key }}
+{{- end }}
+{{- if include "keystone.oidc.configured" . }}
+{{- $auth := "/OS-FEDERATION/+identity_providers/+[^/]+/+protocols/+[^/]+/+auth/*$" }}
+# The claims about a user come from mod_auth_openidc alone. A request that brings headers of these names is refused, at
+# every address. An <If> is merged after every <Location>, so no section of conf.wsgi_keystone opens it again.
+SetEnvIfNoCase "{{ include "keystone.oidc.claimHeaders" . }}" "^" KEYSTONE_CLAIM_HEADER=1
+<If "reqenv('KEYSTONE_CLAIM_HEADER') == '1'">
+  Require all denied
+</If>
+# The sign-in of command-line clients. It is closed unless conf.wsgi_keystone has a section for it with AuthType openid-connect.
+<LocationMatch "{{ $auth }}">
+  Require all denied
+</LocationMatch>
+{{- if not (include "keystone.oidc.commandLineEnabled" .) }}
+<If "%{REQUEST_URI} =~ m#{{ $auth }}#">
+  Require all denied
+</If>
+{{- end }}
 {{- end }}
 {{ end -}}

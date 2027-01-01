@@ -469,6 +469,8 @@ conf:
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
       stats-http: true
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
       thunder-lock: true
       worker-reload-mercy: 80
 dependencies:
@@ -801,7 +803,7 @@ network_policy:
 # without it, so it is required whenever OIDC is configured (a clientSecretRef, or any OIDC
 # directive in the Apache config): the render fails otherwise. Every keystone-api replica must
 # share one passphrase. OIDC also requires conf.keystone.openid.remote_id_attribute (e.g.
-# HTTP_OIDC_ISS): without it Keystone never compares the token's issuer with the identity
+# OIDC-iss): without it Keystone never compares the token's issuer with the identity
 # provider's remote_ids, so the render fails; [federation] remote_id_attribute is refused, so the
 # setting has one place. keystone-api reads both secrets only at container start, so after rotating either
 # Secret, roll keystone-api (see docs/configuration.md for the Keycloak side of a client-secret

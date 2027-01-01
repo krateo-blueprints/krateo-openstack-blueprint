@@ -1,0 +1,11 @@
+# An Apache virtual host without a single OIDC directive, and openid among the methods.
+conf:
+  keystone:
+    auth:
+      methods: password,token,openid
+  wsgi_keystone: |
+    {{- $portInt := tuple "identity" "service" "api" $ | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+    Listen 0.0.0.0:{{ $portInt }}
+    <VirtualHost *:{{ $portInt }}>
+        WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py
+    </VirtualHost>

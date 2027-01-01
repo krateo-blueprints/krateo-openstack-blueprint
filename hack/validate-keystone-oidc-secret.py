@@ -45,6 +45,14 @@ This gate renders the keystone chart and checks:
   - every ref-without-oidc-*.yaml (oidc.cryptoPassphraseRef or oidc.caBundleRef with OIDC not
     configured) is refused: the chart would render a mod_auth_openidc directive that Apache refuses
     without the module, and keystone-api crash-loops (#237);
+  - every without-apache-*.yaml (OIDC, a federated method or remote_id_attribute, with Keystone under uWSGI) and every
+    openid-without-*.yaml (openid among the methods, no OIDC directive in the Apache config) is refused, and every
+    accepted-*.yaml renders;
+  - every enabled-*.yaml renders the chart's own access rules in that file: a request that brings claim headers is refused
+    at every address, and the sign-in of command-line clients is closed unless the Apache config protects it itself
+    (enabled-command-line-*.yaml does); each rule taken out once must be noticed;
+  - manifests.certificates, which the chart no longer reads, is refused;
+  - an AppArmor profile under pod.mandatory_access_control is refused, not dropped;
   - the refusals an upgrading install can hit (a literal secret, OIDC without a passphrase or
     without remote_id_attribute, remote_id_attribute in [federation]) point
     at docs/configuration.md's "Upgrading an install that already uses OIDC", and that section
@@ -154,6 +162,42 @@ def api_container(docs):
     return None
 
 
+AUTH = r"/OS-FEDERATION/+identity_providers/+[^/]+/+protocols/+[^/]+/+auth/*$"
+
+
+def rule_findings(text, own_section, prefixes):
+    """What is missing of the chart's own access rules in its Apache file. The sections are compared as they are written:
+    whether Apache acts on them is shown live, not here."""
+    lines = [x.strip() for x in text.splitlines()]
+    out = []
+
+    def section(head):
+        return any(lines[i:i + 3] == [head, "Require all denied", "</" + head[1:].split(" ")[0] + ">"] for i in range(len(lines)))
+
+    marks = [x for x in lines if x.startswith("SetEnvIfNoCase ") and x.endswith(' "^" KEYSTONE_CLAIM_HEADER=1')]
+    name = marks[0].split('"')[1] if len(marks) == 1 else None
+    if name is None or not all(re.search(name, p + "sub", re.I) for p in prefixes) or re.search(name, "X-Auth-Token", re.I):
+        out.append(f"the headers of the claims ({', '.join(prefixes)}) are not recognised: {marks}")
+    if not section("<If \"reqenv('KEYSTONE_CLAIM_HEADER') == '1'\">"):
+        out.append("a request with claim headers is not refused")
+    if not section(f'<LocationMatch "{AUTH}">'):
+        out.append("the command-line sign-in is not closed")
+    if section(f'<If "%{{REQUEST_URI}} =~ m#{AUTH}#">') == own_section:
+        out.append("the command-line sign-in is " + ("closed although the Apache config protects it" if own_section
+                                                     else "open to another section of the Apache config"))
+    return out
+
+
+def rule_self_test(text, prefixes):
+    """Each rule of a good file taken out once, and a header name that matches nothing. Returns what went unnoticed."""
+    parts = re.findall(r"(?ms)^SetEnvIfNoCase [^\n]*\n|^<(?:If|LocationMatch) .*?^</(?:If|LocationMatch)>\n", text)
+    planted = [text.replace(p, "", 1) for p in parts]
+    planted += [text.replace(p, p.replace("denied", "granted"), 1) for p in parts if "denied" in p]
+    planted.append(re.sub(r'SetEnvIfNoCase "[^"]*"', 'SetEnvIfNoCase "^NOTHING"', text))
+    missed = [i for i, t in enumerate(planted) if not rule_findings(t, False, prefixes)]
+    return ([f"only {len(parts)} rules found to take out"] if len(parts) != 4 else []) + [f"planted fault {i} is not noticed" for i in missed]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("root", nargs="?", default=".")
@@ -175,6 +219,9 @@ def main() -> int:
     federation_remote_id = sorted(tests.glob("federation-remote-id-*.yaml"))
     literal_ca = sorted(tests.glob("free-form-ca-path-*.yaml"))
     ref_without_oidc = sorted(tests.glob("ref-without-oidc-*.yaml"))
+    no_apache = sorted(tests.glob("without-apache-*.yaml"))
+    no_directive = sorted(tests.glob("openid-without-*.yaml"))
+    accepted = sorted(tests.glob("accepted-*.yaml"))
     rel = tests.relative_to(root) if tests.is_relative_to(root) else tests
     for files, what in ((enabled, "enabled-*.yaml: the chart-owned directives were never rendered"),
                         (literal, "literal-*.yaml: the refusal was never exercised"),
@@ -182,13 +229,16 @@ def main() -> int:
                         (no_remote_id, "missing-remote-id-*.yaml: OIDC without remote_id_attribute was never tried"),
                         (federation_remote_id, "federation-remote-id-*.yaml: [federation] remote_id_attribute was never tried"),
                         (literal_ca, "free-form-ca-path-*.yaml: OIDCCABundlePath in the free-form config was never tried"),
-                        (ref_without_oidc, "ref-without-oidc-*.yaml: an OIDC reference without OIDC configured was never tried")):
+                        (ref_without_oidc, "ref-without-oidc-*.yaml: an OIDC reference without OIDC configured was never tried"),
+                        (no_apache, "without-apache-*.yaml: federation with Keystone under uWSGI was never tried"),
+                        (no_directive, "openid-without-*.yaml: openid without an OIDC directive was never tried"),
+                        (accepted, "accepted-*.yaml: the refusals were never seen to let something pass")):
         if not files:
             print(f"FAIL: no {rel}/{what} -- nothing was measured")
             return 1
 
     failures, rendered_directives = [], 0
-    covered_enabled, covered_literal, covered_ca = set(), set(), set()
+    covered_enabled, covered_literal, covered_ca, covered_rules = set(), set(), set(), set()
     doc = root / UPGRADE_DOC
     if not doc.is_file() or f"\n## {UPGRADE_HEADING}\n" not in doc.read_text():
         failures.append(f"{UPGRADE_DOC} has no '## {UPGRADE_HEADING}' section, which every refusal "
@@ -306,6 +356,16 @@ def main() -> int:
                 want = f"{conf_dir}/{OWNED_KEY}"
                 if mounts != [want]:
                     bad.append(f"{source}: {OWNED_KEY} is not mounted at {want} (got {mounts})")
+            own = "command-line" in f.name
+            custom = re.findall(r'(?m)^[ \t]*OIDCClaimPrefix[ \t]+"?([A-Za-z0-9_-]+)', f.read_text())
+            owned_text = [text for where, text in config_texts(docs) if where.endswith(f" {OWNED_KEY}")]
+            bad += [f"{source}: {x}" for x in (rule_findings(owned_text[0], own, custom + ["OIDC_CLAIM_", "oidc-"])
+                                              if len(owned_text) == 1 else [f"{len(owned_text)} files named {OWNED_KEY}"])]
+            if own:
+                covered_rules.add("own section")
+            elif len(owned_text) == 1 and not bad:
+                bad += [f"{source}: self-test: {x}" for x in rule_self_test(owned_text[0], custom or ["OIDC-"])]
+                covered_rules.add("closed")
             if not set_refs:
                 bad.append(f"{source}: sets neither oidc.clientSecretRef nor oidc.cryptoPassphraseRef")
             ca = oidc.get("caBundleRef") or {}
@@ -379,6 +439,21 @@ def main() -> int:
         # directive that Apache refuses without the module, so keystone-api would crash-loop (#237).
         for f in ref_without_oidc:
             refused(str(f.relative_to(root)), ["-f", str(f)], ["is set but OIDC is not configured"])
+        for f in no_apache:
+            refused(str(f.relative_to(root)), ["-f", str(f)], ["conf.wsgi_keystone is not set"])
+        for f in no_directive:
+            refused(str(f.relative_to(root)), ["-f", str(f)], ["conf.wsgi_keystone holds no OIDC directive"])
+        for f in accepted:
+            try:
+                render(["-f", str(f)])
+                print(f"OK   {f.relative_to(root)}: rendered")
+            except Exception as e:
+                failures.append(f"{f.relative_to(root)}: does not render: {str(e)[-300:]}")
+        refused("manifests.certificates", ["--set", "manifests.certificates=true"], ["manifests.certificates is no longer read"])
+        refused("an AppArmor profile under pod.mandatory_access_control",
+                ["--set", "pod.mandatory_access_control.type=apparmor",
+                 "--set", "pod.mandatory_access_control.keystone-api.keystone-api=runtime/default"],
+                ["AppArmor profiles can no longer be set"])
         refused("half oidc.caBundleRef (name, no key)", ["--set", "oidc.caBundleRef.name=keycloak-ca"],
                 ["oidc.caBundleRef needs both name and key"])
         refused("oidc.caBundleRef.kind not ConfigMap/Secret (values schema)",
@@ -390,6 +465,9 @@ def main() -> int:
             refused(f"half oidc.{refkey} (name, no key)",
                     ["--set", f"oidc.{refkey}.name=some-secret"], [f"oidc.{refkey} needs both name and key"])
 
+    for what in ("closed", "own section"):
+        if what not in covered_rules:
+            failures.append(f"no enabled-*.yaml fixture showed the chart's access rules with the command-line sign-in: {what}")
     for kind in ("ConfigMap", "Secret"):
         if kind not in covered_ca:
             failures.append(f"no enabled-*.yaml fixture rendered a correct CA bundle from a {kind}")

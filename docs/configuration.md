@@ -304,7 +304,8 @@ Notable per-component fields:
     Keystone runs under uWSGI (`conf.keystone_api_uwsgi`). Setting `conf.wsgi_keystone`, the Apache virtual host, runs it
     under Apache instead, which federation needs because mod_auth_openidc is an Apache module; only then do
     `conf.software`, `conf.security`, `conf.mpm_event` and `conf.wsgi_script` have an effect. The chart refuses an OIDC
-    configuration without it.
+    configuration without it, `openid`, `mapped` or `saml2` in `conf.keystone.auth.methods` and
+    `conf.keystone.openid.remote_id_attribute` included.
     An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
     without it Keystone answers 503 to EC2 and S3 token requests.
     Free-form subtrees (`federation`, `wsgi_keystone`) carry preserve-unknown-fields because
@@ -539,12 +540,14 @@ are fixed. Do these steps in one change, before or together with the version bum
    conf:
      keystone:
        openid:
-         remote_id_attribute: HTTP_OIDC_ISS
+         remote_id_attribute: OIDC-iss
    ```
 
-   `HTTP_OIDC_ISS` is the issuer as Keystone sees it with `OIDCClaimPrefix "OIDC-"`; use the
-   matching name if your prefix differs. Without it, Keystone does not compare the token's issuer
-   with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
+   `OIDC-iss` is the variable in which mod_auth_openidc gives Keystone the issuer with `OIDCClaimPrefix "OIDC-"`; use the
+   matching name if your prefix differs. Write the remote types of the mapping the same way, `OIDC-sub` or `OIDC-groups`.
+   A name that starts with `HTTP_` is the request header of that name, not the module's variable: change it.
+
+   Without `remote_id_attribute`, Keystone does not compare the token's issuer with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
    `remote_ids` constrain nothing and nothing logs it above debug level. `[federation]` is only
    Keystone's fallback; the chart keeps the setting in one place, the group named after the
    protocol id `openid`. The Keystone `FederationProtocol` (openstack-keystone-operator-kog) has
@@ -575,7 +578,7 @@ If you skip this, the render fails with one of these messages. Helm prefixes eac
   conf.keystone.openid.remote_id_attribute is not set: Keystone then skips checking the token's
   issuer against the identity provider's remote_ids (keystone.federation.utils.validate_idp
   returns early), so remote_ids bind nothing. Set it to the request variable that carries the
-  issuer, HTTP_OIDC_ISS with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
+  issuer, OIDC-iss with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
   "Upgrading an install that already uses OIDC".`;
 - `remote_id_attribute` in `[federation]`:
   `conf.keystone.federation.remote_id_attribute is set: Keystone reads it only when the

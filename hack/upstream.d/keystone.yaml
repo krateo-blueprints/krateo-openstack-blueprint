@@ -12,6 +12,9 @@ values:
   - path: "conf.keystone_api_uwsgi.uwsgi.stats"
     value: "127.0.0.1:1717"
     why: Only the container itself reads the statistics.
+  - path: "conf.keystone_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
   - path: "conf.software.*"
     take: ours
     why: The Apache path above.
