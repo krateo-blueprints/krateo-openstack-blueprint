@@ -6,8 +6,10 @@ basis: merged
 values:
   - path: "network_policy.trove"
     value:
-      ingress: [{}]
-      egress: [{}]
+      ingress:
+        - {}
+      egress:
+        - {}
     why: >-
       templates/network_policy.yaml is the one the other charts use. Upstream's calls a helper that no helm-toolkit has, so
       the chart did not render with manifests.network_policy on.

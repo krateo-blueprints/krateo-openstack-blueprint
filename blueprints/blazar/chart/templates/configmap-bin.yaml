@@ -23,16 +23,8 @@ data:
   worker-health-probe.py: |
 {{- include "helm-toolkit.scripts.health_probe" . | indent 4 }}
 {{- if .Values.bootstrap.enabled }}
-  # Not run through tpl: the name and the further commands are values of the order.
   bootstrap.sh: |
-    #!/bin/bash
-    set -ex
-    pool='{{ required "conf.blazar.nova.aggregate_freepool_name is empty" .Values.conf.blazar.nova.aggregate_freepool_name | toString | replace "'" "'\\''" }}'
-    # Nova refuses a second aggregate of one name, so a create after a failed lookup cannot duplicate: the Job retries.
-    openstack aggregate show "${pool}" >/dev/null 2>&1 || openstack aggregate create "${pool}" >/dev/null
-{{- with .Values.bootstrap.script }}
-{{ . | indent 4 }}
-{{- end }}
+{{ tuple "bin/_bootstrap.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
 {{- end }}
   blazar-manager.sh: |
 {{ tuple "bin/_blazar_manager.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}

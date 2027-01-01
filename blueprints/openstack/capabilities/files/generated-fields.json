@@ -2,14 +2,14 @@
   "generatedBy": "hack/gen-privileged-fields.py",
   "insertions": {
     "scripts": {
-      "safe": 81,
+      "safe": 82,
       "text": 331
     },
     "manifests": {
       "helper": 1325,
       "safe": 1284,
       "template": 110,
-      "text": 879
+      "text": 878
     },
     "unscanned": 566
   },

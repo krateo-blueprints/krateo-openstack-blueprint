@@ -227,7 +227,7 @@ def main():
             ("no create", "2:", script_edit("openstack aggregate create", ": openstack aggregate create")),
             ("create every time", "2:", script_edit(">/dev/null 2>&1 || openstack", ">/dev/null 2>&1 ; openstack")),
             ("a failed create ignored", "2:", script_edit('create "${pool}" >/dev/null', 'create "${pool}" || true')),
-            ("another name", "2:", script_edit("pool='freepool'", "pool='freepool2'")),
+            ("another name", "2:", script_edit("'ZnJlZXBvb2w='", "'ZnJlZXBvb2wy'")),
             ("name not quoted", "3:", unquoted),
             ("nova not a dependency", "4:", no_dep),
             ("BlazarFilter on by default", "5:", filter_on),
