@@ -108,6 +108,10 @@ conf:
     uwsgi:
       add-header: 'Connection: close'
       buffer-size: 65535
+      # The largest chunk of an upload; a client should stay at least 4 KiB below it, since uwsgi may refuse one that is
+      # closer. Its own default is 1 MiB, and python-glanceclient (nova's snapshots too) sends chunks of exactly 1 MiB:
+      # refused with a 500. 4 MiB is upstream's value.
+      chunked-input-limit: 4194304
       die-on-term: true
       enable-threads: true
       exit-on-reload: false
@@ -118,11 +122,16 @@ conf:
       module: glance.wsgi.api:application
       procname-prefix-spaced: 'glance-api:'
       route-user-agent: '^kube-probe.* donotlog:'
-      stats: 0.0.0.0:1717
+      # uwsgi's stats listen on the loopback address, since only the container reads them:
+      # the liveness probe (templates/bin/_glance-live.py.tpl), which also needs stats-http and no `cheaper`.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # Requests one process serves at the same time. An upload or download holds a thread to its last byte. Measured with
+      # uploads at 100 KiB/s: 8 threads cost 3 MiB together, one more process about 240 MiB. More processes:
+      # conf.glance.DEFAULT.workers, or processes here, which wins.
+      threads: 16
       thunder-lock: true
       worker-reload-mercy: 80
-      chunked-input-limit: "4194304"
       listen: 1024
       need-app: true
   glance_sudoers: '# This sudoers file supports rootwrap for both Kolla and LOCI Images.
@@ -801,8 +810,7 @@ pod:
           params:
             initialDelaySeconds: 5
             periodSeconds: 10
-            timeoutSeconds: 5
-          port: 1717
+            timeoutSeconds: 10
         readiness:
           enabled: true
           ## The floor below which the image store counts as unready, in bytes. 512 MiB.

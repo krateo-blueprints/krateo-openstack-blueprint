@@ -13,30 +13,31 @@ limitations under the License.
 */}}
 
 {{/*
-Liveness and readiness answer different questions and must not share an
-endpoint. /healthcheck is served by the uwsgi request workers, so it can
-only be answered while a worker is free; long image uploads hold a worker
-for their whole duration and can saturate the pool. That is a readiness
-condition (take the replica out of rotation), not a liveness one (kill
-it). Liveness therefore asks the uwsgi master via its stats socket, which
-is served by the master process and answers regardless of worker load.
+Liveness: bin/_glance-live.py.tpl says why it is not a request to /healthcheck. It runs inside the container:
+uwsgi's stats listen on the loopback address, since only the container reads them.
 */}}
-{{- define "glanceApiLivenessProbeTemplate" }}
-httpGet:
-  path: /
-  scheme: HTTP
-  {{- if index .Values.pod.probes.api "glance-api" "liveness" "port" }}
-  port: {{ index .Values.pod.probes.api "glance-api" "liveness" "port" }}
-  {{- else }}
-  port: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-  {{- end }}
+{{- define "livenessProbeTemplate" }}
+{{- $stats := .Values.conf.glance_api_uwsgi.uwsgi.stats | default "" | toString }}
+{{- if and $stats (not (regexMatch "^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)?:[0-9]+$" $stats)) }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.stats is %q. The liveness probe reads it, so it must be 127.0.0.1:<port> or 0.0.0.0:<port>, or null: then the probe asks /healthcheck alone and restarts glance-api while uploads hold every thread." $stats) }}
 {{- end }}
-
-{{- define "glanceApiReadinessProbeTemplate" }}
-httpGet:
-  path: {{ tuple "image" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}
-  scheme: HTTP
-  port: {{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- if $stats }}
+{{- $uwsgi := .Values.conf.glance_api_uwsgi.uwsgi }}
+{{- if ne (index $uwsgi "stats-http" | toString) "true" }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.stats-http is %v. The liveness probe reads uwsgi's stats over HTTP and would restart a healthy glance-api, so it must be true, or set conf.glance_api_uwsgi.uwsgi.stats to null: then the probe asks /healthcheck alone." (index $uwsgi "stats-http")) }}
+{{- end }}
+{{- if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false")) }}
+{{- fail (printf "conf.glance_api_uwsgi.uwsgi.cheaper is %v. uwsgi's stats count the threads of a process it has not started as free, so the liveness probe would restart a busy glance-api: remove it, or set conf.glance_api_uwsgi.uwsgi.stats to null: then the probe asks /healthcheck alone." (index $uwsgi "cheaper")) }}
+{{- end }}
+{{- end }}
+exec:
+  command:
+    - python3
+    - /tmp/glance-live.py
+    - "http://127.0.0.1:{{ tuple "image" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}{{ tuple "image" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}"
+{{- if $stats }}
+    - "127.0.0.1:{{ regexFind "[0-9]+$" $stats }}"
+{{- end }}
 {{- end }}
 
 {{/*
@@ -241,7 +242,7 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "glance" "container" "glance_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
 {{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "readiness" "probeTemplate" (include "apiReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
-{{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "liveness" "probeTemplate" (include "probeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "glance-api" "type" "liveness" "probeTemplate" (include "livenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           command:
             - uwsgi
             - --ini
@@ -263,6 +264,10 @@ spec:
               mountPath: /var/lib/glance/tmp
             - name: etcglance
               mountPath: /etc/glance
+            - name: glance-bin
+              mountPath: /tmp/glance-live.py
+              subPath: glance-live.py
+              readOnly: true
             - name: glance-etc
               mountPath: /etc/glance/glance-api.conf
               subPath: glance-api.conf
