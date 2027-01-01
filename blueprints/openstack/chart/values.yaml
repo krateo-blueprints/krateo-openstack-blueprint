@@ -2397,7 +2397,7 @@ nodeLabelPreconditions:
 # (the deep link: console.url when it is set, otherwise, with publicEndpoints on and Horizon
 # selected, https://horizon.<baseDomain>; the logout address: console.horizonUrl, otherwise the
 # latter, and either only while Horizon's sign-out receiver is on). Without an address
-# for both, no descriptor is published at all. An address set here to anything else is published as it is.
+# for both, no descriptor is published at all, and the ConfigMap <release>-descriptor-not-published says why. An address set here to anything else is published as it is.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
 # install.
 #

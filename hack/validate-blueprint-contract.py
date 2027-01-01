@@ -18,11 +18,14 @@ their descriptor pointed at skyline.openstack.example.com on every installation:
   9. console.horizonUrl gives the logout address, below an address set in the contract and above publicEndpoints, only
      where Horizon is selected and its sign-out receiver is on, never a placeholder; else NOTES.txt gives the reason. The
      same receiver rule holds for publicEndpoints; a chart without the rule must fail these cases (planted fault). The
-     path is the one the horizon chart serves. Values that are no plain https host are refused;
+     path is the one the horizon chart serves. Values that are no plain https host are refused. The rule holds in every
+     logout mode: with saml-slo, whose descriptor needs no such address, none is published either (planted fault);
  10. an order may set the open ticketing fields alone: the schema asks for no section of blueprintContract, the chart's
      values hold the others, and the descriptor is complete and accepted;
  11. no value of the contract emptied (null, at every path) makes the chart publish a descriptor the released validator
-     refuses.
+     refuses;
+ 12. no address under example.com is published, whatever it comes from;
+ 13. the ConfigMap <release>-descriptor-not-published is there exactly when no descriptor is, and says what NOTES.txt says.
 
 The validator is built from the released tag (needs git, go and the network); CONTRACT_VALIDATOR=<binary> uses a built one.
 
@@ -124,7 +127,13 @@ def render(chart, values, td):
              and (d["metadata"].get("labels") or {}).get("krateo.io/blueprint-descriptor") == "true"]
     if len(found) > 1:
         sys.exit(f"FAILED MEASUREMENT: {len(found)} descriptor ConfigMaps rendered")
-    others = [d for d in docs if d not in found]
+    # The reason is where an operator reads it exactly when there is no descriptor, in NOTES.txt's words.
+    missing = [d for d in docs if d.get("kind") == "ConfigMap" and d["metadata"]["name"] == "o-descriptor-not-published"]
+    reasons = [d["data"]["reason"] for d in missing]
+    if len(reasons) != (0 if found else 1) or any(not r or r not in notes for r in reasons) \
+            or any("krateo.io/blueprint-descriptor" in (d["metadata"].get("labels") or {}) for d in missing):
+        check(False, f"the reason for a missing descriptor: {len(found)} descriptor(s), reasons {reasons}, with {str(values)[:300]}")
+    others = [d for d in docs if d not in found and d not in missing]
     if not others:
         sys.exit("FAILED MEASUREMENT: the render holds no object besides the descriptor")
     got = yaml.safe_load(found[0]["data"]["blueprintContract.yaml"]) if found else None
@@ -208,6 +217,43 @@ with tempfile.TemporaryDirectory() as td:
     got = descriptor(chart, saml, td)
     rc, out = validate(binary, got, td)
     check(rc == 0, f"saml-slo with console.url and sloUrl is published and accepted: {out}")
+
+    print("saml-slo and the address of the other mode:")
+    off = {"horizon": {"conf": {"horizon": {"backchannel_logout": {"enabled": False}}}}}
+    both_on = {**saml, "enabled": ["keystone", "horizon"], **RECEIVER}
+    at = {"console": {**CONSOLE["console"], "horizonUrl": "https://horizon.own.test"}}
+    got = descriptor(chart, {**both_on, **at}, td)
+    check(addresses(got)[1] == "https://horizon.own.test/auth/backchannel-logout/", f"the receiver on: {addresses(got)[1]}")
+    unanswered = (
+        ("horizonUrl, the receiver off", {**both_on, **at, "componentValues": off}),
+        ("horizonUrl, the receiver not named", {**saml, **at, "enabled": ["keystone", "horizon"]}),
+        ("horizonUrl, Horizon not selected", {**both_on, **at, "enabled": ["keystone"]}),
+        ("public addresses, the receiver off", {**saml, **ROUTES, "componentValues": off}),
+        ("horizonUrl a placeholder, the receiver on",
+         {**both_on, "console": {**CONSOLE["console"], "horizonUrl": "https://horizon.example.com"}}))
+    for name, values in unanswered:
+        got, _, notes = render(chart, values, td)
+        rc, out = validate(binary, got, td) if got else (None, "no descriptor")
+        check(rc == 0 and "backchannelLogoutUrl" not in got["sso"]["logout"] and "descriptor" not in notes,
+              f"{name}: published without that address, accepted: {out}")
+    planted = Path(td) / "planted-saml"
+    shutil.copytree(chart, planted)
+    f = planted / "templates/_blueprint-descriptor.tpl"
+    rule = 'if not (include "openstack.logoutAddressUnused" .)'
+    check(f.read_text().count(rule) == 1, "planted: the rule for every mode is found")
+    f.write_text(f.read_text().replace(rule, 'if or (eq ($out.mode | default "") "saml-slo") (not (include "openstack.logoutAddressUnused" .))'))
+    leaks = [name for name, values in unanswered
+             if "backchannelLogoutUrl" in ((render(planted, values, td)[0] or {}).get("sso") or {}).get("logout", {})]
+    check(len(leaks) == len(unanswered), f"planted: a saml-slo exempt from the rule is noticed in every case: {leaks}")
+
+    print("placeholders:")
+    for name, values in (
+            ("baseDomain", {**PUBLIC, "publicEndpoints": {**ROUTES["publicEndpoints"], "baseDomain": "cloud.example.com"}}),
+            ("console.url", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com/x"}}),
+            ("console.url with a port", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com:8443/x"}}),
+            ("sloUrl", {**CONSOLE, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo", "sloUrl": "https://idp.example.com/slo"}}}})):
+        got, _, notes = render(chart, values, td)
+        check(got is None and "example.com" in notes, f"{name} under example.com: no descriptor, NOTES.txt says why: {notes[-160:]}")
 
     print("what does not depend on the descriptor:")
     check(render(chart, CONSOLE, td)[1] == with_others, "console.url with and without a descriptor: every other object is the same")

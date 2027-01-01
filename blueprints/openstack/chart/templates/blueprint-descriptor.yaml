@@ -10,8 +10,8 @@ chart's set (capabilities.set in _capabilities.tpl), so the descriptor advertise
 capabilities the cluster enforces, and a render whose values hold another set fails.
 
 `sso`: a placeholder address (host under example.com, reserved by RFC 2606, so never a real one) is
-replaced by this installation's own: the logout address from console.horizonUrl, else from publicEndpoints. Without an address for both links the ConfigMap is not rendered at all (NOTES.txt
-says why); an upgrade from a release that published one removes it. See the comment above blueprintContract in values.yaml.
+replaced by this installation's own: the logout address from console.horizonUrl, else from publicEndpoints. Without an address for both links the ConfigMap is not rendered at all
+(the ConfigMap <release>-descriptor-not-published and NOTES.txt say why); an upgrade from a release that published one removes it. See the comment above blueprintContract in values.yaml.
 A `token-rescope` step is left out too (an instance created by an earlier chart can still hold it): nothing performs it.
 */ -}}
 {{- $json := include "openstack.blueprintDescriptor" . -}}
@@ -29,4 +29,16 @@ metadata:
 data:
   blueprintContract.yaml: |
     {{- toYaml (fromJson $json) | nindent 4 }}
+{{- else }}
+# Read by an operator, by no component: it carries no krateo.io/blueprint-descriptor label.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ printf "%s-descriptor-not-published" .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: {{ .Values.blueprintContract.blueprint.name }}
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+data:
+  reason: {{ include "openstack.descriptorMissing" . | quote }}
 {{- end }}

@@ -29,6 +29,9 @@
 #     whether it reaches the component object.
 #   - whether keys the umbrella's schema does not declare (credentials, components) are kept in an order, through the
 #     Openstack CRD as core-provider's generator makes it (needs go: hack/umbrella-crd-size).
+# The cluster's Openstack definition must know every field of this version: a field it drops or refuses fails the run, so
+# that no row goes missing quietly. OLDER_DEFINITION=1, for a run against an earlier release's definition, measures
+# those fields instead.
 # Needs kubectl, helm, go, and python3 with PyYAML.
 set -euo pipefail
 CTX="${1:?usage: $0 <kube-context> [repo-root]}"
@@ -44,6 +47,10 @@ measure() { printf 'measure\t%s\t%s\n' "$1" "$2"; }
 row() {
   rows=$((rows + 1))
   if [ "$2" = "$3" ]; then printf 'ok\t%s\t%s\n' "$1" "$2"; else bad=$((bad + 1)); printf 'FAIL\t%s\twant %s\tgot %s\n' "$1" "$2" "$3"; fi
+}
+# The rows below need a field that the served definition does not take as sent: <what> <what came back>.
+absent() {
+  if [ -n "${OLDER_DEFINITION:-}" ]; then measure "$1" "$2"; else row "$1" taken "${2:-dropped}"; fi
 }
 # allowed|denied for a server-side dry run of `kubectl <verb> -f <file>` as <identity>.
 try() {
@@ -385,7 +392,7 @@ refused() { # refused|allowed|error for a request that the schema or the policy 
   if out="$("$@" 2>&1)"; then echo allowed; return; fi
   case "$out" in
     *"Only the platform may set or change spec."*) echo refused ;;
-    *"is invalid:"*) echo refused ;;
+    *"is invalid:"*) echo x >>"$W/by-schema"; echo refused ;;
     *) echo "error: ${out:0:200}" ;;
   esac
 }
@@ -478,7 +485,7 @@ if patch holder bc-bare "$one" >/dev/null 2>&1; then
   row "plain removes that address (null in a merge patch)" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":null}}')"
 else
   out="$(patch holder bc-bare "$one" 2>&1 || true)"
-  measure "one address of the contract alone, sent by the holder" "${out:0:900}"
+  absent "one address of the contract alone, sent by the holder" "${out:0:900}"
 fi
 if patch holder bc-bare "$three" >/dev/null 2>&1; then
   row "plain adds the three open fields alone" allowed "$(refused patch plain bc-bare "$three")"
@@ -490,7 +497,7 @@ if patch holder bc-bare "$three" >/dev/null 2>&1; then
   row "plain adds a section of the platform to it" refused "$(refused patch plain bc-three '{"spec":{"blueprintContract":{"tagging":{"native":true}}}}')"
   row "plain adds the help desk queue to it" refused "$(refused patch plain bc-three '{"spec":{"blueprintContract":{"ticketing":{"routing":{"queue":"other"}}}}}')"
 else
-  measure "the three open fields alone, sent by the holder" "$(patch holder bc-bare "$three" 2>&1 || true)"
+  absent "the three open fields alone, sent by the holder" "$(patch holder bc-bare "$three" 2>&1 || true)"
 fi
 # console.horizonUrl is the platform's, the rest of console is open. A schema that does not have the field drops it.
 hz='{"spec":{"console":{"horizonUrl":"https://horizon.example.test"}}}'
@@ -509,6 +516,35 @@ if [ "$kept" = https://horizon.example.test ]; then
     row "held already: plain sets console.horizonUrl to $v" refused "$(refused patch plain bc-hz "{\"spec\":{\"console\":{\"horizonUrl\":$v}}}")"
   done
   row "held already: plain sets console to null" refused "$(refused patch plain bc-hz '{"spec":{"console":null}}')"
+  # Server-side apply: admission sees the merged object, so what the request leaves out counts as it does elsewhere.
+  ssa() { # <identity> <file>
+    refused k apply --server-side --force-conflicts --field-manager=pf-smoke --dry-run=server --as "$1" -f "$2"
+  }
+  obj "$W/ssa.yaml" "$OS_V" Openstack bc-ssa "$(printf 'profile: identity\nconsole:\n  horizonUrl: https://horizon.example.test')"
+  obj "$W/ssa-other.yaml" "$OS_V" Openstack bc-ssa "$(printf 'profile: identity\nconsole:\n  horizonUrl: https://other.example.test')"
+  obj "$W/ssa-url.yaml" "$OS_V" Openstack bc-ssa "$(printf 'profile: identity\nconsole:\n  horizonUrl: https://horizon.example.test\n  url: https://c.example.test/')"
+  obj "$W/ssa-gone.yaml" "$OS_V" Openstack bc-ssa "$(printf 'profile: identity\nconsole:\n  url: https://c.example.test/')"
+  row "server-side apply: plain creates an order with console.horizonUrl" refused "$(ssa plain "$W/ssa.yaml")"
+  row "server-side apply: plain creates an order with console.url" allowed "$(ssa plain "$W/ssa-gone.yaml")"
+  row "server-side apply: an account bound to the right creates it" allowed \
+    "$(refused k apply --server-side --field-manager=pf-smoke --as "$JOB" -f "$W/ssa.yaml")"
+  row "server-side apply, held already: plain adds console.url" allowed "$(ssa plain "$W/ssa-url.yaml")"
+  row "server-side apply, held already: plain changes console.horizonUrl" refused "$(ssa plain "$W/ssa-other.yaml")"
+  row "server-side apply, held already: plain leaves it out, as the same field manager" refused "$(ssa plain "$W/ssa-gone.yaml")"
+  row "server-side apply, held already: the account bound to the right leaves it out" allowed "$(ssa "$JOB" "$W/ssa-gone.yaml")"
+else
+  absent "console.horizonUrl" "$kept"
+fi
+# console: null is an empty console. The order is created for real, so that the null is the stored value.
+obj "$W/cn.yaml" "$OS_V" Openstack bc-null "$(printf 'profile: identity\nconsole: null')"
+row "plain creates an order with console null" allowed "$(refused k create --as plain -f "$W/cn.yaml")"
+measure "that order's spec as the API server stores it" "$(k -n "$NS" get openstack bc-null -o jsonpath='{.spec}' 2>&1 || true)"
+row "console null: plain changes another field" allowed "$(refused patch plain bc-null '{"spec":{"enabled":["keystone"]}}')"
+row "console null: plain sets console.url" allowed "$(refused patch plain bc-null '{"spec":{"console":{"url":"https://c.example.test/"}}}')"
+row "console null: plain sets {}" allowed "$(refused patch plain bc-null '{"spec":{"console":{}}}')"
+if [ "$kept" = https://horizon.example.test ]; then
+  row "console null: plain sets console.horizonUrl" refused "$(refused patch plain bc-null "$hz")"
+  row "console null: an account bound to the right sets it" allowed "$(refused patch "$JOB" bc-null "$hz")"
 fi
 # accessEndLimitSeconds, a closed part that is one value: the platform's as well, and so is removing it.
 al='{"spec":{"accessEndLimitSeconds":90000}}'
@@ -522,6 +558,8 @@ if [ "$kept" = 90000 ]; then
   row "held already: plain raises it" refused "$(refused patch plain bc-al '{"spec":{"accessEndLimitSeconds":90001}}')"
   row "held already: plain removes it" refused "$(refused patch plain bc-al '{"spec":{"accessEndLimitSeconds":null}}')"
   row "held already: an account bound to the right removes it" allowed "$(refused patch "$JOB" bc-al '{"spec":{"accessEndLimitSeconds":null}}')"
+else
+  absent "accessEndLimitSeconds" "$kept"
 fi
 # An order that holds the platform's contract already.
 k create --as holder -f "$W/bc.yaml" >/dev/null
@@ -548,7 +586,10 @@ row "held already: plain replaces the order, the contract as it is" allowed "$(r
 row "held already: the holder changes it" allowed "$(refused patch holder bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
 row "held already: the umbrella's controller changes it" allowed "$(refused patch "$SA" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
 row "held already: an account of the controller's name in another namespace changes it" refused "$(refused patch "$SA_OTHER" bc '{"spec":{"blueprintContract":{"usage":{"interval":"9m"}}}}')"
-k -n "$NS" delete openstack bc bc-bare bc-one bc-three bc-hz --ignore-not-found --wait=false >/dev/null
+k -n "$NS" delete openstack bc bc-bare bc-one bc-three bc-hz bc-ssa bc-null bc-al --ignore-not-found --wait=false >/dev/null
+
+measure "rows above that the definition's own schema refused before the policy was asked" \
+  "$(wc -l <"$W/by-schema" 2>/dev/null | tr -d ' ' || true)"
 
 for f in "$ROOT"/hack/fixtures/privileged-fields/*.yaml; do
   b="$(basename "$f" .yaml)"

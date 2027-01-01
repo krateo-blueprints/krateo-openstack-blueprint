@@ -632,12 +632,18 @@ replaces them with the installation's own:
 
 `console.horizonUrl` is for an installation whose `console.url` is on another host, for example a sign-in address. It gives
 an address only where something answers: with Horizon not selected, or its sign-out receiver
-(`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) off, there is no logout address and no descriptor, and
-`NOTES.txt` says why. The same holds for `publicEndpoints`. An address set in the contract is published as given. A host under `example.com` is never published.
+(`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) off, there is no logout address and so no descriptor.
+The same holds for `publicEndpoints`, and for every logout mode: with mode `saml-slo` the descriptor is published with the contract's
+`sloUrl`, and without a `backchannelLogoutUrl` where nothing answers it. An address set in the contract is published as given.
+
+An address whose host is under `example.com` counts as not set, wherever it comes from: the contract (`sloUrl` too),
+`console.url`, `console.horizonUrl` or `publicEndpoints.baseDomain`. It is never published.
 
 **Without both addresses no descriptor is published.** Enable `publicEndpoints` with a `baseDomain`, Horizon among the
 components and its sign-out receiver on, or set `console.url` together with `console.horizonUrl` or `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
-not enough: contract v2 requires the logout address too). The release notes of the Helm render (`NOTES.txt`) say the same. An
+not enough: contract v2 requires the logout address too). The ConfigMap `<release>-descriptor-not-published` exists exactly
+then, in the order's namespace and in its `status.managed`, and its `reason` says what is missing:
+`kubectl -n <namespace> get configmap <release>-descriptor-not-published -o jsonpath='{.data.reason}'`. Helm's `NOTES.txt` says the same. An
 upgrade from a release that published a descriptor without these addresses removes the ConfigMap. `status.url` and
 `status.ticketing.queue` do not depend on the descriptor.
 
@@ -651,7 +657,9 @@ alerts page and are not recorded on the instance.
 
 **Who may set it.** The platform, except `ticketing.category`, `ticketing.subcategory` and
 `ticketing.routing.defaultPriority`, which are open to whoever may order. The last two need `ticketing.category` beside
-them. README, "Fields that only the platform may set".
+them. Open fields outside the contract (`console.url`, `publicEndpoints`, Horizon's sign-out receiver, the component list)
+still decide the descriptor while the contract holds the chart's placeholder addresses: README, "Fields that only the
+platform may set".
 
 `identity.keycloak.client.realmRef` is unset by default, which means the organisation's realm; set it only for another realm.
 

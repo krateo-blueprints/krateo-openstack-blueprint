@@ -785,6 +785,10 @@ try:
     closed_console = {p[0] for p, _ in below(umbrella_schema["properties"]["console"])} - set(closed.get("console") or [])
     check("5 of console, horizonUrl alone is the platform's", "console" in closed and closed_console == {"horizonUrl"},
           closed_console)
+    nullable = sorted(f for f in closed if "null" in (umbrella_schema["properties"][f].get("type") or []))
+    null_empty = tpl_json(CAPS / "templates/_privileged-fields.tpl", "privilegedFields.nullIsEmpty")
+    check("5 the closed parts whose null is an empty part are the ones the umbrella's schema lets be null",
+          nullable and sorted(null_empty) == nullable, f"template {null_empty}, schema {nullable}")
     check("5 the contract's schema is read whole (sections and fields below them)",
           len(contract) > 30 and {("sso", "logout", "backchannelLogoutUrl"), ("ticketing", "routing", "queue")}
           <= {p for p, _ in contract}, len(contract))
@@ -1004,6 +1008,26 @@ try:
                                ("null", {"horizonUrl": None}), ("removed", {}), ("with console null", None)):
             add(f"console.horizonUrl held already, {label_}: refused",
                 policy.decide("Openstack", {**bare, "console": value_}, old=held_), CO)
+        # console is null or a map in the umbrella's schema: null is an empty console, on both sides.
+        empty_ = {**bare, "console": None}
+        add("console null in a new order passes", policy.decide("Openstack", empty_), [])
+        add("console null added passes", policy.decide("Openstack", empty_, old=bare), [])
+        add("console null removed passes", policy.decide("Openstack", bare, old=empty_), [])
+        for label_, value_ in (("{}", {}), ("the open fields", opened), ("the schema's defaults", defaults["console"])):
+            add(f"console null held already, set to {label_}: passes",
+                policy.decide("Openstack", {**bare, "console": value_}, old=empty_), [])
+        add("console null in place of the open fields alone passes",
+            policy.decide("Openstack", empty_, old={**bare, "console": opened}), [])
+        add("console null held already, horizonUrl set: refused",
+            policy.decide("Openstack", {**bare, "console": own_}, old=empty_), CO)
+        add("console null held already, horizonUrl set beside url: refused",
+            policy.decide("Openstack", {**bare, "console": {**own_, **opened}}, old=empty_), CO)
+        add("console null held already, horizonUrl set by a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, old=empty_, granted=True), [])
+        for value_ in ("", [], "x"):
+            add(f"console {value_!r} is refused, in a new order and over null",
+                (policy.decide("Openstack", {**bare, "console": value_}),
+                 policy.decide("Openstack", {**bare, "console": value_}, old=empty_)), (CO, CO))
         pod_fields = sorted(f for f in fields_all if f.startswith("pod."))
         # null, "" and []: Helm deletes or replaces a chart's default with them, so they count as set; {} is merged.
         add("extraObjects {} passes", policy.decide("Keystone", {"extraObjects": {}}), [])
@@ -1120,6 +1144,11 @@ try:
         "a closed part takes a value of another shape": lambda s: strip(
             s, r"\((n\d+) == (p\d+) \|\| \(type\(\1\) == map && type\(\2\) == map",
             r"(\1 == \2 || !(type(\1) == map) || (type(\1) == map && type(\2) == map"),
+        "a null console is no empty console": lambda s: strip(s, r" && variables\.(?:new|old)Spec\['console'\] != null"),
+        "a null console of the order before is no empty console": lambda s: strip(
+            s, r" && variables\.oldSpec\['console'\] != null"),
+        "a null contract is an empty contract": lambda s: strip(
+            s, r"('blueprintContract' in (variables\.\w+Spec))", r"\1 && \2['blueprintContract'] != null"),
         "a switch may be turned on": lambda s: strip(s, r"\|\| n\d+\[k\d+\] == false", "|| true"),
     }
     for label, fn in mutants.items():
