@@ -921,10 +921,17 @@ pod:
     octavia_api: []
   extraVolumes:
     octavia_api: []
+# Applied with manifests.network_policy, to every pod labelled application=octavia. Only the API's port is opened, to every
+# source. The API pod is the only one it protects: the health manager, the worker and housekeeping run on their node's
+# network, which a NetworkPolicy does not cover (the amphorae's heartbeats arrive there), and the driver agent runs beside
+# the API and listens on local sockets only. Outgoing connections are not restricted. If you change the API's port in
+# conf.octavia_api_uwsgi, change it here too.
 network_policy:
   octavia:
     ingress:
-    - {}
+    - ports:
+      - protocol: TCP
+        port: 9876
 
 manifests:
   configmap_bin: true
