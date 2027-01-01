@@ -1,5 +1,5 @@
 # Full OpenStack-Helm libvirt defaults with the blueprint's validated overrides applied
-# (2026.1-ubuntu_noble images, single-replica, Krateo-CDC-friendly). A small curated
+# (dated images, single-replica, Krateo-CDC-friendly). A small curated
 # subset is overridable per Composition (see values.schema.json).
 ceph_client:
   configmap: ceph-etc
@@ -128,13 +128,6 @@ conf:
       name: ca-clusterissuer
 dependencies:
   dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - libvirt-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
     targeted:
       openvswitch:
         libvirt:
@@ -158,26 +151,10 @@ dependencies:
               component: neutron-sriov-agent
             requireSameNode: true
   static:
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     libvirt:
       services: null
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     auth:
       enabled: false
@@ -195,18 +172,12 @@ endpoints:
         default: null
 extraObjects: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    ceph_config_helper: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    ceph_config_helper: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     kubectl: docker.io/bitnami/kubectl@sha256:ae71f848f057a71029d092e98548cabf7cd17b11da0adad0a8f4145a9c87c830
-    libvirt: quay.io/airshipit/libvirt:2026.1-ubuntu_noble-20261228
+    libvirt: quay.io/airshipit/libvirt:2026.2-ubuntu_resolute-20261228
 labels:
   agent:
     libvirt:
@@ -218,7 +189,6 @@ manifests:
   configmap_bin: true
   configmap_etc: true
   daemonset_libvirt: true
-  job_image_repo_sync: true
   network_policy: false
   role_cert_manager: false
   secret_registry: true
@@ -253,6 +223,7 @@ pod:
           max_unavailable: 1
           min_ready_seconds: 0
         pod_replacement_strategy: RollingUpdate
+        revision_history: 3
   mounts:
     libvirt:
       init_container: null
@@ -280,13 +251,7 @@ pod:
   # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
   resources:
     enabled: true
-    jobs:
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
+    jobs: {}
     libvirt:
       requests:
         cpu: 100m
@@ -329,12 +294,9 @@ pod:
     libvirt:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
 release_group: null
 secrets:
   oci_image_registry:
