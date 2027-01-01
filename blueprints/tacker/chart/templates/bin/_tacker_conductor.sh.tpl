@@ -16,6 +16,7 @@ limitations under the License.
 pip install python-cinderclient
 pip install retrying
 pip install boto3
+{{ include "tacker.sol001_place" . }}
 {{ include "tacker.install_helm" . }}
 tacker-conductor \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "tacker.config_args.conductor" . | fromYamlArray) "format" "shell" "indent" 2) }}

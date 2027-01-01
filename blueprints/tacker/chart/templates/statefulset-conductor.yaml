@@ -140,6 +140,10 @@ spec:
             mountPath: /tmp/tacker-conductor.sh
             subPath: tacker-conductor.sh
             readOnly: true
+          - name: tacker-conductor-sh
+            mountPath: /tmp/etsi_nfv_sol001_common_types.yaml
+            subPath: etsi_nfv_sol001_common_types.yaml
+            readOnly: true
           - name: oslo-lock-path
             mountPath: {{ .Values.conf.tacker.oslo_concurrency.lock_path }}
       initContainers:

@@ -18,6 +18,8 @@ apiVersion: v1
 data:
   worker-health-probe.py: |
 {{- include "helm-toolkit.scripts.health_probe" . | indent 4 }}
+  etsi_nfv_sol001_common_types.yaml: |
+{{ .Files.Get "files/etsi-nfv/sol001/2.6.1/etsi_nfv_sol001_common_types.yaml" | indent 4 }}
   tacker-server.sh: |
 {{ tuple "bin/_tacker_server.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   tacker-conductor.sh: |
