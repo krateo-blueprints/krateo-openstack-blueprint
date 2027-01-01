@@ -48,9 +48,11 @@ This gate renders the keystone chart and checks:
   - every without-apache-*.yaml (OIDC, a federated method or remote_id_attribute, with Keystone under uWSGI) and every
     openid-without-*.yaml (openid among the methods, no OIDC directive in the Apache config) is refused, and every
     accepted-*.yaml renders;
-  - every enabled-*.yaml renders the chart's own access rules in that file: the module's names are reserved for it at
-    every address, and the sign-in of command-line clients is closed unless the Apache config protects it itself
-    (enabled-command-line-*.yaml does); each rule taken out once must be noticed;
+  - every enabled-*.yaml, also with a conf.wsgi_script of its own, renders a wsgi.py that keeps the reserved names for
+    the sign-in module. The rendered file is run on made-up request environments, and again with one part of it broken
+    at a time, which must be noticed. What it does in Apache is shown live, not here;
+  - what would go around that file, or hide the reserved names from the chart, is refused (REFUSED_CONFIG), and so is a
+    remote_id_attribute that names a request header;
   - manifests.certificates, which the chart no longer reads, is refused;
   - an AppArmor profile under pod.mandatory_access_control is refused, not dropped;
   - the refusals an upgrading install can hit (a literal secret, OIDC without a passphrase or
@@ -66,9 +68,11 @@ Usage: hack/validate-keystone-oidc-secret.py [repo-root]
 import argparse
 import base64
 import importlib.util
+import json
 import re
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -162,40 +166,108 @@ def api_container(docs):
     return None
 
 
-AUTH = r"/OS-FEDERATION/+identity_providers/+[^/]+/+protocols/+[^/]+/+auth/*$"
+OWN_SCRIPT = "from keystone.server import wsgi\n\n\ndef application(environ, start_response):\n    return wsgi.initialize_public_application()(environ, start_response)"
+SCRIPT_LINE = "WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py"
+PREFIX_LINE = 'OIDCClaimPrefix "OIDC-"'
+# (what, line of enabled-values.yaml, what it becomes, words of the refusal)
+REFUSED_CONFIG = [
+    ("another script", SCRIPT_LINE, "WSGIScriptAlias / /var/lib/openstack/bin/keystone-wsgi-public", ["the chart's own script"]),
+    ("another script for one address", SCRIPT_LINE, SCRIPT_LINE + "\nWSGIScriptAlias /v3/auth /srv/other.py", ["the chart's own script"]),
+    ("another script by pattern", SCRIPT_LINE, 'WSGIScriptAliasMatch "^/v3" /srv/wsgi.py', ["the chart's own script"]),
+    ("another script on a continued line", SCRIPT_LINE, "WSGIScriptAlias / \\\n/srv/wsgi.py", ["the chart's own script"]),
+    ("another object of the script", SCRIPT_LINE, SCRIPT_LINE + " callable-object=app", ["the chart's own script"]),
+    ("another object for all", SCRIPT_LINE, SCRIPT_LINE + "\nWSGICallableObject app", ["the chart's own script"]),
+    ("a handler script", SCRIPT_LINE, SCRIPT_LINE + "\nWSGIHandlerScript h /srv/h.py", ["the chart's own script"]),
+    ("a handler", SCRIPT_LINE, SCRIPT_LINE + "\nAddHandler wsgi-script .py", ["the chart's own script"]),
+    ("a part of the config in another file", SCRIPT_LINE, SCRIPT_LINE + "\nIncludeOptional /etc/apache2/more/*.conf", ["the chart's own script"]),
+    ("an empty prefix", PREFIX_LINE, 'OIDCClaimPrefix ""', ["write OIDCClaimPrefix with a prefix"]),
+    ("no prefix", PREFIX_LINE, "OIDCClaimPrefix", ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix in single quotes", PREFIX_LINE, "OIDCClaimPrefix 'CLAIM-'", ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix from a variable", PREFIX_LINE, 'OIDCClaimPrefix "${P}"', ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix Keystone needs itself", PREFIX_LINE, 'OIDCClaimPrefix "X-"', ["Keystone needs a header among them"]),
+    ("a prefix that looks like a header", PREFIX_LINE, "OIDCClaimPrefix HTTP_OIDC_", ["Keystone needs a header among them"]),
+]
 
 
-def rule_findings(text, own_section, prefixes):
-    """What is missing of the chart's own access rules in its Apache file. The sections are compared as they are written:
-    whether Apache acts on them is shown live, not here."""
-    lines = [x.strip() for x in text.splitlines()]
+def run_wsgi(text, environ):
+    """What Keystone receives when the rendered wsgi.py serves a request with these variables, and the answer."""
+    got = []
+
+    def keystone_app(env, _start_response):
+        got.append(dict(env))
+        return [b"answer"]
+
+    server = types.ModuleType("keystone.server")
+    server.wsgi = types.SimpleNamespace(initialize_public_application=lambda: keystone_app)
+    fakes = {"keystone": types.ModuleType("keystone"), "keystone.server": server}
+    old = {k: sys.modules.get(k) for k in fakes}
+    sys.modules.update(fakes)
+    try:
+        ns = {"__name__": "_mod_wsgi_"}
+        exec(compile(text, "wsgi.py", "exec"), ns)
+        answer = ns["application"](dict(environ), lambda *_: None)
+    finally:
+        for k, v in old.items():
+            sys.modules.pop(k)
+            if v is not None:
+                sys.modules[k] = v
+    if len(got) != 1 or answer != [b"answer"]:
+        raise RuntimeError(f"Keystone was called {len(got)} times, answer {answer!r}")
+    return got[0]
+
+
+def header(name):
+    """The variable in which WSGI gives a request header."""
+    return "HTTP_" + name.upper().replace("-", "_")
+
+
+def wsgi_findings(text, prefixes):
+    """Every reserved name that reaches Keystone, and every other variable that does not. Empty is good."""
+    plain = {"REQUEST_METHOD": "GET", "PATH_INFO": "/v3", "QUERY_STRING": "", "REMOTE_ADDR": "192.0.2.1", "wsgi.url_scheme": "http",
+             "CONTENT_TYPE": "application/json", "CONTENT_LENGTH": "2"}
+    for n in ("Host", "X-Auth-Token", "X-Subject-Token", "X-Forwarded-Proto", "OpenStack-Identity-Access-Rules", "Authorization", "Accept",
+              "Cookie", "Referer", "User-Agent", "X-OIDC-iss", "Claims"):
+        plain[header(n)] = "kept"
+    module = {p + c: "from the module" for p in prefixes for c in ("iss", "sub", "groups", "preferred_username")}
+    module.update(REMOTE_USER="from the module", AUTH_TYPE="openid-connect")
+    every = list(dict.fromkeys(list(prefixes) + ["OIDC-", "OIDC_CLAIM_"]))
+    forged = {header(p + c): v for p in every for c, v in (("iss", "made up"), ("sub", "made up, made up"), ("groups", ""), ("Preferred-Username", "x"), ("", "x"))}
     out = []
-
-    def section(head):
-        return any(lines[i:i + 3] == [head, "Require all denied", "</" + head[1:].split(" ")[0] + ">"] for i in range(len(lines)))
-
-    marks = [x for x in lines if x.startswith("SetEnvIfNoCase ") and x.endswith(' "^" KEYSTONE_CLAIM_HEADER=1')]
-    name = marks[0].split('"')[1] if len(marks) == 1 else None
-    if name is None or not all(re.search(name, p + "sub", re.I) for p in prefixes) or re.search(name, "X-Auth-Token", re.I):
-        out.append(f"the headers of the claims ({', '.join(prefixes)}) are not recognised: {marks}")
-    if not section("<If \"reqenv('KEYSTONE_CLAIM_HEADER') == '1'\">"):
-        out.append("the rule for the reserved names is missing")
-    if not section(f'<LocationMatch "{AUTH}">'):
-        out.append("the command-line sign-in is not closed")
-    if section(f'<If "%{{REQUEST_URI}} =~ m#{AUTH}#">') == own_section:
-        out.append("the command-line sign-in is " + ("closed although the Apache config protects it" if own_section
-                                                     else "open to another section of the Apache config"))
+    for what, sent in (("a probe", plain), ("a sign-in", {**plain, **module}), ("made-up names", {**plain, **forged}),
+                       ("a sign-in and made-up names", {**forged, **plain, **module}),
+                       ("made-up names at the token address", {**plain, **forged, "REQUEST_METHOD": "POST", "PATH_INFO": "/v3/auth/tokens"}),
+                       ("made-up names at the command-line address",
+                        {**plain, **forged, "PATH_INFO": "/v3/OS-FEDERATION/identity_providers/a/protocols/openid/auth"})):
+        try:
+            got = run_wsgi(text, sent)
+        except Exception as e:  # noqa: BLE001
+            return [f"wsgi.py does not serve {what}: {type(e).__name__}: {e}"]
+        want = {k: v for k, v in sent.items() if k not in forged}
+        if got != want:
+            out.append(f"{what}: reserved names that reach Keystone: {sorted(set(got) - set(want))}; names it misses: {sorted(set(want) - set(got))}")
     return out
 
 
-def rule_self_test(text, prefixes):
-    """Each rule of a good file taken out once, and a header name that matches nothing. Returns what went unnoticed."""
-    parts = re.findall(r"(?ms)^SetEnvIfNoCase [^\n]*\n|^<(?:If|LocationMatch) .*?^</(?:If|LocationMatch)>\n", text)
-    planted = [text.replace(p, "", 1) for p in parts]
-    planted += [text.replace(p, p.replace("denied", "granted"), 1) for p in parts if "denied" in p]
-    planted.append(re.sub(r'SetEnvIfNoCase "[^"]*"', 'SetEnvIfNoCase "^NOTHING"', text))
-    missed = [i for i, t in enumerate(planted) if not rule_findings(t, False, prefixes)]
-    return ([f"only {len(parts)} rules found to take out"] if len(parts) != 4 else []) + [f"planted fault {i} is not noticed" for i in missed]
+def wsgi_self_test(text, prefixes):
+    """One part of a good wsgi.py broken at a time. Returns what went unnoticed."""
+    names = re.search(r"(?m)^application = ReservedNames\(application, (\[.*\])\)$", text)
+    if not names:
+        return ["the chart's last line of wsgi.py is not found, so nothing was broken"]
+    listed = json.loads(names.group(1))
+    planted = [("the wrapper is not applied", names.group(0), ""),
+               ("nothing is taken out", "del environ[name]", "pass"),
+               ("only the first name is taken out", "                del environ[name]\n", "                del environ[name]\n                break\n"),
+               ("the module's own variables are taken out too", ".startswith(self.names)", ".startswith(self.names + ('OIDC_', 'CLAIM_'))"),
+               ("every header is taken out", ".startswith(self.names)", ".startswith('HTTP_')"),
+               ("only names with a value are taken out", "if name.upper()", "if environ[name] and name.upper()")]
+    planted += [(f"{n} is not reserved", names.group(1), json.dumps([x for x in listed if x != n] or ["HTTP_NOTHING_"])) for n in listed]
+    out = []
+    for what, old, new in planted:
+        if text.count(old) != 1:
+            out.append(f"'{what}': the text to change is there {text.count(old)} times")
+        elif not wsgi_findings(text.replace(old, new), prefixes):
+            out.append(f"not noticed: {what}")
+    return out
 
 
 def main() -> int:
@@ -356,16 +428,19 @@ def main() -> int:
                 want = f"{conf_dir}/{OWNED_KEY}"
                 if mounts != [want]:
                     bad.append(f"{source}: {OWNED_KEY} is not mounted at {want} (got {mounts})")
-            own = "command-line" in f.name
-            custom = re.findall(r'(?m)^[ \t]*OIDCClaimPrefix[ \t]+"?([A-Za-z0-9_-]+)', f.read_text())
-            owned_text = [text for where, text in config_texts(docs) if where.endswith(f" {OWNED_KEY}")]
-            bad += [f"{source}: {x}" for x in (rule_findings(owned_text[0], own, custom + ["OIDC_CLAIM_", "oidc-"])
-                                              if len(owned_text) == 1 else [f"{len(owned_text)} files named {OWNED_KEY}"])]
-            if own:
-                covered_rules.add("own section")
-            elif len(owned_text) == 1 and not bad:
-                bad += [f"{source}: self-test: {x}" for x in rule_self_test(owned_text[0], custom or ["OIDC-"])]
-                covered_rules.add("closed")
+            prefixes = re.findall(r'(?m)^[ \t]*OIDCClaimPrefix[ \t]+"?([A-Za-z0-9_-]+)', f.read_text()) or ["OIDC_CLAIM_"]
+            own_script = values_file("own-script.yaml", {"conf": {"wsgi_script": OWN_SCRIPT}})
+            for which, more in (("conf.wsgi_script of the chart", []), ("its own conf.wsgi_script", ["-f", str(own_script)])):
+                texts = [text for where, text in config_texts(render(["-f", str(f), *more]) if more else docs)
+                         if where == "ConfigMap/keystone-bin wsgi.py"]
+                found_ = wsgi_findings(texts[0], prefixes) if len(texts) == 1 else [f"{len(texts)} files wsgi.py"]
+                if not found_:
+                    found_ = ["self-test: " + x for x in wsgi_self_test(texts[0], prefixes)]
+                    covered_rules.add((which, prefixes[0] == "OIDC-"))
+                bad += [f"{source}, {which}: {x}" for x in found_]
+            served = [m.get("mountPath") for m in (c or {}).get("volumeMounts") or [] if m.get("subPath") == "wsgi.py"]
+            if served != ["/var/www/cgi-bin/keystone/wsgi.py"]:
+                bad.append(f"{source}: wsgi.py is mounted at {served}")
             if not set_refs:
                 bad.append(f"{source}: sets neither oidc.clientSecretRef nor oidc.cryptoPassphraseRef")
             ca = oidc.get("caBundleRef") or {}
@@ -449,6 +524,28 @@ def main() -> int:
                 print(f"OK   {f.relative_to(root)}: rendered")
             except Exception as e:
                 failures.append(f"{f.relative_to(root)}: does not render: {str(e)[-300:]}")
+        # What would go around wsgi.py, or hide the reserved names, and headers named as the issuer's variable.
+        good = (tests / "enabled-values.yaml").read_text()
+        for n, (what, old, new, words) in enumerate(REFUSED_CONFIG):
+            lines = [x for x in good.splitlines() if x.strip() == old]
+            if len(lines) != 1:
+                failures.append(f"enabled-values.yaml has the line {old!r} {len(lines)} times, so '{what}' was not tried")
+                continue
+            indent = lines[0][:-len(old)]
+            p = work / f"refused-{n}.yaml"
+            p.write_text(good.replace(lines[0], "\n".join(indent + x for x in new.split("\n"))))
+            refused(f"Apache config with {what}", ["-f", str(p)], words)
+        on = ["-f", str(tests / "enabled-values.yaml")]
+        for group in ("openid", "mapped"):
+            refused(f"a request header as [{group}] remote_id_attribute", on + ["--set", f"conf.keystone.{group}.remote_id_attribute=HTTP_OIDC_ISS"],
+                    [f"conf.keystone.{group}.remote_id_attribute is HTTP_OIDC_ISS", UPGRADE_POINTER])
+        refused("the same with manifests.secret_etc off", on + ["--set", "conf.keystone.openid.remote_id_attribute=HTTP_OIDC_ISS,manifests.secret_etc=false"],
+                ["conf.keystone.openid.remote_id_attribute is HTTP_OIDC_ISS"])
+        for method in ("mapped", "saml2", "x509"):
+            refused(f"OIDC with the method {method} and no issuer variable for it", on + ["--set", f"conf.keystone.auth.methods=password\\,openid\\,{method}"],
+                    [f"conf.keystone.{method}.remote_id_attribute is not set", UPGRADE_POINTER])
+        refused("the method x509 without Apache", ["--set", "conf.keystone.auth.methods=password\\,token\\,x509"], ["conf.wsgi_keystone is not set"])
+        refused("[mapped] remote_id_attribute without Apache", ["--set", "conf.keystone.mapped.remote_id_attribute=OIDC-iss"], ["conf.wsgi_keystone is not set"])
         refused("manifests.certificates", ["--set", "manifests.certificates=true"], ["manifests.certificates is no longer read"])
         refused("an AppArmor profile under pod.mandatory_access_control",
                 ["--set", "pod.mandatory_access_control.type=apparmor",
@@ -465,9 +562,8 @@ def main() -> int:
             refused(f"half oidc.{refkey} (name, no key)",
                     ["--set", f"oidc.{refkey}.name=some-secret"], [f"oidc.{refkey} needs both name and key"])
 
-    for what in ("closed", "own section"):
-        if what not in covered_rules:
-            failures.append(f"no enabled-*.yaml fixture showed the chart's access rules with the command-line sign-in: {what}")
+    if len(covered_rules) != 4:
+        failures.append(f"wsgi.py was not shown to work with each of two scripts and two claim prefixes, only with {sorted(covered_rules)}")
     for kind in ("ConfigMap", "Secret"):
         if kind not in covered_ca:
             failures.append(f"no enabled-*.yaml fixture rendered a correct CA bundle from a {kind}")

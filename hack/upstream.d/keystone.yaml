@@ -15,6 +15,9 @@ values:
   - path: "conf.keystone_api_uwsgi.uwsgi.threads"
     value: 4
     why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.keystone_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: A request that hangs, on the database for example, would hold its thread until the liveness probe restarts the pod.
   - path: "conf.software.*"
     take: ours
     why: The Apache path above.

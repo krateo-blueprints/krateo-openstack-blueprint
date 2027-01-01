@@ -1,5 +1,5 @@
-# As enabled-values.yaml, with another claim prefix and the sign-in of command-line clients behind the module. The chart must leave
-# that one address to this section and recognise headers of this prefix.
+# As enabled-values.yaml, with another claim prefix and the sign-in of command-line clients behind the module. The chart must
+# reserve the names of this prefix too.
 oidc:
   clientSecretRef:
     name: keystone-oidc-client

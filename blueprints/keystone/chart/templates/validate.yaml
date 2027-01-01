@@ -36,3 +36,7 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if .Values.manifests.certificates }}
 {{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and tls.identity for Keystone's own address (its certificate must be in the Secret keystone-tls-api), and remove manifests.certificates." }}
 {{- end }}
+
+{{- /* Here and not in a manifest that a switch can leave out. */}}
+{{- include "keystone.oidc.refuseLiteralSecret" . }}
+{{- include "keystone.oidc.requireRemoteIdAttribute" . }}

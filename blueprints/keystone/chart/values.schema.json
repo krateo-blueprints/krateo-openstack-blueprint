@@ -191,7 +191,7 @@
                 "remote_id_attribute": {
                   "type": "string",
                   "title": "Remote ID attribute",
-                  "description": "The request variable in which mod_auth_openidc gives the token's issuer: OIDC-iss with OIDCClaimPrefix OIDC-."
+                  "description": "The request variable in which mod_auth_openidc gives the token's issuer: OIDC-iss with OIDCClaimPrefix OIDC-. A name that begins with HTTP_ is refused."
                 }
               },
               "x-kubernetes-preserve-unknown-fields": true

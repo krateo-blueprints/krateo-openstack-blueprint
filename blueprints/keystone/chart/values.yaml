@@ -469,6 +469,8 @@ conf:
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
       stats-http: true
+      # A request still running after this many seconds is given up, and the worker starts again.
+      harakiri: 60
       # Requests served at the same time, so one slow client does not hold up the others and the probes.
       threads: 4
       thunder-lock: true
@@ -712,6 +714,8 @@ jobs:
       failed: 1
       success: 3
     migrate_wait: 120
+    # Seconds after a finished rotation in which another one is refused. 0 turns this off.
+    min_interval: 3600
     user: keystone
   credential_setup:
     group: keystone
