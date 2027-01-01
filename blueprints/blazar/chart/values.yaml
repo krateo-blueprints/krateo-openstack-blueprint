@@ -87,6 +87,9 @@ dependencies:
           service: identity
         - endpoint: internal
           service: reservation
+        # The free pool is a Nova aggregate.
+        - endpoint: internal
+          service: compute
     db_init:
       services:
         - endpoint: internal
@@ -594,12 +597,15 @@ conf:
       lock_path: /var/lock
     manager:
       plugins: physical.host.plugin,virtual.instance.plugin,flavor.instance.plugin,virtual.floatingip.plugin
+    # Blazar reads the free pool's name here. nova-scheduler's BlazarFilter reads its own
+    # [blazar:physical:host] aggregate_freepool_name: a name changed here has to be changed there as well.
+    nova:
+      aggregate_freepool_name: freepool
     enforcement:
       enabled_filters:
         - MaxLeaseDurationFilter
       max_lease_duration: 86400
     physical_host_plugin:
-      aggregate_freepool_name: freepool
       blazar_username: blazar
       # blazar_password: the blazar user's (endpoints.identity.auth.blazar), filled in by templates/secret-etc.yaml;
       # with passwordFrom it arrives as a drop-in (#228). Setting it here overrides it in values mode only.
@@ -760,11 +766,13 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
 
+# The chart's bootstrap Job. It creates the Nova aggregate conf.blazar.nova.aggregate_freepool_name when it is missing:
+# Blazar adds compute hosts to it and never creates it, and a host added without it answers 404 and then, for ever, 409.
+# `script` takes further commands, run after that as the blazar user.
 bootstrap:
-  enabled: false
+  enabled: true
   ks_user: blazar
-  script: |
-    openstack token issue
+  script: ""
 
 manifests:
   certificates: false
