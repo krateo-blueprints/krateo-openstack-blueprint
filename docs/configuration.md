@@ -171,6 +171,32 @@ With these settings:
 Measured with OpenStack 0.3.82, Keycloak and Chromium, with Horizon, Keystone, Keycloak and the portal at addresses
 under one domain, two Horizon pods and one Keystone API pod (`componentValues.keystone.pod.replicas.api: 1`; the default of two was not measured).
 
+## Server consoles close after 10 minutes
+
+A server's console (noVNC, and the serial console where `console.console_kind` is `serial`) is closed 10 minutes after its
+address was handed out, which is when Horizon's Console tab is loaded or `openstack console url show` is run. The Nova
+chart sets `conf.nova.consoleauth.enforce_session_timeout: true`; Nova's own default leaves an open console open.
+
+The user sees the console disconnect. Reloading the Console tab, or asking for the address again, opens a new one; the old
+address is refused. What runs in the server is not touched, but a shell left logged in on its screen is still logged in
+when the next console opens.
+
+The platform changes the time, or switches the closing off, in the `Openstack` object:
+
+```yaml
+spec:
+  componentValues:
+    nova:
+      conf:
+        nova:
+          consoleauth:
+            token_ttl: 3600                  # seconds; the default is 600
+            enforce_session_timeout: true    # false: an open console stays open
+```
+
+`token_ttl` is also how long a console address can be used to connect. With `false`, `accessEndLimitSeconds` (below)
+refuses the order. The console of a bare-metal node that Ironic's own proxy serves is not closed by this setting.
+
 ## `accessEndLimitSeconds`: how long access can last after a sign-in is ended
 
 State the limit once, in seconds. The umbrella then adds up the times an order configures and refuses to render when the
@@ -205,7 +231,8 @@ the component chart's default, which the umbrella takes from the charts (`files/
   `identity:create_application_credential`, `identity:ec2_create_credential` and `identity:create_credential` to `"!"`. A rule
   in `conf.policy` wins over the setting, so with the setting any of its four rules set there must be `"!"`. And
   `conf.keystone.auth.methods` must be set without `oauth1`;
-- nova is selected and `conf.nova.consoleauth.enforce_session_timeout` is not true: an open console would never close;
+- nova is selected and `conf.nova.consoleauth.enforce_session_timeout` is set to something other than true (the Nova chart's
+  default is true): an open console would never close;
 - a time is no whole number, or cannot be read: `OIDCSessionMaxDuration 0` (the identity provider decides), another
   `AuthType` than `openid-connect` (an access token's length is the identity provider's), an `Include`, an
   `OIDCMetadataDir` or a template expression in the Apache configuration, `pod.etcSources` of keystone or nova, a console

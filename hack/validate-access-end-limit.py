@@ -11,6 +11,8 @@
   3. The sum. An order with OIDC (a must-pass order of hack/fixtures/privileged-fields) renders at exactly the sum and is
      refused one second below it, naming the sum, the limit and the values to lower; the same with nova; numbers as
      integers (--set, as an order's), as floats (-f) and as strings; a time the order leaves out is the chart's default.
+     Server consoles close by default: an order that sets nothing renders enforce_session_timeout true and no token_ttl
+     (Nova's 600) into nova.conf, false is rendered when set, and a nova chart without the default is reported (planted).
   4. What cannot be held to a limit is refused: the console limit off or not a truth value; a time that is no whole
      number, or null; OIDCSessionMaxDuration 0, in a condition or in one of two virtual hosts only; another AuthType, an
      included file, a template expression; trusts not refused by "!", also with keystone's
@@ -164,6 +166,7 @@ def sums():
         ("console time as a string", order(None, *NOVA, (CONSOLE + ["token_ttl"], "300")), s + 300),
         ("console limit \"True\"", order(None, *NOVA, (CONSOLE + ["enforce_session_timeout"], "True")), s + 300),
         ("console time left out: nova's 600", order(None, NOVA[0], (CONSOLE, {"enforce_session_timeout": True})), s + 600),
+        ("the console settings left out: the nova chart closes consoles", order(None, NOVA[0]), s + 600),
         ("the console time's former name", order(None, NOVA[0], (CONSOLE, {"enforce_session_timeout": True}),
                                                  (CONSOLE[:-1] + ["DEFAULT"], {"console_token_ttl": 120})), s + 120),
         ("token time as a string", order(None, (KS + ["token", "expiration"], "1800")), SESSION + 1800),
@@ -371,6 +374,37 @@ try:
                 seen.append({k: lines.get(k, "").lower() for k in options})
         check(f"5 {n}'s {file} has the times the limit was checked with", seen and all(x == options for x in seen),
               err or seen)
+
+    def consoleauth(chart, values):
+        """[consoleauth] of each nova.conf `chart` renders with these values"""
+        rc, out, err = helm(chart, values)
+        found = []
+        for d in (yaml.safe_load_all(out) if rc == 0 else []):
+            if isinstance(d, dict) and d.get("kind") == "Secret" and "nova.conf" in (d.get("data") or {}):
+                conf = base64.b64decode(d["data"]["nova.conf"]).decode()
+                m = re.search(r"(?ms)^\[consoleauth\]\n(.*?)(?=^\[|\Z)", conf)
+                found.append({k: v.lower() for k, v in (x.split(" = ", 1) for x in (m.group(1) if m else "").splitlines()
+                                                        if " = " in x)})
+        return found or err
+
+    on = {"enforce_session_timeout": "true"}
+    for label, extra, want_section in (("by default", (), on),
+                                       ("switched off", ((CONSOLE, {"enforce_session_timeout": False}),),
+                                        {"enforce_session_timeout": "false"})):
+        s = copy.deepcopy(umbrella_spec.specs(str(ROOT), order(None, NOVA[0], *extra))["nova"])
+        s.pop("images", None)
+        seen = consoleauth(tmp / "nova", s)
+        check(f"5 server consoles {label}: nova.conf has {want_section}",
+              isinstance(seen, list) and all(x == want_section for x in seen), seen)
+    bare = stage(ROOT / "blueprints/nova/chart", tmp / "nova-without-default")
+    text = (bare / "values.yaml").read_text()
+    changed = text.replace("      enforce_session_timeout: true\n", "      enforce_session_timeout: false\n", 1)
+    (bare / "values.yaml").write_text(changed)
+    s = copy.deepcopy(umbrella_spec.specs(str(ROOT), order(None, NOVA[0]))["nova"])
+    s.pop("images", None)
+    seen = consoleauth(bare, s)
+    check("5 planted: a nova chart that does not close consoles by default is seen",
+          changed != text and isinstance(seen, list) and any(x != on for x in seen), seen)
 
     def policy(values):
         """policy.yaml of the keystone chart with these values, or None"""
