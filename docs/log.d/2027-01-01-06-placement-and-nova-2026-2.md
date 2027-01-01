@@ -6,9 +6,12 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Placement and Nova** stand on openstack-helm b664a483f and run the 2026.2 images (Ubuntu 26.04, Python 3.14). Nova's API,
   metadata, scheduler, conductor and compute services run on native threads, nova's new default; the console proxies stay on eventlet,
   which nova still recommends for them.
-- **Changed names in Nova's configuration.** `endpoints.oslo_db` is the API database now and `endpoints.oslo_db_cell1` the main
-  one, as upstream has them; the databases are called `nova`, `nova_cell0` and `nova_cell1`. `endpoints.oslo_db_api` is refused
-  with that explanation.
+- **`endpoints.oslo_db` of Nova means another database now.** An order that sets these fields has to be changed by hand, because
+  `oslo_db` is still accepted and would silently point at the other one. API database: `endpoints.oslo_db`, called `nova` by default
+  (before: `endpoints.oslo_db_api`, `nova_api`). Main database, with the machines: `endpoints.oslo_db_cell1`, `nova_cell1` (before:
+  `endpoints.oslo_db`, `nova`). cell0 stays `endpoints.oslo_db_cell0`, `nova_cell0`.
+  `endpoints.oslo_db_api` is refused with that explanation. The umbrella gives all three the same generated password, and an order
+  for Nova alone has to set `passwordFrom` on all three or on none.
 - **Scheduler and conductor are StatefulSets.** They register under their pod's name, which stays the same when the pod is
   replaced, so the service list no longer fills with names that are down.
 - **Stopping** a Nova service may take up to 180 s, so that running work can finish.
