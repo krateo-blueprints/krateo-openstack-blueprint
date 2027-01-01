@@ -1083,6 +1083,11 @@
           "description": "Every public hostname is <service>.<baseDomain>, e.g. keystone.cloud.example.com. Required when enabled.",
           "pattern": "^$|^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
         },
+        "ironicWithoutSignIn": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ironic has addresses that work without signing in, because servers use them while they start. With ironic selected, publicEndpoints is refused unless this is true. Only the platform may set it."
+        },
         "gatewayClassName": {
           "type": "string",
           "default": "agentgateway",

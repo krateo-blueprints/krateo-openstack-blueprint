@@ -89,12 +89,14 @@
 {{- if lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" (index . 0) -}}true{{- end -}}
 {{- end -}}
 
-{{- /* Refuses a publicEndpoints configuration that cannot work: a missing input, or (live) a cluster without the Gateway
+{{- /* Refuses a publicEndpoints configuration that cannot work or was not confirmed: a missing input, a public route to
+       ironic without publicEndpoints.ironicWithoutSignIn (a field only the platform may set, privilegedFields), or (live) a cluster without the Gateway
        API or cert-manager. A refused render reports the reason on the Composition's status, like the ESO and node-label
        preconditions; rendering anyway would apply objects of kinds the cluster does not serve, which fails the apply on
        every reconcile with an error that names neither prerequisite. */ -}}
 {{- define "osh.publicEndpointsRequire" -}}
 {{- $top := index . 0 -}}
+{{- $sel := index . 1 -}}
 {{- $pe := $top.Values.publicEndpoints | default dict -}}
 {{- if not $pe.baseDomain -}}
 {{- fail "\n\npublicEndpoints.enabled is true but publicEndpoints.baseDomain is empty. Every public hostname is <service>.<baseDomain> (e.g. keystone.cloud.example.com): set it, or set publicEndpoints.enabled to false.\n" -}}
@@ -105,6 +107,13 @@
 {{- $np := $pe.networkPolicy | default dict -}}
 {{- if and $np.enabled (not $np.nodeCIDRs) -}}
 {{- fail "\n\npublicEndpoints.networkPolicy.enabled is true but publicEndpoints.networkPolicy.nodeCIDRs is empty. neutron's agents, nova-compute, libvirt and openvswitch run on the host network, so their traffic reaches RabbitMQ and the APIs from node addresses; a deny-by-default policy without them cuts the compute plane off its message bus. List the CIDRs the nodes' addresses come from, or set publicEndpoints.networkPolicy.enabled to false.\n" -}}
+{{- end -}}
+{{- if not $pe.ironicWithoutSignIn -}}
+{{- range $r := include "osh.publicRoutes" (list $top $sel) | fromJsonArray -}}
+{{- if eq $r.component "ironic" -}}
+{{- fail (printf "\n\npublicEndpoints.enabled is true and ironic is selected, so %s would be public, but publicEndpoints.ironicWithoutSignIn is not true.\n\nIronic has addresses that work without signing in, because servers use them while they start (README, \"Ironic: the API address a server calls\"). The platform confirms that they may be public with publicEndpoints.ironicWithoutSignIn: true. Otherwise leave ironic out of this installation, or set publicEndpoints.enabled to false.\n" $r.fqdn) -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 {{- if eq (include "osh.publicLiveCluster" (list $top)) "true" -}}
 {{- $absent := list -}}

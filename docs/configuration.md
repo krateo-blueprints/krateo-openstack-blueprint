@@ -52,6 +52,7 @@ refused while their CRDs are absent. The README's "Public endpoints" section has
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Render the Gateway, the routes, the Certificate and the NetworkPolicy, and move each selected component's public endpoint to its hostname. |
 | `baseDomain` | string | `""` | Every public hostname is `<service>.<baseDomain>`, e.g. `keystone.cloud.example.com`. Required when enabled. |
+| `ironicWithoutSignIn` | boolean | `false` | Ironic has addresses that work without signing in, because servers use them while they start. With `ironic` selected, `publicEndpoints` is refused unless this is `true`. Only the platform may set it. |
 | `gatewayClassName` | string | `agentgateway` | The GatewayClass of the Gateway API implementation. |
 | `gateway.name` | string | `openstack-gateway` | The Gateway; its certificate Secret is `<name>-tls`, each route `<name>-<service>`. |
 | `gateway.addresses` | array of string \| null | `null` | Reserved IP addresses for the Gateway. |
@@ -232,6 +233,8 @@ checked with, and keystone the rules of `oidc.memberLastingCredentials` when tha
   the selected components;
 - a local Keystone user, who can sign in again with the password: disable the user;
 - a request already accepted, which its service finishes, and the seconds by which clocks differ;
+- an image upload that is already running when access ends: it may finish, and it has no upper time limit of its own. The
+  person cannot start anything new;
 - a SPICE proxy of your own for Nova's `spice-direct` consoles, which Nova does not close;
 - a Keystone image that behaves otherwise. The sum relies on Keystone keeping a token's end when the token's scope is
   changed; the umbrella cannot see whether an image of your own does.

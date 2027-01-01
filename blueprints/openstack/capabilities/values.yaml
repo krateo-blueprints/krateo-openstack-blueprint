@@ -351,6 +351,7 @@ privilegedFields:
     - publicEndpoints.networkPolicy.allowNamespaces
     - publicEndpoints.tls.issuerRef
     - publicEndpoints.gatewayClassName
+    - publicEndpoints.ironicWithoutSignIn
     - monitoring.otlpEndpoint
     - external.uplinks
     - accessEndLimitSeconds

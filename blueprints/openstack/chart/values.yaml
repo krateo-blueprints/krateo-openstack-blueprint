@@ -195,6 +195,9 @@ publicEndpoints:
   enabled: false
   # Every public hostname is <service>.<baseDomain>, e.g. keystone.cloud.example.com. Required when enabled.
   baseDomain: ""
+  # Ironic has addresses that work without signing in, because servers use them while they start. With ironic selected,
+  # ironic.<baseDomain> is refused until this is true. Only the platform may set it (privilegedFields).
+  ironicWithoutSignIn: false
   # The GatewayClass of the Gateway API implementation that serves the Gateway. agentgateway is what Krateo's
   # features.ingress installs.
   gatewayClassName: agentgateway

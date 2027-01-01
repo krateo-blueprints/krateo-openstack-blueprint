@@ -1024,7 +1024,9 @@ emulated driver `fake-hardware` alone needs nothing.
 `/v1/lookup`, `/v1/heartbeat/<node>` and `/v1/continue_inspection`. A lookup answers only for a node that is being deployed, cleaned
 or inspected (`restrict_lookup`, on by default), and a heartbeat needs the token from that lookup. Everything else asks for a Keystone
 token. With `publicEndpoints.enabled` the host `ironic.<baseDomain>` serves the whole API, these paths included, to whoever reaches the
-gateway. To keep them inside, block them for that host in front of the gateway, and give the servers an `endpoint_override` that
+gateway. Ironic has addresses that work without signing in, because servers use them while they start, so with `ironic`
+selected `publicEndpoints` is refused until the platform confirms with `publicEndpoints.ironicWithoutSignIn: true` (only the
+platform may set it). To keep them inside, block them for that host in front of the gateway, and give the servers an `endpoint_override` that
 does not go through it, such as the node port above.
 
 ## Octavia: what a load balancer needs
@@ -1645,6 +1647,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.networkPolicy.allowNamespaces` | platform |
 | `publicEndpoints.tls.issuerRef` | platform |
 | `publicEndpoints.gatewayClassName` | platform |
+| `publicEndpoints.ironicWithoutSignIn` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
 | `accessEndLimitSeconds` | platform, its removal too |

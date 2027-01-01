@@ -125,6 +125,7 @@
     "hsts": {
       "maxAge": false
     },
+    "ironicWithoutSignIn": false,
     "networkPolicy": {
       "allowNamespaces": true,
       "enabled": false,
