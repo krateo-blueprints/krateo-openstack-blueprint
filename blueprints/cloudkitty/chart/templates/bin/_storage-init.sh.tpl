@@ -16,4 +16,4 @@ limitations under the License.
 
 set -ex
 
-cloudkitty-storage-init $([ -d /etc/cloudkitty/cloudkitty.conf.d ] && echo --config-dir /etc/cloudkitty/cloudkitty.conf.d)
+cloudkitty-storage-init --config-file /etc/cloudkitty/cloudkitty.conf --config-dir /etc/cloudkitty/cloudkitty.conf.d

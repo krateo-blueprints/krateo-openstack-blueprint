@@ -13,7 +13,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "cloudkitty.config_args.processor"'
     why: >-
       The start script's exec line renders cloudkitty.config_args.processor; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-processor.yaml
+  - file: templates/statefulset-processor.yaml
     present: '"config" (include "cloudkitty.config_args.processor" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.

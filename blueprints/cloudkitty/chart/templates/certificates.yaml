@@ -1,5 +1,3 @@
-#!/bin/bash
-
 {{/*
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -14,15 +12,6 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-set -ex
-COMMAND="${@:-start}"
-
-function start () {
-  exec uwsgi --ini /etc/cloudkitty/cloudkitty-api-uwsgi.ini
-}
-
-function stop () {
-  kill -TERM 1
-}
-
-$COMMAND
+{{- if and .Values.tls.oslo_db .Values.secrets.tls.client.cloudkitty -}}
+{{ dict "envAll" . "service" "oslo_db" "type" "internal" "secretName" .Values.secrets.tls.client.cloudkitty | include "helm-toolkit.manifests.certificates" }}
+{{- end -}}

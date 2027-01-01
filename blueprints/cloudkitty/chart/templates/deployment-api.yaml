@@ -12,11 +12,27 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/*
+Liveness and readiness answer different questions and must not share an
+endpoint. The API port is served by the uwsgi request workers, so it can only
+be answered while a worker is free -- and cloudkitty-api runs a single worker
+(conf.cloudkitty_api_uwsgi.uwsgi.processes). A saturated worker pool is a
+readiness condition (take the replica out of rotation until it drains), not a
+liveness one (kill it).
+
+Liveness therefore asks the uwsgi master through its stats socket, which the
+chart already opens (conf.cloudkitty_api_uwsgi.uwsgi.stats) and which the
+master serves independently of the workers.
+*/}}
 {{- define "cloudkittyApiLivenessProbeTemplate" }}
 httpGet:
   scheme: {{ tuple "rating" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
   path: /
+  {{- if .Values.pod.probes.cloudkitty.default.liveness.port }}
+  port: {{ .Values.pod.probes.cloudkitty.default.liveness.port }}
+  {{- else }}
   port: {{ tuple "rating" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+  {{- end }}
 {{- end }}
 
 {{- define "cloudkittyApiReadinessProbeTemplate" }}
@@ -65,10 +81,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "cloudkitty_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "cloudkitty-api" "containerNames" (list "cloudkitty-api-init" "cloudkitty-api" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
 {{ dict "envAll" $envAll "application" "cloudkitty" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
@@ -88,14 +103,9 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.cloudkitty_api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "cloudkitty" "container" "cloudkitty_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - /tmp/cloudkitty-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/cloudkitty-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/cloudkitty/cloudkitty-api-uwsgi.ini
           ports:
             - name: c-api
               containerPort: {{ tuple "rating" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
@@ -106,9 +116,6 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.cloudkitty.oslo_concurrency.lock_path }}
-            - name: cloudkitty-bin
-              mountPath: /tmp/cloudkitty-api.sh
-              subPath: cloudkitty-api.sh
             - name: etccloudkitty
               mountPath: /etc/cloudkitty
             - name: cloudkitty-etc
