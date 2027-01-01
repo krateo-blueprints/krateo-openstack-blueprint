@@ -26,3 +26,9 @@ values:
   - path: "pod.tolerations.magnum.tolerations"
     take: ours
     why: The tolerations setting covers both taint names a control-plane node may carry.
+  - path: "conf.magnum.capi-helm"
+    take: absent
+    why: The Cluster API Helm driver reads [capi_helm]; upstream's section name is read by nothing.
+  - path: "conf.magnum.capi_helm"
+    take: ours
+    why: As above.

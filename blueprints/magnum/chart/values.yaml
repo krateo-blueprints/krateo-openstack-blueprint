@@ -80,7 +80,8 @@ conf:
       transport_url: null
     cluster:
       temp_cache_dir: /var/lib/magnum/certificate-cache
-    capi-helm:
+    # The section name the Cluster API Helm driver reads. The default image has no driver.
+    capi_helm:
       kubeconfig_file: /etc/magnum/kubeconfig.conf
     oslo_messaging_notifications:
       driver: messaging
