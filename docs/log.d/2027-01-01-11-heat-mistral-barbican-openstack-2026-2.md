@@ -10,7 +10,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   files are Secrets now, heat-engine is a StatefulSet, and the APIs start uWSGI directly with four threads per process. uWSGI's
   statistics are only readable inside the container, and liveness asks the API itself instead of them.
 - **What Mistral users notice:** the action `std.http` refuses addresses of the machine itself and link-local ones
-  (`[action_std_http] denied_cidrs`), gives up after 60 s unless the workflow says otherwise, and refuses answers above 5 MiB. Lists
+  (`[action_std_http] denied_cidrs`) and gives up after 60 s unless the workflow says otherwise. An answer above about 1 MiB fails
+  the task (a 1053 KB answer was refused): the engine stores a task's result only up to 1024 KB
+  (`[engine] execution_field_size_limit_kb`), below `std.http`'s own 5 MiB. Lists
   return at most 1000 entries at a time, and requests in XML are refused.
 - **Workflows that pass the user's token on stop working:** `$.openstack.auth_token`, `$.openstack.target_auth_token` and
   `$.openstack.service_catalog` are `***` in every expression now.
