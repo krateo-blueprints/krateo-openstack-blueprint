@@ -1561,6 +1561,9 @@ components:
     tier: compute
   - name: blazar
     kind: Blazar
+    ## Not orderable, like magnum below. Remove this line once a Nova image with blazar-nova's filter is in use and an
+    ## enforced reservation has passed a live test.
+    withheld: "Blazar is not part of this release: its reservations are not enforced with the Nova image in use, and the end of a host reservation deletes every server on the reserved host, whoever owns it. It returns once an enforced reservation has passed a test"
     rabbitmqVhost: blazar
     credentials:
       - identity-admin

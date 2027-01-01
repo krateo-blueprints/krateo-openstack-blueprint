@@ -33,7 +33,7 @@ namespace (the `CompositionDefinition`s go in `openstack-system`).
 - [examples/02-compute.yaml](../examples/02-compute.yaml) — the compute plane per component
   (RabbitMQ, Placement, OVS, libvirt, Neutron, Nova) plus the extended catalog (Ironic,
   Cinder, Heat, Barbican, Designate, Octavia, Manila, Mistral, Ceilometer, Aodh,
-  Cloudkitty, Masakari, Trove, Watcher, Tacker, Cyborg, Blazar, Zaqar, Freezer, Skyline,
+  Cloudkitty, Masakari, Trove, Watcher, Tacker, Cyborg, Zaqar, Freezer, Skyline,
   Gnocchi, Swift). Requires the identity tier in the same namespace, an amd64 cluster with
   the OVS kernel module, and the compute node labels — see the repo-root `quickstart-compute.md`.
 

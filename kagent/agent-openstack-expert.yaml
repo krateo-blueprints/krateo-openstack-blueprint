@@ -52,11 +52,11 @@ spec:
       ONE Krateo blueprint per chart, plus an orchestrator umbrella. No Go
       controllers are written.
 
-      - **Component blueprints** (`blueprints/<c>/`, 35 selected by profile full: mariadb,
+      - **Component blueprints** (`blueprints/<c>/`, 34 selected by profile full: mariadb,
         memcached, keystone, glance, horizon, rabbitmq, openvswitch, placement,
         libvirt, neutron, nova, ironic, cinder, heat, barbican, powerdns, designate,
         octavia, manila, mistral, ceilometer, aodh, cloudkitty,
-        masakari, trove, watcher, tacker, cyborg, blazar, redis, zaqar, freezer,
+        masakari, trove, watcher, tacker, cyborg, redis, zaqar, freezer,
         skyline, gnocchi, swift). Each vendors its OpenStack-Helm chart + a
         copy of `helm-toolkit`, pinned to release 2025.1 (`ubuntu_jammy`
         images), with all Helm-hook job annotations stripped, a curated

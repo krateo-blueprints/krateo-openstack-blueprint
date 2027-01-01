@@ -29,7 +29,7 @@ class SpecError(Exception):
 
 
 def orderable_copy(w):
-    """Takes `withheld` out of the copied umbrella's component list: a component that no order may select (Magnum) keeps
+    """Takes `withheld` out of the copied umbrella's component list: a component that no order may select (Blazar, Magnum) keeps
     its chart and its wiring, and both stay checked. That it cannot be selected in the real chart is checked by
     hack/validate-provisioning-preconditions.py, which does not use this module."""
     vy = os.path.join(w, "values.yaml")

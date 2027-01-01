@@ -77,7 +77,7 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Watcher` | Resource optimization | compute |
 | `Tacker` | NFV orchestration | compute |
 | `Cyborg` | Accelerator management | compute |
-| `Blazar` | Resource reservation | compute |
+| `Blazar` | Resource reservation: not part of this release, see the note below the table | compute |
 | `Redis` | Zaqar's message store | compute |
 | `Zaqar` | Messaging service | compute |
 | `Freezer` | Backup as a service | compute |
@@ -89,6 +89,10 @@ PascalCase of that name, in the group version derived from the chart version (ch
 Magnum is not part of this release: with OpenStack 2026.2 its image has no cluster driver, so it cannot create a cluster.
 No profile selects it, an order that lists it in `enabled` is refused, and its chart is not published. It returns once it
 has created a cluster in a test. Its chart stays in this repository.
+
+Blazar is not part of this release: its reservations are not enforced with the Nova image in use, and the end of a host
+reservation deletes every server on the reserved host, whoever owns it. It is left out in the same way
+([README](../README.md#blazar-not-part-of-this-release)).
 
 Each component Composition's `spec` is the curated chart values for that component (see
 [configuration](./configuration.md#componentvaluesname--per-component-overrides) for the

@@ -54,7 +54,7 @@ Composition CRD.
 # Every component chart pins its pods to a node label, and nothing in the charts creates those
 # labels. It is NOT one label: how many you need depends on which components you select.
 #
-#   openstack-control-plane=enabled   33 of the 35 charts -- every API, database, queue,
+#   openstack-control-plane=enabled   32 of the 34 charts -- every API, database, queue,
 #                                     scheduler and conductor. BOTH profiles need it.
 #   openstack-compute-node=enabled    the hypervisor: nova-compute, libvirt, plus
 #                                     ceilometer-compute and cyborg-agent.   | profile: full
@@ -436,9 +436,11 @@ kubectl apply -f "$OS"
 ```
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
-brings up **all 35 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+brings up **all 34 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
 Magnum is not part of this release: its OpenStack 2026.2 image cannot create a cluster. An order that lists it is refused, and it
 returns once it has created a cluster in a test.
+Blazar is not part of this release either: its reservations are not enforced, and the end of one deletes the servers on the
+reserved host (["Blazar: not part of this release"](#blazar-not-part-of-this-release)).
 The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
 ["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
@@ -492,7 +494,7 @@ default `none` that is all five:
 
 ```yaml
 spec:
-  profile: full-strict   # 30 components, none of which needs provisioning you must do yourself
+  profile: full-strict   # 29 components, none of which needs provisioning you must do yourself
 ```
 
 It needs all four node labels, like `profile: full`: neutron's L3, DHCP and metadata agents are scheduled by
@@ -516,7 +518,7 @@ But on a cluster where Ceph, the PXE NIC, `lb-mgmt-net` and an RWX StorageClass 
 those same components install and their APIs answer (a load balancer needs more than that, see "Octavia: what a load
 balancer needs"), and dropping them out of `profile: full` would take
 components away from an install that has them — a behaviour change arriving through a version
-bump, which is the one thing a blueprint must not do. So `full` keeps all 35 and `full-strict` is
+bump, which is the one thing a blueprint must not do. So `full` keeps all 34 and `full-strict` is
 the opt-in. (cinder joined the list in 0.3.43, which is why the notice above names the one
 behaviour change `full-strict` itself carries: a cinder that could not start is removed.)
 
@@ -1114,49 +1116,20 @@ After the install the Trove API answers. To create a database, Trove also needs 
 names it (`trove-manage datastore_version_update`), and a network from which the instances reach the message server. This blueprint makes
 none of them.
 
-## Blazar: a reservation is not enforced
+## Blazar: not part of this release
 
-Blazar records leases, moves compute hosts between Nova host aggregates and creates the flavors of instance reservations.
-**It does not keep anybody else off a reserved host.** That is the work of `BlazarFilter`, a nova-scheduler filter in the
-separate package `blazar-nova`, and the Nova image this blueprint runs (`quay.io/airshipit/nova`) does not contain it.
-Until a scheduler runs it, another project's server can be placed on a reserved host or on a host of the free pool, and
-the `reservation` scheduler hint does nothing. Do not offer Blazar to users as a guarantee of capacity.
+Blazar records leases of compute hosts, but with the Nova image this blueprint runs (`quay.io/airshipit/nova`)
+**a reservation is not enforced**: nova-scheduler needs `BlazarFilter` from the separate package `blazar-nova`, which the
+image does not contain, so another project's server can be placed on a reserved host. **And at the end of a host lease
+Blazar deletes every server on the reserved host, whoever owns it.** So this release does not offer Blazar: no profile
+selects it, an order that lists it in `enabled` is refused with that reason, and its chart is not published. It returns
+once an enforced reservation has passed a test.
 
-**At the end of a host lease Blazar deletes every server on the reserved host, whoever owns it.** Without the filter that
-includes servers other projects were able to place there.
-
-- The chart's bootstrap Job creates the aggregate `freepool`. Blazar adds hosts to it and never creates it. Adding a host
-  without it answers 404 and leaves the Placement provider `blazar_<host>` behind, after which every further try answers
-  409: delete that provider (`openstack resource provider delete`), then add the host again.
-- The name is `conf.blazar.nova.aggregate_freepool_name`. nova-scheduler's filter reads its own
-  `[blazar:physical:host] aggregate_freepool_name`; change both.
-- Blazar needs Nova. The umbrella installs Nova when `enabled` lists Blazar; a standalone Blazar Composition waits for the
-  Nova API.
-
-### With a Nova image of your own that contains blazar-nova
-
-Only nova-scheduler needs the package (2026.2 is `blazar-nova` 10). With such an image, these values of the Nova component
-switch enforcement on. Do **not** set them with the image above: nova-scheduler then does not start.
-
-```yaml
-images:
-  tags:
-    nova_scheduler: <your image>
-conf:
-  nova:
-    filter_scheduler:
-      available_filters:
-        type: multistring
-        values:
-          - nova.scheduler.filters.all_filters
-          - blazarnova.scheduler.filters.blazar_filter.BlazarFilter
-      # Nova's own defaults, the two filters instance reservation needs, and BlazarFilter. Keep any filter you already set.
-      enabled_filters: ComputeFilter,ComputeCapabilitiesFilter,ImagePropertiesFilter,ServerGroupAntiAffinityFilter,ServerGroupAffinityFilter,AggregateInstanceExtraSpecsFilter,AggregateMultiTenancyIsolation,BlazarFilter
-```
-
-The list in Blazar's install guide names `AvailabilityZoneFilter`, which Nova 2026.2 no longer has. With the filter on,
-hosts in the free pool refuse every server made without a reservation: adding every compute host to Blazar stops ordinary
-servers.
+Its chart stays in this repository, with the bootstrap Job that creates the aggregate `freepool`: Blazar adds hosts to it
+and never creates it (a host added without it answers 404, and 409 from then on, until the Placement provider
+`blazar_<host>` is deleted). To enforce reservations, the scheduler needs `blazar-nova` 10 in its image, and
+`BlazarFilter`, `AggregateInstanceExtraSpecsFilter` and `AggregateMultiTenancyIsolation` among its filters.
+`AvailabilityZoneFilter`, which Blazar's install guide lists, is gone from Nova 2026.2.
 
 ## Cluster size
 

@@ -1,10 +1,11 @@
 ---
 type: Log
-title: Blazar gets its free pool; a reservation is still not enforced
+title: Blazar is not part of this release
 description: Log entry, rendered into docs/log.md by hack/render-log.py.
 ---
-- **Blazar's free pool exists.** The chart's bootstrap Job now creates the Nova aggregate `freepool` when it is missing,
-  so the first compute host can be added. Blazar depends on Nova in the umbrella.
-- **A reservation is not enforced.** nova-scheduler needs `BlazarFilter` from the `blazar-nova` package, which the Nova
-  image does not contain. Other projects' servers can still be placed on a reserved host, and Blazar deletes them with the rest when a host
-  lease ends.
+- **Blazar is not part of this release.** nova-scheduler needs `BlazarFilter` from the `blazar-nova` package to enforce a
+  reservation, and the Nova image does not contain it. Other projects' servers could be placed on a reserved host, and the end
+  of a host reservation deletes every server on it. No profile selects Blazar, an order that lists it in `enabled` is refused
+  with that reason, and its chart is not published. It returns once an enforced reservation has passed a test.
+- **In the chart, which stays in the repository:** the bootstrap Job creates the Nova aggregate `freepool` when it is missing,
+  so that a first compute host can be added, and Blazar depends on Nova in the umbrella.

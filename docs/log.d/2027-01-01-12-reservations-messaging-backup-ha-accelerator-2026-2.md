@@ -4,7 +4,8 @@ title: Blazar, Zaqar, Freezer, Cyborg and Masakari follow openstack-helm master 
 description: Log entry, rendered into docs/log.md by hack/render-log.py.
 ---
 - **What:** the five charts are taken from openstack-helm `b664a483f` and run OpenStack 2026.2. Masakari's API, engine and database
-  job use this project's own 2026.2 image. The other images are upstream's dated 2026.2 builds.
+  job use this project's own 2026.2 image. The other images are upstream's dated 2026.2 builds. Blazar's chart is kept up to
+  date, but Blazar is not part of this release.
 - **For users of the services:**
   - **Freezer: backups, jobs, sessions, actions and clients belong to the project, no longer to the person who made them.** Whoever
     has the `reader` role in the project sees them all, and whoever has `member` can also change and delete them. Freezer 2026.2 has

@@ -198,7 +198,7 @@ def main():
     if not block:
         problems.append("no component requires block-storage alone, so storage.backend selects nothing and the "
                         "positive control proves nothing")
-    # A `withheld` component (Magnum) is in no profile, and an order that lists it is refused with its own text. Control:
+    # A `withheld` component (Blazar, Magnum) is in no profile, and an order that lists it is refused with its own text. Control:
     # without `withheld` the same order renders and selects it, so the refusal comes from that line and nothing else.
     for c in comps:
         if "withheld" not in c:

@@ -25,6 +25,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Magnum is not part of this release.** The 2026.2 image has no cluster driver, so Magnum cannot create a cluster. No profile
   selects it, an order that lists it in `enabled` is refused with that reason, and its chart is not published. It returns once it has
   created a cluster in a test. The chart's work for 2026.2 stays in the repository and is checked by the gates.
+- **Blazar is not part of this release** either: its reservations are not enforced with the Nova image in use, and the end of a
+  host reservation deletes the servers on the reserved host.
 - **A TLS switch encrypts the connection or is refused.** In Blazar, Freezer, Tacker, Trove and Zaqar `tls.oslo_db` mounted the
   certificate and left the database connection without TLS; now the address carries the TLS options, as in the others. CloudKitty refuses
   the switch. `tls.oslo_messaging` is refused where the service sends no messages or its chart has no such setting, and elsewhere unless the message library's own
