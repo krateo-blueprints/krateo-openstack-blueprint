@@ -1,5 +1,40 @@
 chart: blueprints/glance/chart
 upstream: glance
-commit: fcf1cd19a7224c42d3d5095cd4137cda62f2b4f1
-date: "2026-05-27"
-basis: exact
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      They wait for User and Endpoint objects of upstream's identity controller, which is not vendored: the pods would never
+      start. The waits for the ks jobs stay.
+  - path: "conf.glance.DEFAULT.workers"
+    value: 1
+    why: Uploads side by side come from threads; one more process costs about 240 MiB.
+  - path: "conf.glance_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.glance_api_uwsgi.uwsgi.threads"
+    value: 16
+    why: An upload holds a thread to its last byte, and with one thread it holds up every other request and the probes.
+  - path: "conf.glance_api_uwsgi.uwsgi.chunked-input-limit"
+    value: 4194304
+    why: Upstream's value, as a number. The template prints whole numbers.
+  - path: "pod.probes.api.glance-api.liveness.port"
+    take: absent
+    why: The liveness probe is a script in the container (hack/upstream-divergences.d/glance-110-deployment-api.yaml).
+  - path: "pod.probes.api.glance-api.liveness.params.timeoutSeconds"
+    value: 10
+    why: The script asks twice, each time for up to 5 s.
+  - path: "manifests.pvc_tmp"
+    value: false
+    why: >-
+      The staging directory stays on the node. Upstream's claim of 2Gi would be the largest image an import can take, its
+      class `general` exists on few clusters, and one ReadWriteOnce claim cannot serve pods on two nodes.
+  - path: "volume_staging.class_name"
+    value: default
+    why: The cluster's default class, as for glance-images.
+  - path: "pod.resources.nginx"
+    take: absent
+    why: The nginx container is gone.

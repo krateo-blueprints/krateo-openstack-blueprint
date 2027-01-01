@@ -100,6 +100,10 @@ conf:
       swift_store_container: glance
       swift_store_create_container_on_put: true
       swift_store_endpoint_type: internalURL
+    barbican:
+      auth_endpoint: null
+      barbican_endpoint_type: internal
+      barbican_region_name: null
   glance_api_uwsgi:
     uwsgi:
       add-header: 'Connection: close'
@@ -118,14 +122,16 @@ conf:
       stats-http: true
       thunder-lock: true
       worker-reload-mercy: 80
+      chunked-input-limit: "4194304"
+      listen: 1024
+      need-app: true
   glance_sudoers: '# This sudoers file supports rootwrap for both Kolla and LOCI Images.
 
     Defaults !requiretty
 
     Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/var/lib/openstack/bin:/var/lib/kolla/venv/bin"
 
-    glance ALL = (root) NOPASSWD: /var/lib/kolla/venv/bin/glance-rootwrap /etc/glance/rootwrap.conf
-    *, /var/lib/openstack/bin/glance-rootwrap /etc/glance/rootwrap.conf *
+    glance ALL = (root) NOPASSWD: /var/lib/kolla/venv/bin/glance-rootwrap /etc/glance/rootwrap.conf *, /var/lib/openstack/bin/glance-rootwrap /etc/glance/rootwrap.conf *
 
     '
   logging:
@@ -179,7 +185,8 @@ conf:
       qualname: glance
       propagate: 0
     logger_root:
-      handlers: stderr
+      handlers:
+      - stdout
       level: WARNING
     logger_sqlalchemy:
       handlers: stderr
@@ -196,21 +203,15 @@ conf:
       paste.app_factory: glance.api.versions:create_resource
     app:healthcheck:
       backends: disable_by_file
-      disable_by_file_path: /etc/glance/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
     composite:api:
-      cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context
-        cache cachemanage rootapp
-      caching: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context
-        cache rootapp
-      default: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context
-        rootapp
-      keystone: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken context
-        rootapp
-      keystone+cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler
-        authtoken context cache cachemanage rootapp
-      keystone+caching: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken
-        context cache rootapp
+      cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache cachemanage rootapp
+      caching: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context cache rootapp
+      default: cors http_proxy_to_wsgi versionnegotiation osprofiler unauthenticated-context rootapp
+      keystone: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken context rootapp
+      keystone+cachemanagement: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken context cache cachemanage rootapp
+      keystone+caching: cors http_proxy_to_wsgi versionnegotiation osprofiler authtoken context cache rootapp
       paste.composite_factory: glance.api:pipeline_factory
     composite:glance-api:
       /: api
@@ -302,92 +303,35 @@ conf:
         sla:
           failure_rate:
             max: 0
-  rootwrap: '# Configuration for glance-rootwrap
-
+  rootwrap: |
+    # Configuration for glance-rootwrap
     # This file should be owned by (and only-writable by) the root user
 
-
     [DEFAULT]
-
-    # List of directories to load filter definitions from (separated by '','').
-
+    # List of directories to load filter definitions from (separated by ',').
     # These directories MUST all be only writeable by root !
-
-    filters_path=/etc/glance/rootwrap.d,/usr/share/glance/rootwrap
-
+    filters_path=/etc/glance/rootwrap.d,/usr/share/glance/rootwrap,/var/lib/openstack/etc/glance/rootwrap.d
 
     # List of directories to search executables in, in case filters do not
-
-    # explicitely specify a full path (separated by '','')
-
+    # explicitely specify a full path (separated by ',')
     # If not specified, defaults to system PATH environment variable.
-
     # These directories MUST all be only writeable by root !
-
     exec_dirs=/sbin,/usr/sbin,/bin,/usr/bin,/usr/local/bin,/usr/local/sbin,/var/lib/openstack/bin,/var/lib/kolla/venv/bin
 
-
     # Enable logging to syslog
-
     # Default value is False
-
     use_syslog=False
 
-
     # Which syslog facility to use.
-
     # Valid values include auth, authpriv, syslog, local0, local1...
-
-    # Default value is ''syslog''
-
+    # Default value is 'syslog'
     syslog_log_facility=syslog
 
-
     # Which messages to log.
-
     # INFO means log all usage
-
     # ERROR means only log unsuccessful attempts
-
     syslog_log_level=ERROR
-
-    '
-  rootwrap_filters:
-    glance_cinder_store:
-      content: '# glance-rootwrap command filters for glance cinder store
-
-        # This file should be owned by (and only-writable by) the root user
-
-
-        [Filters]
-
-        # cinder store driver
-
-        disk_chown: RegExpFilter, chown, root, chown, \d+, /dev/(?!.*/\.\.).*
-
-
-        # os-brick library commands
-
-        # os_brick.privileged.run_as_root oslo.privsep context
-
-        # This line ties the superuser privs with the config files, context name,
-
-        # and (implicitly) the actual python code invoked.
-
-        privsep-rootwrap: RegExpFilter, privsep-helper, root, privsep-helper, --config-file,
-        /etc/(?!\.\.).*, --privsep_context, os_brick.privileged.default, --privsep_sock_path,
-        /tmp/.*
-
-
-        chown: CommandFilter, chown, root
-
-        mount: CommandFilter, mount, root
-
-        umount: CommandFilter, umount, root
-
-        '
-      pods:
-      - api
+  rootwrap_filters: {}
   software:
     rbd:
       rbd_store_pool_app_name: glance-image
@@ -397,8 +341,7 @@ conf:
 
     auth_version = 1
 
-    auth_address = {{ tuple "ceph_object_store" "public" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup"
-    }}
+    auth_address = {{ tuple "ceph_object_store" "public" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup" }}
 
     user = {{ .Values.endpoints.ceph_object_store.auth.glance.username }}:swift
 
@@ -406,19 +349,15 @@ conf:
 
     {{- else }}
 
-    user = {{ .Values.endpoints.identity.auth.glance.project_name }}:{{ .Values.endpoints.identity.auth.glance.username
-    }}
+    user = {{ .Values.endpoints.identity.auth.glance.project_name }}:{{ .Values.endpoints.identity.auth.glance.username }}
 
     key = {{ .Values.endpoints.identity.auth.glance.password }}
 
-    auth_address = {{ tuple "identity" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup"
-    }}
+    auth_address = {{ tuple "identity" "internal" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_uri_lookup" }}
 
-    user_domain_name = {{ .Values.endpoints.identity.auth.glance.user_domain_name
-    }}
+    user_domain_name = {{ .Values.endpoints.identity.auth.glance.user_domain_name }}
 
-    project_domain_name = {{ .Values.endpoints.identity.auth.glance.project_domain_name
-    }}
+    project_domain_name = {{ .Values.endpoints.identity.auth.glance.project_domain_name }}
 
     auth_version = 3
 
@@ -432,14 +371,6 @@ conf:
 
     '
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - glance-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
   static:
     api:
       # No rabbitmq dependencies, because this chart does not use rabbitmq.
@@ -498,10 +429,6 @@ dependencies:
       services:
       - endpoint: internal
         service: oslo_db
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     ks_endpoints:
       jobs:
       - glance-ks-service
@@ -650,14 +577,6 @@ endpoints:
     scheme:
       default: http
       service: http
-  ingress:
-    hosts:
-      default: ingress
-    name: ingress
-    namespace: null
-    port:
-      ingress:
-        default: 80
   kube_dns:
     host_fqdn_override:
       default: null
@@ -672,18 +591,6 @@ endpoints:
         default: 53
         protocol: UDP
     scheme: http
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   object_store:
     auth:
       glance:
@@ -732,9 +639,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         username: root
       glance:
         password: password
@@ -752,9 +656,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
         username: rabbitmq
       glance:
         password: password
@@ -779,25 +680,19 @@ identity:
     exclude_vars: []
     extra_vars: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    glance_api: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261228
-    glance_db_sync: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261228
-    glance_metadefs_load: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261228
+    glance_api: quay.io/airshipit/glance:2026.2-ubuntu_resolute-20261228
+    glance_db_sync: quay.io/airshipit/glance:2026.2-ubuntu_resolute-20261228
+    glance_metadefs_load: quay.io/airshipit/glance:2026.2-ubuntu_resolute-20261228
     glance_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 keep_pvc: true
@@ -814,17 +709,14 @@ labels:
 manifests:
   # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
   # publicEndpoints (Gateway API) is how the APIs are exposed. Switched on, they need host_fqdn_override.public as well.
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_clean: true
   job_db_drop: false
   job_db_init: true
   job_db_sync: true
-  job_image_repo_sync: true
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -836,27 +728,19 @@ manifests:
   pod_rally_test: false
   pvc_images: true
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
+  ceph_resources: false
+  pvc_tmp: false
 network:
   api:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/proxy-body-size: '0'
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30092
+    target_port: null
 network_policy:
   glance:
     egress:
@@ -918,6 +802,7 @@ pod:
             initialDelaySeconds: 5
             periodSeconds: 10
             timeoutSeconds: 5
+          port: 1717
         readiness:
           enabled: true
           ## The floor below which the image store counts as unready, in bytes. 512 MiB.
@@ -984,12 +869,6 @@ pod:
           memory: 128Mi
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
       ks_endpoints:
         requests:
           cpu: 100m
@@ -1038,12 +917,6 @@ pod:
         memory: 32Mi
       limits:
         memory: 128Mi
-    nginx:
-      requests:
-        cpu: 50m
-        memory: 64Mi
-      limits:
-        memory: 512Mi
   security_context:
     clean:
       container:
@@ -1062,9 +935,6 @@ pod:
           readOnlyRootFilesystem: true
         glance_perms:
           readOnlyRootFilesystem: true
-          runAsUser: 0
-        nginx:
-          readOnlyRootFilesystem: false
           runAsUser: 0
       pod:
         runAsUser: 42424
@@ -1100,14 +970,15 @@ pod:
     glance:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
   useHostNetwork:
     api: false
+  extraContainers:
+    glance_api: []
+  extraVolumes:
+    glance_api: []
 release_group: null
 secrets:
   identity:
@@ -1118,19 +989,16 @@ secrets:
     glance: glance-oci-image-registry
   oslo_db:
     admin: glance-db-admin
-    glance: glance-db-user
   oslo_messaging:
     admin: glance-rabbitmq-admin
     glance: glance-rabbitmq-user
   rbd: images-rbd-keyring
   tls:
-    image:
-      api:
-        internal: glance-tls-api
-        public: glance-tls-public
+    ca: null
+    client:
+      glance: glance-client
 storage: pvc
 tls:
-  identity: false
   oslo_db: false
   oslo_messaging: false
 volume:
@@ -1156,3 +1024,8 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
+volume_staging:
+  accessModes:
+  - ReadWriteOnce
+  class_name: default
+  size: 2Gi
