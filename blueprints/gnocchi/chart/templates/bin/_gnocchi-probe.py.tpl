@@ -48,12 +48,11 @@ only for what it actually uses:
                   for EVERY request, so a dead coordinator is a dead gnocchi that looks fine.
   --http URL      Fetches URL and requires 200.
 
-That last one is the whole point of the API check. The API is served by `uwsgi --http`, whose
-HTTP router is not a worker: the router accepts the TCP connection itself. A `tcpSocket` probe
-on 8041 -- which is what gnocchi-api had -- therefore succeeds while every worker is wedged,
-exactly the way a liveness probe on uwsgi's own stats port 1717 does for heat, neutron and
-placement. Measured in this image: with both uwsgi workers SIGSTOPped, a TCP connect to 8041
-still succeeds while GET /healthcheck times out.
+That last one is the whole point of the API check. The kernel completes a TCP connection to
+uwsgi's socket before any worker takes it. A `tcpSocket` probe on 8041 -- which is what
+gnocchi-api had -- therefore succeeds while every worker is wedged, exactly the way a liveness
+probe on uwsgi's own stats port 1717 does. Measured when uwsgi still ran with --http: with both
+workers SIGSTOPped, a TCP connect to 8041 succeeds while GET /healthcheck times out.
 
 The storage check deliberately goes through gnocchi's own option registry and its own driver
 classes rather than reading gnocchi.conf by hand. An earlier version of this script parsed the
@@ -189,9 +188,8 @@ def check_http(url, timeout):
     except Exception as exc:
         sys.exit(
             "gnocchi probe: %s did not answer: %s.\n"
-            "  The API is served by `uwsgi --http`, whose HTTP router accepts connections "
-            "even when no worker can run Python; fetching a response is what tells the two "
-            "apart." % (url, describe(exc))
+            "  uwsgi's socket accepts connections even when no worker can run Python; fetching "
+            "a response is what tells the two apart." % (url, describe(exc))
         )
     if status != 200:
         sys.exit(

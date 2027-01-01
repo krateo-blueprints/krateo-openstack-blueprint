@@ -20,6 +20,10 @@ values:
     value: 60
     why: >-
       With all threads stuck the worker starts again before the pod is restarted.
+  - path: "conf.gnocchi_api_uwsgi.uwsgi.processes"
+    value: 2
+    why: >-
+      One worker answers while uWSGI replaces the other, which conf.api_worker_reload_on_rss_mb asks for (#480).
   - path: "pod.resources.jobs.*.requests.memory"
     take: ours
     why: >-

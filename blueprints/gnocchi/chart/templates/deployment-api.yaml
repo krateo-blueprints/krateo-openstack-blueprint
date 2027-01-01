@@ -23,9 +23,8 @@ outage is NOT -- so the backend checks belong in readiness, below, where they ca
 a pod over something that lives in another pod.
 
 It must be an HTTP request and not a tcpSocket, which is what this container had. The API is
-served by `uwsgi --http`, and uwsgi's HTTP router is not a worker: the router accepts the TCP
-connection itself and only then hands it on. A tcpSocket probe on 8041 therefore succeeds
-while every worker is wedged -- the same mistake as pointing liveness at uwsgi's stats port
+served by uwsgi, and the kernel completes the TCP connection to its socket before any worker
+takes it. A tcpSocket probe on 8041 therefore succeeds while every worker is wedged -- the same mistake as pointing liveness at uwsgi's stats port
 1717, which reports on the master and answers 200 with every worker stuck.
 
 The port is looked up as "internal", matching the port uwsgi binds (templates/secret-etc.yaml).

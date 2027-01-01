@@ -29,16 +29,16 @@ images:
     # here said "using non-kolla images until kolla supports postgres as an indexer"; that
     # is no longer true, the Kolla gnocchi-api image has psycopg2 installed (verified in
     # quay.io/openstack.kolla/gnocchi-api:2026.1-ubuntu-noble).
-    db_init_indexer: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
-    db_init: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
-    db_sync: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
+    db_init_indexer: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.2-ubuntu-noble-20270101
+    db_init: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.2-ubuntu-noble-20270101
+    db_sync: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.2-ubuntu-noble-20270101
     ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
-    gnocchi_api: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
-    gnocchi_statsd: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261229
-    gnocchi_metricd: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261229
-    gnocchi_resources_cleaner: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261229
+    gnocchi_api: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.2-ubuntu-noble-20270101
+    gnocchi_statsd: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.2-ubuntu-noble-20270101
+    gnocchi_metricd: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.2-ubuntu-noble-20270101
+    gnocchi_resources_cleaner: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.2-ubuntu-noble-20270101
   pull_policy: "IfNotPresent"
 jobs:
   resources_cleaner:
@@ -458,15 +458,14 @@ pod:
   extraVolumes:
     gnocchi_api: []
 conf:
-  # uWSGI replaces a gnocchi-api worker, between two requests, once it holds this many MiB (#480). gnocchi 4.7.0 keeps about 0.47 MiB
-  # of every aggregates query with use_history, which is how cloudkitty asks: both replicas were OOM-killed at 1 GiB within a
+  # uWSGI's reload-on-rss: it replaces a gnocchi-api worker, between two requests, once it holds this many MiB (#480).
+  # gnocchi 4.7.0 keeps about 0.47 MiB of every aggregates query with use_history, which is how cloudkitty asks: both replicas were OOM-killed at 1 GiB within a
   # minute of its catch-up. With 200, two workers stayed under 570 MiB in total over 2,400 such queries, and none was lost.
   # Upstream's "Clean excessive warnings logs" (5d3b5494, in no release) does not cure it: measured, the same growth.
   api_worker_reload_on_rss_mb: 200
-  # The most files and connections gnocchi-api may have open. uWSGI's HTTP process reserves memory for each one it is allowed, up
-  # front, and it takes that number from the container runtime. Where the runtime sets no limit (containerd with
-  # LimitNOFILE=infinity: 1,073,741,816), it is OOM-killed at 1 GiB before it serves a request. Measured with this image under a
-  # 1 GiB limit: killed without this setting, 10 MiB with it.
+  # uWSGI's max-fd: the most files and connections gnocchi-api may have open. uWSGI's separate HTTP process (--http) reserves
+  # memory for each one it is allowed, up front, and where the runtime sets no limit it is OOM-killed at 1 GiB before it serves a
+  # request (measured: killed without this setting, 10 MiB with it). http-socket, used now, has no such process; the bound stays.
   api_max_open_files: 65536
   ceph:
     monitors: []
@@ -750,16 +749,20 @@ conf:
       master: true
       module: gnocchi.rest.wsgi:application
       need-app: true
-      processes: 1
+      # Two: one answers while the other is replaced (api_worker_reload_on_rss_mb).
+      processes: 2
       procname-prefix-spaced: "gnocchi-api:"
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
-      worker-reload-mercy: 80
+      # A worker being replaced finishes its queries for as long as harakiri allows them.
+      worker-reload-mercy: 300
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
       stats-http: true
-      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended.
-      harakiri: 60
+      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended. Five minutes, not the
+      # 60 s of the other APIs: cloudkitty's query over a large project can take longer, and one that is cut off is asked again for
+      # ever, so that project gets no price. The probes find a stuck API sooner.
+      harakiri: 300
       # Requests served at the same time, so one slow client does not hold up the others and the probes.
       threads: 4
 ceph_client:

@@ -1,0 +1,13 @@
+component: gnocchi
+issue: 480
+reason: >-
+  gnocchi-api keeps memory of every query of the kind cloudkitty sends, and was OOM-killed at its limit during cloudkitty's catch-up.
+  uWSGI replaces a worker above conf.api_worker_reload_on_rss_mb. Upstream's uWSGI block has no such setting, and a move to it lost
+  ours once.
+assertions:
+  - file: templates/secret-etc.yaml
+    present: set .Values.conf.gnocchi_api_uwsgi.uwsgi "reload-on-rss" (.Values.conf.api_worker_reload_on_rss_mb | int)
+    why: The value reaches the uWSGI file the API starts with.
+  - file: templates/secret-etc.yaml
+    present: set .Values.conf.gnocchi_api_uwsgi.uwsgi "max-fd" (.Values.conf.api_max_open_files | int)
+    why: The same for the bound on open files.
