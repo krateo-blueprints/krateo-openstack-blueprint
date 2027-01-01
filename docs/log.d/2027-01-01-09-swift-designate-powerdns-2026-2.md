@@ -13,7 +13,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Swift's hash path prefix and suffix are secrets of each installation:** they decide where every object is stored and can
   never change once something is stored. The chart had published defaults for them, in a ConfigMap. Now the order generates both,
   Swift reads them from the Secret `swift-conf`, and the chart refuses to render without them or with a published placeholder.
-  Each storage device keeps a fingerprint of the values it was written with, and Swift does not start on one that does not match.
+  Each storage device keeps a fingerprint of the values it was written with, and Swift does not start on one that holds data and
+  whose fingerprint does not match. A device without data gets a new fingerprint, once all devices of the pod passed the check.
 - **Designate's unused test user is gone:** the chart has no test pod, so it no longer asks for a password for one.
 - **Kept:** generated passwords, the jobs that create databases, queues and registrations, and PowerDNS's own schema job.
 - **Fresh installs only:** an update from 0.3.x is not tested.
