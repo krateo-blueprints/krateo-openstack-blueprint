@@ -109,6 +109,15 @@ conf:
             enabled: false
             initial_choice: credentials
         cache_backend: django.core.cache.backends.memcached.PyMemcacheCache
+        # Time limits of the memcached client, in seconds (fractions allowed, above 0): for opening a connection, and for
+        # each wait on an open one. Without them pymemcache waits as long as the kernel does. 2 s lets one lost SYN be
+        # sent again (after 1 s); memcached answers in milliseconds. Written into CACHES only when cache_backend is
+        # Django's PyMemcacheCache: another backend does not take these names.
+        cache_connect_timeout: 2
+        cache_timeout: 3
+        # After a few failed calls a worker leaves memcached out and its requests answer with an error at once; it tries
+        # again this many seconds later (pymemcache's own default is 60, which outlasts a short outage by a minute).
+        cache_dead_timeout: 5
         csrf_cookie_httponly: 'False'
         csrf_cookie_secure: 'False'
         csrf_trusted_origins: []
@@ -236,7 +245,7 @@ conf:
         \ multiple dashboard instances are distributed on different machines\n# (usually\
         \ behind a load-balancer). Either you have to make sure that a session\n#\
         \ gets all requests routed to the same dashboard instance or you set the same\n\
-        # SECRET_KEY for all of them.\nSECRET_KEY={{ .Values.conf.horizon.local_settings.config.horizon_secret_key | toString | toJson }}\n\nCACHES = {\n    'default': {\n        'BACKEND': {{ list .Values.conf.horizon.local_settings.config.cache_backend | join \"\" | toJson }},\n        'LOCATION': {{ tuple \"oslo_cache\" \"internal\" \"memcache\" . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\" | toJson }},\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
+        # SECRET_KEY for all of them.\nSECRET_KEY={{ .Values.conf.horizon.local_settings.config.horizon_secret_key | toString | toJson }}\n\nCACHES = {\n    'default': {\n        'BACKEND': {{ list .Values.conf.horizon.local_settings.config.cache_backend | join \"\" | toJson }},\n        'LOCATION': {{ tuple \"oslo_cache\" \"internal\" \"memcache\" . | include \"helm-toolkit.endpoints.host_and_port_endpoint_uri_lookup\" | toJson }},\n{{- if eq (list .Values.conf.horizon.local_settings.config.cache_backend | join \"\") \"django.core.cache.backends.memcached.PyMemcacheCache\" }}\n        'OPTIONS': {\n            'connect_timeout': {{ required \"conf.horizon.local_settings.config.cache_connect_timeout is required\" .Values.conf.horizon.local_settings.config.cache_connect_timeout | toJson }},\n            'timeout': {{ required \"conf.horizon.local_settings.config.cache_timeout is required\" .Values.conf.horizon.local_settings.config.cache_timeout | toJson }},\n            'dead_timeout': {{ required \"conf.horizon.local_settings.config.cache_dead_timeout is required\" .Values.conf.horizon.local_settings.config.cache_dead_timeout | toJson }},\n        },\n{{- end }}\n    }\n}\nDATABASES = {\n    'default': {\n        # Database configuration\
         \ here\n        'ENGINE': 'django.db.backends.mysql',\n        'NAME': {{ .Values.endpoints.oslo_db.path | base | toString | toJson }},\n        'USER': {{ list .Values.endpoints.oslo_db.auth.horizon.username | join \"\" | toJson }},\n        'PASSWORD': {{ .Values.endpoints.oslo_db.auth.horizon.password | toString | toJson }},\n        'HOST': {{ tuple \"oslo_db\" \"internal\" . | include \"helm-toolkit.endpoints.hostname_fqdn_endpoint_lookup\" | toJson }},\n        'default-character-set':\
         \ 'utf8',\n        {{- if .Values.manifests.certificates }}\n        'OPTIONS':{\n\
         \            'ssl': {\n                'ca': '/etc/mysql/certs/ca.crt',\n\

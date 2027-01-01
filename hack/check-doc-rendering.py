@@ -98,6 +98,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "scripts"))
@@ -149,8 +150,44 @@ def docs():
         yield f
 
 
-def render(text):
-    """POST to GitHub's /markdown. Returns (html, None) or (None, reason)."""
+# GitHub's secondary rate limit: 900 points a minute, and a POST costs 5, so 180 of these requests a minute
+# (docs.github.com, "Rate limits for the REST API"). With 179 documents and 2 control fixtures the last document was
+# refused, twice in a row. So at most PER_WINDOW requests start in any WINDOW seconds, which leaves room for other jobs.
+WINDOW, PER_WINDOW = 60.0, 140
+# Another job can still use the limit up. GitHub asks for a wait of at least a minute; after RETRIES waits the document is VOID.
+RETRIES, RETRY_WAIT = 3, 65.0
+RATE_LIMITED = "secondary rate limit"
+STARTED = []
+
+
+def pause(started, now):
+    """Seconds to wait before one more request, given the start times of the ones before it."""
+    if len(started) < PER_WINDOW:
+        return 0.0
+    return max(0.0, started[-PER_WINDOW] + WINDOW - now)
+
+
+def render(text, post=None, clock=time.monotonic, sleep=time.sleep, started=STARTED):
+    """(html, None) or (None, reason), paced, and asked again when GitHub's secondary rate limit refused it.
+
+    Any other failure is returned as it is: only a refusal that says it is temporary is worth a second question.
+    """
+    html, why = None, None
+    for attempt in range(RETRIES + 1):
+        wait = pause(started, clock())
+        if wait:
+            sleep(wait)
+        started.append(clock())
+        html, why = (post or post_markdown)(text)
+        if html is not None or RATE_LIMITED not in why or attempt == RETRIES:
+            break
+        print("GitHub's secondary rate limit: asking again in %d s (%d of %d)" % (RETRY_WAIT, attempt + 1, RETRIES), flush=True)
+        sleep(RETRY_WAIT)
+    return html, why
+
+
+def post_markdown(text):
+    """One POST to GitHub's /markdown. Returns (html, None) or (None, reason)."""
     body = json.dumps({"text": text, "mode": "gfm"})
     try:
         p = subprocess.run(
@@ -511,7 +548,32 @@ def self_test():
     # 7e. No tokens at all: tier 4, the block-element fallback.
     assert tiers({"none.md": set()})["none.md"] == (None, False, 4), ("7e", tiers({"none.md": set()}))
 
-    print("check-doc-rendering.py: self-test passed (18 arms)")
+    # 12. The pace. With a clock that only sleep() moves, no WINDOW seconds may hold more than PER_WINDOW requests.
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    def sleep(s):
+        now[0] += s
+    started = []
+    for _ in range(2 * PER_WINDOW + 5):
+        assert render("x", lambda t: ("<p>x</p>", None), clock, sleep, started) == ("<p>x</p>", None)
+    assert len(started) == 2 * PER_WINDOW + 5
+    assert all(b - a >= WINDOW for a, b in zip(started, started[PER_WINDOW:])), "more than PER_WINDOW requests in a window"
+
+    # 13. A rate-limited answer is asked again after a wait, a bounded number of times, and is then still no render.
+    #     Any other failure is not asked again.
+    limited = (None, "gh exited 1: gh: You have exceeded a secondary rate limit.")
+    for answers, want, waited in (
+            ([limited, ("<p>x</p>", None)], ("<p>x</p>", None), 1),
+            ([limited] * (RETRIES + 1), limited, RETRIES),
+            ([(None, "gh exited 1: gh: Not Found (HTTP 404)")], (None, "gh exited 1: gh: Not Found (HTTP 404)"), 0)):
+        now[0], left = 0.0, list(answers)
+        assert render("x", lambda t: left.pop(0), clock, sleep, []) == want, answers
+        assert left == [] and now[0] == waited * RETRY_WAIT, (answers, left, now[0])
+
+    print("check-doc-rendering.py: self-test passed (20 arms)")
     return OK
 
 
