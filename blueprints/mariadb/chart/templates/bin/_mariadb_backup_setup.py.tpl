@@ -24,6 +24,9 @@ import urllib.request
 ACCOUNT = "/var/run/secrets/kubernetes.io/serviceaccount"
 CRON, FIRST = "mariadb-backup", "mariadb-first-backup"
 ATTEMPTS, PAUSE = 12, 10
+# No new attempt after this time. core-provider stops a hook after 15 minutes (its chart's cdc.helmTimeout) and installs again,
+# without a limit, so this has to end well before. One attempt takes a minute at most: six calls of 10 seconds.
+LIMIT = 300
 # The first backup ends after this time if nothing else is set (jobs.mariadb_backup.activeDeadlineSeconds), so that a pod that
 # never starts shows as a failed Job. Long, because a backup of an existing database can take hours.
 DEADLINE = 6 * 3600
@@ -111,6 +114,7 @@ def start_first_backup(namespace):
 
 def main():
     namespace, claim = os.environ["NAMESPACE"], os.environ.get("CLAIM")
+    end = time.monotonic() + LIMIT
     for attempt in range(1, ATTEMPTS + 1):
         try:
             if claim:
@@ -119,8 +123,9 @@ def main():
             return
         except Exception as e:  # noqa: BLE001 - whatever it is, the install goes on
             print("attempt %d of %d: %s: %s" % (attempt, ATTEMPTS, type(e).__name__, e), flush=True)
-        if attempt < ATTEMPTS:
-            time.sleep(PAUSE)
+        if attempt == ATTEMPTS or time.monotonic() >= end:
+            break
+        time.sleep(PAUSE)
     print("BACKUP NOT SET UP: the claim or the first backup is missing, see above. The install goes on.")
 
 

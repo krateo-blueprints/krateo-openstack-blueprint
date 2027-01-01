@@ -127,16 +127,22 @@ JOB = "/apis/batch/v1/namespaces/openstack/jobs/mariadb-first-backup"
 CRON = "/apis/batch/v1/namespaces/openstack/cronjobs/mariadb-backup"
 
 
-def setup(source, objects, refuse=()):
-    """Run the setup script with these objects in the API; returns (the calls that write, sleeps, log)."""
-    objects, writes, sleeps = dict(objects), [], []
+def setup(source, objects, refuse=(), slow=0):
+    """Run the setup script with these objects in the API, each call taking `slow` seconds; returns (the calls that write,
+    sleeps, log, seconds)."""
+    objects, writes, sleeps, clock = dict(objects), [], [], [0]
     body, end = source.rsplit("\nmain()\nsys.exit(0)", 1)
     if end.strip():
         sys.exit("FAIL: %s does not end with main() and sys.exit(0)" % BIN)
     script = types.ModuleType("setup_script")
     exec(compile(body, "mariadb_backup_setup.py", "exec"), script.__dict__)
 
+    def sleep(seconds):
+        sleeps.append(seconds)
+        clock[0] += seconds
+
     def call(method, path, body=None, content=None):
+        clock[0] += slow
         if method in refuse:
             raise urllib.error.HTTPError(path, 403, "refused", {}, None)
         if method == "GET":
@@ -151,7 +157,7 @@ def setup(source, objects, refuse=()):
         return {}
 
     script.call = call
-    script.time = types.SimpleNamespace(sleep=sleeps.append)
+    script.time = types.SimpleNamespace(sleep=sleep, monotonic=lambda: clock[0])
     kept, out = dict(os.environ), io.StringIO()
     os.environ.update(NAMESPACE="openstack", CLAIM=json.dumps(CLAIM))
     try:
@@ -160,7 +166,7 @@ def setup(source, objects, refuse=()):
     finally:
         os.environ.clear()
         os.environ.update(kept)
-    return writes, len(sleeps), out.getvalue()
+    return writes, len(sleeps), out.getvalue(), clock[0]
 
 
 def setup_problems(source):
@@ -189,7 +195,7 @@ def setup_problems(source):
     ]
     for what, objects, refuse, want, sleeps in table:
         try:
-            writes, slept, log = setup(source, objects, refuse)
+            writes, slept, log, _ = setup(source, objects, refuse)
         except Exception as e:  # noqa: BLE001 - it must never fail
             bad.append("mariadb_backup_setup.py: %s: ended with %s: %s" % (what, type(e).__name__, e))
             continue
@@ -203,6 +209,10 @@ def setup_problems(source):
                 if spec["template"]["spec"]["containers"][0]["args"] != ["first"] or not spec.get("activeDeadlineSeconds") \
                         or owner["uid"] != "u1" or owner.get("controller"):
                     bad.append("mariadb_backup_setup.py: %s: the first backup is %s" % (what, json.dumps(body)))
+    # core-provider stops a hook after 900 seconds. Without a CronJob every attempt fails, here after three calls.
+    log, seconds = setup(source, claim, slow=100)[2:]
+    if "BACKUP NOT SET UP" not in log or seconds > 600:
+        bad.append("mariadb_backup_setup.py: a slow API: ended after %d seconds, want 600 at most, and a log that says so" % seconds)
     return bad
 
 

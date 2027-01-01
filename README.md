@@ -855,7 +855,8 @@ kubectl -n openstack get pods -l application=mariadb-backup    # Pending: the cl
 kubectl -n openstack logs job/mariadb-first-backup -c mariadb-backup | grep run_backup
 ```
 
-- No such Job: `kubectl -n openstack logs job/mariadb-backup-setup` says why.
+- No such Job: `kubectl -n openstack logs job/mariadb-backup-setup` says why. That Job gives up after about 5 minutes and still
+  ends well, so that it stays below core-provider's limit of 15 minutes for a hook.
 - A pod that can't start makes the Job fail after 6 hours, or after `jobs.mariadb_backup.activeDeadlineSeconds` if you set it.
 - A failed first backup is tried again at the next upgrade, or when you change `rerunHooks.mariadb`.
 - A claim with a wrong class: set `volume.backup.class_name`, delete the Job and the claim, then change `rerunHooks.mariadb`.
@@ -2394,15 +2395,15 @@ pods behind a service it waits on. It fails on any Job that is not a hook.
 
 Every hook Job is bounded by `spec.activeDeadlineSeconds`, 1800 seconds by default
 (`helm3_hook_deadline_seconds` overrides it per chart; a positive `jobs.<name>.activeDeadlineSeconds`
-overrides it per Job). Helm waits for each hook to complete, and the controller sets no limit on a
-Helm operation, so an unbounded hook that can never finish holds its release in `pending-install`
-forever with no condition on the Composition. That happened to cinder on a cold 0.3.42 install,
-waiting on Ceph objects nothing creates (#204, #196). 1800s is about 2.7 times the slowest Job
-measured anywhere (672s, on the #179 upgrade); on a cold install the slowest of 161 Jobs took 101s.
-Measured with core-provider 2.13.72 on a hook that can never start: at the deadline the operation
-fails with `job … failed: DeadlineExceeded`, the controller logs it and retries as an upgrade, once
-per deadline. **The Composition still reports `Ready=True`/`Synced=True` meanwhile**
-(core-provider#403), so read the Helm release status, not the conditions, when a component stalls.
+overrides it per Job). 1800s is about 2.7 times the slowest Job measured anywhere (672s, on the #179 upgrade); on a cold
+install the slowest of 161 Jobs took 101s.
+
+**core-provider's own limit comes first.** Current versions, 2.13.194 among them, stop each hook after 15 minutes (`cdc.helmTimeout`
+in core-provider's chart) and then try the install again, with growing pauses and no limit on the number of attempts. From the third
+failed attempt the component reports `Ready=False/InstallFailing`. So a hook that needs longer never succeeds: raise
+`cdc.helmTimeout` above your slowest Job. Older versions, 2.13.72 among them, had no limit of their own: a hook that couldn't
+start failed at the Job's deadline, with `DeadlineExceeded`, and the component still reported `Ready=True`
+(core-provider#403). That happened to cinder on a cold 0.3.42 install, waiting on Ceph objects nothing creates (#204, #196).
 `hack/validate-job-hooks.py` fails on any hook Job without a positive deadline.
 
 Two costs, both measured:
