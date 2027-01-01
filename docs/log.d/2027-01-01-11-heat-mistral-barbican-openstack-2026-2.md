@@ -27,5 +27,6 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Unchanged:** the key that protects Barbican's secrets is generated once per install and never replaced. Losing it makes every
   stored secret unreadable. The form said the opposite and is corrected. A key set by hand beside the generated one is refused; an
   install that has always had its own says so with `conf.simple_crypto_own_kek: true`.
+  With that switch a missing, empty or malformed key is refused too, so the generated one never takes its place unnoticed.
 - **The password of the test user** of Heat and Mistral is only in the cluster while the test pod is switched on.
 - **For new installs.** Updating an existing install to these versions has not been tried.
