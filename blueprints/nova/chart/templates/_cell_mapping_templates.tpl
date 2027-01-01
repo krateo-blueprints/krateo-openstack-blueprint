@@ -32,7 +32,7 @@ anything else is refused here rather than mapped to the wrong server.
        one (the umbrella passes one root to all of nova's keys) */ -}}
 {{- $strip := "://([^:/@]*):[^@]*@" -}}
 {{- if ne (regexReplaceAll "/[^/]*$" (regexReplaceAll $strip $main "://${1}@") "") (regexReplaceAll "/[^/]*$" (regexReplaceAll $strip $cell0 "://${1}@") "") }}
-{{- fail "endpoints.oslo_db_cell0 names another server, port, scheme or user than endpoints.oslo_db_cell1: nova's cell0 mapping is a template formatted from [database] connection, so cell0 must be on the same server as the same MariaDB user (#228)" }}
+{{- fail "endpoints.oslo_db_cell0 names another server, port, scheme or user than endpoints.oslo_db_cell1: nova's cell0 mapping is a template formatted from [database] connection, so cell0 must be on the same server as the same MariaDB user (#228). Since 0.4.0 the main database is oslo_db_cell1, and oslo_db is the API database." }}
 {{- end }}
 {{- dict "cell1" (tuple "{path}" . | include "nova.cell_mapping_db_template") "cell0" (tuple $cell0Db . | include "nova.cell_mapping_db_template") "transport" "{scheme}://{username}:{password}@{hostname}:{port}/{path}" | toJson -}}
 {{- end -}}

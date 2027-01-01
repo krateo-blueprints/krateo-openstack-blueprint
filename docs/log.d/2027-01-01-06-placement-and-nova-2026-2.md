@@ -12,8 +12,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `endpoints.oslo_db`, `nova`). cell0 stays `endpoints.oslo_db_cell0`, `nova_cell0`.
   `endpoints.oslo_db_api` is refused with that explanation. The umbrella gives all three the same generated password, and an order
   for Nova alone has to set `passwordFrom` on all three or on none.
-  Two of the three that name the same database on the same server are refused, and so is an API database whose name ends in
-  `_cell0`, `_cell1` and so on.
+  Two of the three that name the same database on the same server are refused.
+  **Never point 0.4.0 at an existing nova database of 0.3.x:** what was the main database there would be used as the API database.
 - **Scheduler and conductor are StatefulSets.** They register under their pod's name, which stays the same when the pod is
   replaced, so the service list no longer fills with names that are down.
 - **Stopping** a Nova service may take up to 180 s, so that running work can finish.

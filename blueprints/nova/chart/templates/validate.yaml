@@ -79,9 +79,3 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- $_ := set $seen $database $endpoint }}
 {{- end }}
-
-{{- /* An order written for the old meaning of oslo_db. Only a name that says it is a cell's database is certain. */}}
-{{- $apiDatabase := .Values.endpoints.oslo_db.path | default "" | toString | trimAll "/" }}
-{{- if regexMatch "_cell[0-9]+$" $apiDatabase }}
-{{- fail (printf "endpoints.oslo_db.path names the database %q of a cell. %s" $apiDatabase $dbNames) }}
-{{- end }}
