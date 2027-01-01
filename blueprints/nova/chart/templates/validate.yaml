@@ -37,13 +37,51 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- end }}
 
+{{- /* What TLS needs from the order, said in one place: without it the render would stop with a nil error somewhere else. */}}
+{{- $dbTls := "endpoints.oslo_db.host_fqdn_override.default.tls with an issuerRef (the cert-manager issuer that signs nova's client certificate)" }}
+{{- $mqTls := "endpoints.oslo_messaging.port.https.default (the TLS port of RabbitMQ's management API)" }}
+
 {{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the connections without TLS, unsaid. */}}
 {{- if .Values.manifests.certificates }}
-{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and secrets.tls.ca for the authority that signed the other services' certificates, and remove manifests.certificates." }}
+{{- fail (printf "manifests.certificates is no longer read by this chart. Remove it and set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and secrets.tls.ca for the authority that signed the other services' certificates. Either of the first two also needs %s, and tls.oslo_messaging needs %s." $dbTls $mqTls) }}
+{{- end }}
+{{- $tls := .Values.tls | default dict }}
+{{- if and (or $tls.oslo_db $tls.oslo_messaging) .Values.secrets.tls.client.nova }}
+{{- $override := (.Values.endpoints.oslo_db.host_fqdn_override | default dict).default }}
+{{- $cert := dict }}
+{{- if kindIs "map" $override }}{{- $cert = $override.tls | default dict }}{{- end }}
+{{- if not $cert.issuerRef }}
+{{- fail (printf "tls.oslo_db and tls.oslo_messaging need %s. It is not set." $dbTls) }}
+{{- end }}
+{{- end }}
+{{- if and $tls.oslo_messaging .Values.manifests.secret_rabbitmq }}
+{{- $https := .Values.endpoints.oslo_messaging.port.https | default dict }}
+{{- if not (or $https.default $https.internal) }}
+{{- fail (printf "tls.oslo_messaging needs %s. It is not set." $mqTls) }}
+{{- end }}
 {{- end }}
 
 {{- /* Renamed upstream: oslo_db is the API database now and oslo_db_cell1 the main one. An order that still names the old key
        would leave one of the two on the chart's default address and password. */}}
+{{- $dbNames := "The API database is endpoints.oslo_db, nova's main database endpoints.oslo_db_cell1 and the one for machines that never got a host endpoints.oslo_db_cell0." }}
 {{- if .Values.endpoints.oslo_db_api }}
-{{- fail "endpoints.oslo_db_api is no longer read by this chart. The API database is endpoints.oslo_db and nova's main database endpoints.oslo_db_cell1." }}
+{{- fail (printf "endpoints.oslo_db_api is no longer read by this chart. %s" $dbNames) }}
+{{- end }}
+
+{{- /* Two of them in one database would mix two schemas there. Same server and same name; the same name on another server is fine. */}}
+{{- $seen := dict }}
+{{- range $endpoint := list "oslo_db" "oslo_db_cell1" "oslo_db_cell0" }}
+{{- $name := (index $.Values.endpoints $endpoint).path | default "" | toString | trimAll "/" }}
+{{- $server := printf "%s:%s" (tuple $endpoint "internal" $ | include "helm-toolkit.endpoints.endpoint_host_lookup") (tuple $endpoint "internal" "mysql" $ | include "helm-toolkit.endpoints.endpoint_port_lookup") }}
+{{- $database := printf "%s/%s" $server $name }}
+{{- if hasKey $seen $database }}
+{{- fail (printf "endpoints.%s.path and endpoints.%s.path both name the database %q on %s. Each needs a database of its own. %s" (index $seen $database) $endpoint $name $server $dbNames) }}
+{{- end }}
+{{- $_ := set $seen $database $endpoint }}
+{{- end }}
+
+{{- /* An order written for the old meaning of oslo_db. Only a name that says it is a cell's database is certain. */}}
+{{- $apiDatabase := .Values.endpoints.oslo_db.path | default "" | toString | trimAll "/" }}
+{{- if regexMatch "_cell[0-9]+$" $apiDatabase }}
+{{- fail (printf "endpoints.oslo_db.path names the database %q of a cell. %s" $apiDatabase $dbNames) }}
 {{- end }}

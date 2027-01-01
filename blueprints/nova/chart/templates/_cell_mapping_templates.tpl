@@ -1,5 +1,5 @@
 {{/*
-Krateo blueprint addition (#228): the URLs db-sync writes into nova_api.cell_mappings, as TEMPLATES.
+Krateo blueprint addition (#228): the URLs db-sync writes into the API database's cell_mappings, as TEMPLATES.
 
 A cell mapping stores a database URL and a transport URL, and nova caches each cell's connections per process, keyed
 by the cell's UUID, until the process exits (nova/context.py CELL_CACHE; cleared only by reset_globals()). With

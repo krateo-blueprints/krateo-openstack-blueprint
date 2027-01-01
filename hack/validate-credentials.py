@@ -444,6 +444,12 @@ IDUSER_VARIANTS = {
 }
 
 
+def test_user_with_pod(chart):
+    """Whether the chart renders its Keystone test user's Secret only together with the test pod, its one reader."""
+    f = os.path.join(BP, chart, "chart", "templates", "secret-keystone.yaml")
+    return os.path.exists(f) and "manifests.pod_rally_test" in open(f).read()
+
+
 def iduser_dropin(chart, u):
     """The drop-in that delivers user u's password to chart's main config: a dedicated one (IDUSER_DROPINS),
     or the chart's single identity drop-in (slice 2b: the chart lists its entries in
@@ -480,6 +486,8 @@ for _cid, _u in IDUSER_BY_ITEM.items():
                           % IDUSERS[u].get(chart, "gate_unmapped"))(_u),
         "projections": lambda chart, cv: [],
         "carriers": True,
+        "enable": (lambda u: lambda chart: {"manifests": {"pod_rally_test": True}}
+                   if IDUSERS[u].get(chart) == "test" and test_user_with_pod(chart) else {})(_u),
         "dropin_for": (lambda u: lambda chart: iduser_dropin(chart, u))(_u),
         "variants": (lambda u: lambda chart: [IDUSER_VARIANTS[(chart, u)]] if (chart, u) in IDUSER_VARIANTS else [])(_u),
     }
@@ -1593,6 +1601,17 @@ def identity_map_check(tmp):
         for k, sv in sent.items():
             if sv in decoded:
                 rendered[(d, k)] = users[k].get("username")
+        # a listed test user whose Secret comes only with the test pod: nothing by default, and there with the pod
+        if "test" in sent and (d, "test") not in rendered and test_user_with_pod(d) and \
+                any(cs.get(d) == "test" for cs in IDUSERS.values()):
+            rc, out, err = helm_template(w, d + "-gate1234", {
+                "manifests": {"pod_rally_test": True},
+                "endpoints": {"identity": {"auth": {"test": {"password": sent["test"]}}}}})
+            if rc != 0:
+                fail("%s: does not render with its test pod for the identity map: %s" % (d, err.strip()[:200]))
+            elif any(sent["test"] in (object_text(doc, k) or "") for doc in yaml.safe_load_all(out)
+                     if doc and doc.get("kind") == "Secret" for k in (doc.get("data") or {})):
+                rendered[(d, "test")] = users["test"].get("username")
     mapped = {(c, k): u for u, cs in IDUSERS.items() for c, k in cs.items()}
     for pair in sorted(set(rendered) - set(mapped)):
         fail("identity map: %s renders key %s (user %s) but hack/identity-users.yaml does not list it" % (pair[0], pair[1], rendered[pair]))

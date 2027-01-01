@@ -16,7 +16,7 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_sync }}
-{{- /* Krateo (#228): no URL reaches db-sync through the environment. It writes templates into nova_api.cell_mappings
+{{- /* Krateo (#228): no URL reaches db-sync through the environment. It writes templates into the API database's cell_mappings
        (templates/_cell_mapping_templates.tpl), which each process formats from its own config. */}}
 {{- $dbSyncJob := dict
   "envAll" .

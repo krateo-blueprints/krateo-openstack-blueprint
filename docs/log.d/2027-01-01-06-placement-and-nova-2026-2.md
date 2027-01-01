@@ -12,6 +12,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `endpoints.oslo_db`, `nova`). cell0 stays `endpoints.oslo_db_cell0`, `nova_cell0`.
   `endpoints.oslo_db_api` is refused with that explanation. The umbrella gives all three the same generated password, and an order
   for Nova alone has to set `passwordFrom` on all three or on none.
+  Two of the three that name the same database on the same server are refused, and so is an API database whose name ends in
+  `_cell0`, `_cell1` and so on.
 - **Scheduler and conductor are StatefulSets.** They register under their pod's name, which stays the same when the pod is
   replaced, so the service list no longer fills with names that are down.
 - **Stopping** a Nova service may take up to 180 s, so that running work can finish.
@@ -22,6 +24,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   60 s. Nova has no such limit, because a request that waits for a compute node may take minutes.
 - **Refused instead of ignored:** `manifests.certificates`, which upstream replaced by `tls.oslo_db`, `tls.oslo_messaging` and
   `secrets.tls.ca`.
+- **TLS to the database or RabbitMQ** needs `endpoints.oslo_db.host_fqdn_override.default.tls` with an `issuerRef`, and for
+  RabbitMQ also `endpoints.oslo_messaging.port.https`. The charts say so when one is missing.
+- **Nova's test user** gets its Secret only together with the test pod (`manifests.pod_rally_test`), the only thing that reads it.
 - **Gone with upstream:** the Ingress switches and the job that copied images. Services are exposed by `publicEndpoints`.
 - **Not taken from upstream:** the custom resources for databases, message queues and identities; the jobs and the generated
   credentials stay (#228, #309).
