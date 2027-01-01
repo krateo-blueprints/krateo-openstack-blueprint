@@ -1986,14 +1986,17 @@ gives `https://horizon.<baseDomain>/auth/switch/0123456789abcdef0123456789abcdef
 Delete what you created through the KOG providers first (servers, volumes, networks), while OpenStack still answers. Then delete
 the Openstack resource, which removes every component.
 
-Two things are kept on purpose, so that a mistaken delete can be undone by installing again:
+Three things are kept on purpose, so that a mistaken delete can be undone by installing again:
 
 - **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-openstack-rabbitmq-0`, and Glance's
   `glance-images` where the images are on a volume;
 - **the generated credentials**, the Secrets named `openstack-credential-*`, with `keystone-fernet-keys`,
-  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords.
+  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords;
+- **the resources of the external networks**, `NeutronNetwork` and `NeutronSubnet` named `external-<name>`. They hold the ids
+  under which the kept database knows the networks, so the next order takes up the same networks with their floating
+  addresses. Without an order they do nothing. Leave neutron-kog installed too: README "External networks".
 
-Keep both or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
+Keep the volumes and the credentials, or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
 encrypted with these keys, for example Barbican's secrets, cannot be read again.
 
 Swift's objects stay too, on the nodes' own devices, and even after the namespace is deleted. They can be read again only with the
@@ -3103,10 +3106,21 @@ it refuses to render the upgrade: the Composition reports `Ready=False`, naming 
 The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (measured
 on an upgrade from 0.3.75: "Upgrading to 0.3.76" below).
 
-**Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
-neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
-delete succeeds (read from neutron-kog's RestDefinition, which declares a delete verb; not measured). Nothing is kept or
-listed, unlike a network a person created. Delete the floating IPs and routers first.
+**Removing a network from `external.networks`** removes its two CRs within two reconciles, and neutron-kog then asks neutron
+to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CRs stay in deletion until the
+delete succeeds. Delete the floating IPs and routers first. Take the networks out of the list before you set
+`kogCredentials.enabled: false` or leave out neutron: after that nothing can delete them, and they stay as they are.
+
+**Removing the whole order deletes no network.** The CRs stay, and so does the database. Order again with the same
+`external.networks` and the networks, their ids, their floating addresses and the routers' addresses are the same as before. A
+network that the new order no longer lists is deleted, as above. Three things to know:
+
+- **The CRs are what recognises a network, by its id.** A network that somebody else made with the same name is never taken
+  over. Delete the CRs, or remove neutron-kog's CRDs, and the next order can't find its networks: neutron refuses to create
+  a second one on the same physnet or VLAN (409), and the order doesn't become Ready.
+- **Deleting a kept CR by hand** (`kubectl delete`) leaves the network in neutron, also while an order is running. To delete a
+  network, take it out of `external.networks`.
+- **If you delete the database's volumes,** leave the CRs or delete them: the next order makes the networks again, with new ids.
 
 **Not verified on a cluster yet:** the reconcile of these CRs by neutron-kog (its provider fields and the update body are
 read from its source and checked offline), the controller's RBAC to create and read the CRs, and a floating IP's traffic.

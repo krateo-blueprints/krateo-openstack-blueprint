@@ -206,7 +206,8 @@
        and reported status.network.id, so it is emitted from the first render that finds that id. Once the subnet CR
        exists it keeps the network id it was created with, so a render that cannot read the network (a blip) never drops
        a live subnet: a release that stops rendering an object deletes it (#68). Offline (no cluster) every subnet is
-       emitted with a placeholder id so the gates see its shape. */ -}}
+       emitted with a placeholder id so the gates see its shape. `replace` lists the pending subnets whose live CR names
+       another network than the one there now: templates/external-networks.yaml lets those CRs go. */ -}}
 {{- define "osh.externalSubnets" -}}
 {{- $top := index . 0 -}}
 {{- $plan := include "osh.external" (list $top) | fromJson -}}
@@ -214,17 +215,22 @@
 {{- $ns := $top.Release.Namespace -}}
 {{- $emit := list -}}
 {{- $pending := list -}}
+{{- $replace := list -}}
 {{- range $n := ($plan.networks | default list) -}}
 {{- $net := lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns $n.crName | default dict -}}
 {{- $sub := lookup "network.openstack.krateo.io/v2-0" "NeutronSubnet" $ns $n.crName | default dict -}}
 {{- $id := dig "status" "network" "id" "" $net -}}
-{{- if not $id -}}{{- $id = dig "spec" "subnet" "network_id" "" $sub -}}{{- end -}}
+{{- $was := dig "spec" "subnet" "network_id" "" $sub -}}
+{{- if not $id -}}{{- $id = $was -}}{{- end -}}
 {{- if and (not $id) (not $live) -}}{{- $id = printf "<id of NeutronNetwork %s>" $n.crName -}}{{- end -}}
-{{- if $id -}}
+{{- if and $was (ne $was $id) -}}
+{{- $pending = append $pending $n.crName -}}
+{{- $replace = append $replace $n.crName -}}
+{{- else if $id -}}
 {{- $emit = append $emit (merge (dict "networkId" $id) $n) -}}
 {{- else -}}
 {{- $pending = append $pending $n.crName -}}
 {{- end -}}
 {{- end -}}
-{{- toJson (dict "emit" $emit "pending" $pending) -}}
+{{- toJson (dict "emit" $emit "pending" $pending "replace" $replace) -}}
 {{- end -}}
