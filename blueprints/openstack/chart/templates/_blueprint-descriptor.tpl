@@ -118,9 +118,15 @@ Why no descriptor is published, as a sentence; nothing when one is. NOTES.txt sh
 */ -}}
 {{- define "openstack.descriptorMissing" -}}
 {{- if not (include "openstack.blueprintDescriptor" .) -}}
-{{- $out := ((.Values.blueprintContract | default dict).sso | default dict).logout | default dict -}}
+{{- $placeholder := include "openstack.addressPlaceholder" . -}}
+{{- $sso := (.Values.blueprintContract | default dict).sso | default dict -}}
+{{- $out := $sso.logout | default dict -}}
 {{- $unused := "" -}}
-{{- if and (ne ($out.mode | default "") "saml-slo") (regexMatch (include "openstack.addressPlaceholder" .) ($out.backchannelLogoutUrl | default "")) -}}
+{{- if and (regexMatch $placeholder (($sso.deepLink | default dict).urlTemplate | default "")) (regexMatch $placeholder ((.Values.console | default dict).url | default "")) -}}
+{{- $unused = "console.url gives no console address, because its host is under example.com, a placeholder" -}}
+{{- else if and (eq ($out.mode | default "") "saml-slo") (regexMatch $placeholder ($out.sloUrl | default "")) -}}
+{{- $unused = "blueprintContract.sso.logout.sloUrl gives no logout address, because its host is under example.com, a placeholder" -}}
+{{- else if and (ne ($out.mode | default "") "saml-slo") (regexMatch $placeholder ($out.backchannelLogoutUrl | default "")) -}}
 {{- $unused = include "openstack.logoutAddressUnused" . -}}
 {{- end -}}
 {{- if $unused -}}

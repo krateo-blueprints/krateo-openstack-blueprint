@@ -247,13 +247,15 @@ with tempfile.TemporaryDirectory() as td:
     check(len(leaks) == len(unanswered), f"planted: a saml-slo exempt from the rule is noticed in every case: {leaks}")
 
     print("placeholders:")
-    for name, values in (
-            ("baseDomain", {**PUBLIC, "publicEndpoints": {**ROUTES["publicEndpoints"], "baseDomain": "cloud.example.com"}}),
-            ("console.url", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com/x"}}),
-            ("console.url with a port", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com:8443/x"}}),
-            ("sloUrl", {**CONSOLE, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo", "sloUrl": "https://idp.example.com/slo"}}}})):
+    for name, setting, values in (
+            ("baseDomain", "publicEndpoints", {**PUBLIC, "publicEndpoints": {**ROUTES["publicEndpoints"], "baseDomain": "cloud.example.com"}}),
+            ("console.url", "console.url", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com/x"}}),
+            ("console.url with a port", "console.url", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com:8443/x"}}),
+            ("sloUrl", "blueprintContract.sso.logout.sloUrl", {**CONSOLE, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo", "sloUrl": "https://idp.example.com/slo"}}}})):
         got, _, notes = render(chart, values, td)
-        check(got is None and "its host is under example.com, a placeholder" in notes, f"{name} under example.com: no descriptor, NOTES.txt says why: {notes[-160:]}")
+        check(got is None and notes.startswith(f"No blueprint descriptor is published: {setting} gives no ")
+              and "its host is under example.com, a placeholder" in notes and len(notes.splitlines()) == 1,
+              f"{name} under example.com: no descriptor, NOTES.txt says why: {notes[-160:]}")
 
     print("what does not depend on the descriptor:")
     check(render(chart, CONSOLE, td)[1] == with_others, "console.url with and without a descriptor: every other object is the same")

@@ -13,7 +13,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **New:** `console.horizonUrl`, Horizon's public address (`https://<host>`). The descriptor's logout address is then
   `<horizonUrl>/auth/backchannel-logout/`, below an address set in `blueprintContract` and above `publicEndpoints`, and only
   while Horizon's sign-out receiver is on, in every logout mode; otherwise it gives no address. Only the platform may set it.
-- Where no descriptor is published, the new ConfigMap `<release>-descriptor-not-published` says why, as `NOTES.txt` does.
+- Where no descriptor is published, the new ConfigMap `<release>-descriptor-not-published` says why, as `NOTES.txt` does, and names
+  the setting whose address is a placeholder.
 - A host under `example.com` counts as not set wherever it comes from, `publicEndpoints.baseDomain`, `console.url` and the
   contract's `sloUrl` included: it is never published.
 - The same rule now holds for `publicEndpoints`: its logout address is published only while Horizon's sign-out receiver

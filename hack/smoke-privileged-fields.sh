@@ -461,8 +461,7 @@ for v in null '""' '[]' '"x"'; do
   fi
   row "plain creates an order with blueprintContract.sso $v (null: refused, or dropped with nothing stored)" refused "$got"
 done
-# One address of the contract alone, and the open fields alone. A schema that wants their neighbours refuses these
-# whoever sends them: then the rows are measured, not decided.
+# One address of the contract alone, its section alone, and the open fields alone.
 one='{"spec":{"blueprintContract":{"sso":{"logout":{"backchannelLogoutUrl":"https://horizon.example.com/auth/backchannel-logout/"}}}}}'
 three='{"spec":{"blueprintContract":{"ticketing":{"category":"network","subcategory":"change","routing":{"defaultPriority":"high"}}}}}'
 patch() { # <identity> <order> <merge patch> [kubectl arguments...]
@@ -473,19 +472,23 @@ patch() { # <identity> <order> <merge patch> [kubectl arguments...]
 obj "$W/bare.yaml" "$OS_V" Openstack bc-bare "profile: identity"
 k create --as plain -f "$W/bare.yaml" >/dev/null
 row "plain adds one address of the contract to an order without one" refused "$(refused patch plain bc-bare "$one")"
-if patch holder bc-bare "$one" >/dev/null 2>&1; then
-  row "an account bound to the right adds it later" allowed "$(refused patch "$JOB" bc-bare "$one")"
-  row "the umbrella's controller adds it later" allowed "$(refused patch "$SA" bc-bare "$one")"
-  obj "$W/bc-one.yaml" "$OS_V" Openstack bc-one "$(printf 'profile: identity\nblueprintContract:\n  sso:\n    logout:\n      backchannelLogoutUrl: https://horizon.example.com/auth/backchannel-logout/')"
-  row "plain creates an order with one address of the contract" refused "$(refused k create --dry-run=server --as plain -f "$W/bc-one.yaml")"
+# The schema wants sso whole (deepLink and logout, each with its own fields), so the platform sends the section, not the
+# address alone. A definition that wants the contract's other sections too is an older one.
+sso='{"spec":{"blueprintContract":{"sso":{"deepLink":{"urlTemplate":"https://console.example.com/x"},"logout":{"mode":"oidc-backchannel","backchannelLogoutUrl":"https://horizon.example.com/auth/backchannel-logout/"}}}}}'
+row "plain adds the contract's sso alone to an order without one" refused "$(refused patch plain bc-bare "$sso")"
+if patch holder bc-bare "$sso" >/dev/null 2>&1; then
+  row "an account bound to the right adds it later" allowed "$(refused patch "$JOB" bc-bare "$sso")"
+  row "the umbrella's controller adds it later" allowed "$(refused patch "$SA" bc-bare "$sso")"
+  obj "$W/bc-one.yaml" "$OS_V" Openstack bc-one "$(printf 'profile: identity\nblueprintContract:\n  sso:\n    deepLink:\n      urlTemplate: https://console.example.com/x\n    logout:\n      mode: oidc-backchannel\n      backchannelLogoutUrl: https://horizon.example.com/auth/backchannel-logout/')"
+  row "plain creates an order with the contract's sso alone" refused "$(refused k create --dry-run=server --as plain -f "$W/bc-one.yaml")"
   row "an account bound to the right creates it" allowed "$(try "$JOB" create "$W/bc-one.yaml")"
   k create --as "$JOB" -f "$W/bc-one.yaml" >/dev/null
   row "plain sets the three open fields beside that address" allowed "$(refused patch plain bc-one "$three")"
   row "plain changes that address" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":{"sso":{"logout":{"backchannelLogoutUrl":"https://other.example.com/"}}}}}')"
-  row "plain removes that address (null in a merge patch)" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":null}}')"
+  row "plain removes the contract that holds it (null in a merge patch)" refused "$(refused patch plain bc-one '{"spec":{"blueprintContract":null}}')"
 else
-  out="$(patch holder bc-bare "$one" 2>&1 || true)"
-  absent "one address of the contract alone, sent by the holder" "${out:0:900}"
+  out="$(patch holder bc-bare "$sso" 2>&1 || true)"
+  absent "the contract's sso alone, sent by the holder" "${out:0:900}"
 fi
 if patch holder bc-bare "$three" >/dev/null 2>&1; then
   row "plain adds the three open fields alone" allowed "$(refused patch plain bc-bare "$three")"

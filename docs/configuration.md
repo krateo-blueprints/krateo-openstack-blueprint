@@ -643,7 +643,8 @@ An address whose host is under `example.com` counts as not set, wherever it come
 components and its sign-out receiver on, or set `console.url` together with `console.horizonUrl` or `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
 not enough: contract v2 requires the logout address too). The ConfigMap `<release>-descriptor-not-published` exists exactly
 then, in the order's namespace and in its `status.managed`, and its `reason` says what is missing:
-`kubectl -n <namespace> get configmap <release>-descriptor-not-published -o jsonpath='{.data.reason}'`. Helm's `NOTES.txt` says the same. An
+`kubectl -n <namespace> get configmap -o name | grep descriptor-not-published` finds it. In an order the Helm release is
+the order's name with a suffix core-provider adds, for example `openstack-47625wx7`. Helm's `NOTES.txt` says the same. An
 upgrade from a release that published a descriptor without these addresses removes the ConfigMap. `status.url` and
 `status.ticketing.queue` do not depend on the descriptor.
 
