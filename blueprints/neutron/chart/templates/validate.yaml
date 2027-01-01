@@ -56,3 +56,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if hasKey .Values.manifests "deployment_ironic_agent" }}
 {{- fail "manifests.deployment_ironic_agent has been renamed to manifests.statefulset_ironic_agent" }}
 {{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "neutron" "conf" "neutron" | include "helm-toolkit.utils.require_tls_values" }}

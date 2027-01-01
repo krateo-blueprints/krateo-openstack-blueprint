@@ -26,7 +26,7 @@ limitations under the License.
   "dbToDrop" $dbToDrop
 -}}
 {{- if .Values.tls.oslo_db -}}
-{{- $_ := set $dbToDrop "dbAdminTlsSecret" .Values.secrets.tls.client.tacker -}}
+{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.secrets.tls.client.tacker -}}
 {{- end -}}
 {{- if .Values.pod.tolerations.tacker.enabled -}}
 {{- $_ := set $dbDropJob "tolerationsEnabled" true -}}

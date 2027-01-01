@@ -32,11 +32,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if .Values.manifests.certificates }}
 {{- fail (printf "manifests.certificates is no longer read by this chart. Remove it and set tls.oslo_db for the database and secrets.tls.ca for the authority that signed the other services' certificates. tls.oslo_db also needs %s." $dbTls) }}
 {{- end }}
-{{- if and (.Values.tls | default dict).oslo_db .Values.secrets.tls.client.placement }}
-{{- $override := (.Values.endpoints.oslo_db.host_fqdn_override | default dict).default }}
-{{- $cert := dict }}
-{{- if kindIs "map" $override }}{{- $cert = $override.tls | default dict }}{{- end }}
-{{- if not $cert.issuerRef }}
-{{- fail (printf "tls.oslo_db needs %s. It is not set." $dbTls) }}
-{{- end }}
-{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "placement" | include "helm-toolkit.utils.require_tls_values" }}

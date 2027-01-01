@@ -63,3 +63,6 @@ one encrypts); each is the base64 of 32 bytes: 43 characters and one "=". The ke
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "barbican" "conf" "barbican" | include "helm-toolkit.utils.require_tls_values" }}

@@ -3,6 +3,6 @@
      passwordFrom each is stripped from the config and rendered in the drop-in zaqar-db-connection instead. */}}
 {{- define "zaqar.db_dropin_entries" -}}
 {{- $out := list -}}
-{{- $out = append $out (dict "endpoint" "oslo_db" "user" "zaqar" "section" "drivers:management_store:sqlalchemy" "option" "uri" "tls" false) -}}
+{{- $out = append $out (dict "endpoint" "oslo_db" "user" "zaqar" "section" "drivers:management_store:sqlalchemy" "option" "uri" "tls" (.Values.tls.oslo_db | default false)) -}}
 {{- $out | toJson -}}
 {{- end -}}

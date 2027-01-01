@@ -27,3 +27,8 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{- /* Krateo: only the db-sync job gets a client certificate, so the API and the processor could not connect with TLS. */}}
+{{- if or (.Values.tls | default dict).oslo_db .Values.manifests.certificates }}
+{{- fail "cloudkitty: tls.oslo_db and manifests.certificates are not supported: its API and processor get no certificate for the database. Remove them." }}
+{{- end }}

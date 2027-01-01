@@ -49,3 +49,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- /* Here and not in a manifest that a switch can leave out. */}}
 {{- include "keystone.oidc.refuseLiteralSecret" . }}
 {{- include "keystone.oidc.requireRemoteIdAttribute" . }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "keystone" "conf" "keystone" | include "helm-toolkit.utils.require_tls_values" }}

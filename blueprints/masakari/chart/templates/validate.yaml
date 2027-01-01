@@ -31,3 +31,8 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{- /* Krateo: the switch puts certificate files into the database address that no pod of this chart has. */}}
+{{- if .Values.manifests.certificates }}
+{{- fail "masakari: manifests.certificates is not supported: its pods get no certificate for the database. Remove it." }}
+{{- end }}
