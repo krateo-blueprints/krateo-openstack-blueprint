@@ -15,7 +15,7 @@ set -ex
 COMMAND="${@:-start}"
 
 function start () {
-  designate-producer \
+  exec designate-producer \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "designate.config_args.producer" . | fromYamlArray) "format" "shell" "indent" 6) }}
 }
 

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack designate",
-  "description": "Configuration for the OpenStack designate service (OpenStack-Helm designate, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack designate service (OpenStack-Helm designate, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -100,22 +100,19 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "deployment_central": {
+        "statefulset_central": {
           "type": "boolean"
         },
-        "deployment_worker": {
+        "statefulset_worker": {
           "type": "boolean"
         },
-        "deployment_producer": {
+        "statefulset_producer": {
           "type": "boolean"
         },
         "deployment_mdns": {
           "type": "boolean"
         },
         "deployment_sink": {
-          "type": "boolean"
-        },
-        "ingress_api": {
           "type": "boolean"
         },
         "job_bootstrap": {
@@ -160,9 +157,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -176,9 +170,6 @@
           "type": "boolean"
         },
         "service_mdns": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         }
       },

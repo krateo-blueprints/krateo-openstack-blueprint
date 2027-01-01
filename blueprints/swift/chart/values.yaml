@@ -29,27 +29,20 @@ labels:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    test: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    test: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    swift_proxy: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_account: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_container: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_object: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_storage: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_storage_init: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    swift_ring_builder: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    swift_proxy: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_account: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_container: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_object: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_storage: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_storage_init: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    swift_ring_builder: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
   pull_policy: IfNotPresent
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 pod:
   security_context:
     swift:
@@ -115,6 +108,7 @@ pod:
           enabled: true
           min_ready_seconds: 0
           max_unavailable: 1
+        revision_history: 3
     termination_grace_period:
       proxy:
         timeout: 30
@@ -184,12 +178,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -200,20 +188,20 @@ pod:
     swift:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
+        - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
   mounts:
     swift_proxy:
       init_container: null
       swift_proxy:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     swift_storage:
       init_container: null
       swift_storage:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   pdb:
     proxy:
       minAvailable: 1
@@ -229,14 +217,6 @@ network_policy:
 
 network:
   proxy:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        nginx.ingress.kubernetes.io/proxy-body-size: "0"
     external_policy_local: false
     node_port:
       enabled: false
@@ -286,8 +266,12 @@ ring:
 
 conf:
   swift:
-    swift_hash_path_suffix: CHANGE_ME_SUFFIX
-    swift_hash_path_prefix: CHANGE_ME_PREFIX
+    # Secrets that decide where every object is stored. They may NEVER change once something is stored: everything stored
+    # before would answer 404. No default: the Openstack order generates both once per installation
+    # (endpoints.object_store.auth.hash_path_prefixFrom and hash_path_suffixFrom, a store, a Secret and a key each), and the
+    # chart refuses to render without them. Set them only to go on with devices that already hold data.
+    swift_hash_path_suffix: ""
+    swift_hash_path_prefix: ""
     storage_policies:
       - name: Policy-0
         index: 0
@@ -306,8 +290,8 @@ conf:
       swift_dir: /etc/swift
       log_level: INFO
       log_name: proxy-server
-      log_facility:
-      log_address:
+      log_facility: null
+      log_address: null
     loggers:
       keys: root,swift
     handlers:
@@ -402,8 +386,8 @@ conf:
       mount_check: "true"
       log_level: INFO
       log_name: account-server
-      log_facility:
-      log_address:
+      log_facility: null
+      log_address: null
     loggers:
       keys: root,swift
     handlers:
@@ -451,8 +435,8 @@ conf:
       mount_check: "true"
       log_level: INFO
       log_name: container-server
-      log_facility:
-      log_address:
+      log_facility: null
+      log_address: null
     loggers:
       keys: root,swift
     handlers:
@@ -502,8 +486,8 @@ conf:
       mount_check: "true"
       log_level: INFO
       log_name: object-server
-      log_facility:
-      log_address:
+      log_facility: null
+      log_address: null
     loggers:
       keys: root,swift
     handlers:
@@ -574,14 +558,6 @@ secrets:
         public: swift-tls-public
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - swift-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     ring_builder:
       jobs: null
@@ -637,18 +613,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   identity:
     name: keystone
     auth:
@@ -732,7 +696,6 @@ manifests:
   deployment_proxy: true
   daemonset_storage: true
   job_bootstrap: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -740,8 +703,6 @@ manifests:
   pdb_proxy: true
   pdb_storage: true
   secret_keystone: true
-  ingress_proxy: false
-  service_ingress_proxy: false
   service_proxy: true
   network_policy: false
   pod_test: false
@@ -783,4 +744,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

@@ -67,7 +67,7 @@ spec:
               readOnly: true
             - name: swift-rings-host
               mountPath: /etc/swift
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -82,9 +82,9 @@ spec:
           configMap:
             name: swift-bin
             defaultMode: 0555
-        - name: swift-etc
-          configMap:
-            name: swift-etc
+        - name: swift-conf
+          secret:
+            secretName: swift-conf
             defaultMode: 0444
         - name: swift-rings-host
           hostPath:
