@@ -1683,7 +1683,9 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
 field as it is passes, and so does removing one, outside `blueprintContract`, `console` and `accessEndLimitSeconds`: the chart's default
 then applies. What the platform set in those three, only the platform may remove: without `accessEndLimitSeconds`, for example, there is
-no limit. `{}` passes, and so does the default
+no limit. Whoever may delete an
+order can still order again without the platform's `accessEndLimitSeconds`, so a platform that needs the limit must set
+it at ordering time. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
 field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. `console`
 is the exception: `console: null` is an empty console, so it passes unless the order holds a `console.horizonUrl`. An
