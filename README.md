@@ -2124,15 +2124,16 @@ Three checks keep this true:
 
 ### barbican's key-encryption key (#319)
 
-In OpenStack 2026.1 barbican's `[simple_crypto_plugin] kek` has no default: without one the plugin cannot start and
+Since OpenStack 2026.1 barbican's `[simple_crypto_plugin] kek` has no default: without one the plugin cannot start and
 every `POST /v1/secrets` answers 500. The umbrella generates one per install when barbican is selected:
-`openstack-credential-barbican-simple-crypto-kek`, a 32 character alphanumeric root. barbican-api and the db-sync Job
+`openstack-credential-barbican-simple-crypto-kek`, a 32 character alphanumeric root. Barbican's API and its Jobs
 read its base64 (a valid Fernet key) from a drop-in, `83-simple-crypto-kek.conf`, in `/etc/barbican/barbican.conf.d/`.
 - **Never delete or replace this root.** Every secret barbican stores is wrapped with it; without it they are unreadable.
   It is not part of `rotate` (only `oslo-messaging-<service>` ids are), and a hand edit is reported on
   `status.credentialDrift` and reaches no running pod.
-- Upgrading: installs that never had a kek could not store secrets, so nothing is lost. An install that sets
-  `componentValues.barbican.conf.barbican.simple_crypto_plugin.kek` keeps that value and gets no second key.
+- Do not set `componentValues.barbican.conf.barbican.simple_crypto_plugin.kek`: it would replace the generated key, so the chart
+  refuses it. An install that has used its own key from the first day sets `componentValues.barbican.conf.simple_crypto_own_kek:
+  true` beside it, keeps that key and gets no second one. With that switch a missing or malformed key is refused.
 - Another secret store plugin (`conf.barbican.secretstore` / `conf.barbican.crypto` without `store_crypto` and
   `simple_crypto`) is left alone: no kek is delivered.
 

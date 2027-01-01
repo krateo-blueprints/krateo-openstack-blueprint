@@ -748,10 +748,10 @@ credentials:
       secret: openstack-credential-zaqar-signed-url-secret-key
       key: password
       path: endpoints.messaging.auth.signed_url_secret_keyFrom
-    # barbican's simple_crypto key-encryption key (#319): wraps every secret barbican stores. 2026.1 has no default for
+    # barbican's simple_crypto key-encryption key (#319): wraps every secret barbican stores. There is no default for
     # it, so without one POST /v1/secrets answers 500. A 32 character alphanumeric password; the barbican chart delivers
     # its base64, which is a valid Fernet key (the urlsafe base64 of exactly 32 bytes), as a drop-in read only by
-    # barbican-api and barbican-db-sync. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing or
+    # barbican-api and barbican's own jobs. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing or
     # deleting this root makes every stored secret unreadable. Selected with barbican.
     - id: barbican-simple-crypto-kek
       secret: openstack-credential-barbican-simple-crypto-kek

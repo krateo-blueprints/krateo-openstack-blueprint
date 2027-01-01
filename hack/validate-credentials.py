@@ -396,8 +396,9 @@ RULES["zaqar-signed-url-secret-key"] = {
 }
 # barbican's simple_crypto KEK (#319): 2026.1 has no default, so a barbican without one answers 500 on every secret store.
 # Server-side only, delivered as a drop-in holding the BASE64 of the generated 32 character root (a Fernet key).
-# value_wins: a credential whose value in values beats the reference. It encrypts what barbican has stored, so replacing
-# a KEK an install already set would make every stored secret unreadable. hack/validate-barbican-kek.py renders that case.
+# value_wins: a credential whose value in values is not replaced by the reference. It encrypts what barbican has stored, so
+# the chart refuses both together unless conf.simple_crypto_own_kek says that the install has always used its own.
+# hack/validate-barbican-kek.py renders both cases.
 RULES["barbican-simple-crypto-kek"] = {
     "value_wins": True,
     "what": "is barbican (its simple_crypto key-encryption key)",
