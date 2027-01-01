@@ -457,6 +457,8 @@ def check_charts(tmp, uv):
                 restart_check(tmp, chart, cdir, label, values, spec)
         # refusals
         base = deep_merge(json.loads(json.dumps(list(spec["modes"].values())[0])), json.loads(json.dumps(refs)))
+        if chart == "cinder":
+            backup_into_ceph(tmp, cdir, base)
         for path, val in spec["literals"].items():
             v = deep_merge(json.loads(json.dumps(base)), nested(path, val))
             rc, out, err = helm_template(w, chart + "-gate1234", v)
@@ -502,6 +504,30 @@ def planted_configmap_etc(tmp, cdir, values, configmap):
         fail("22e: the planted fault no longer applies (found %s, rc %d): %s" % (found, rc, err.strip()[-200:]))
     elif "Deployment/cinder-backup" not in configmap_etc(docs_of(out), configmap):
         fail("22e: planted: cinder-backup mounting the ConfigMap is NOT reported")
+
+
+def backup_into_ceph(tmp, cdir, base):
+    """22f: ceph-managed, backups into Ceph are refused by name, for the service and for the job alone."""
+    ceph = {"conf": {"cinder": {"DEFAULT": {"backup_driver": "cinder.backup.drivers.ceph.CephBackupDriver"}}}}
+    w = stage(cdir, tmp, "cinder-22f")
+    for what, manifests in (("deployment_backup", {"deployment_backup": True}),
+                            ("job_backup_storage_init", {"deployment_backup": False, "job_backup_storage_init": True})):
+        v = deep_merge(deep_merge(json.loads(json.dumps(base)), ceph), {"manifests": manifests})
+        rc, out, err = helm_template(w, "cinder-gate1234", v)
+        if rc == 0 or "nothing writes a key for the backup user" not in err:
+            fail("22f: ceph-managed with the Ceph backup driver and %s %s" % (what, "renders" if rc == 0 else
+                                                                             "is refused for another reason: " + err.strip()[-200:]))
+        count("22f")
+
+    def unrefused(w):
+        p = os.path.join(w, "templates", "validate.yaml")
+        body = open(p).read()
+        open(p, "w").write(body.replace("nothing writes a key for the backup user", "planted")
+                           .replace('(ne (include "cinder.utils.ceph_resources_backup" .) "true")', "false"))
+    w = stage(cdir, tmp, "cinder-22f-planted", unrefused)
+    rc, out, err = helm_template(w, "cinder-gate1234", deep_merge(json.loads(json.dumps(base)), ceph))
+    if rc != 0:
+        fail("22f: planted: without the refusal the chart still does not render, so 22f proves nothing: %s" % err.strip()[-200:])
 
 
 def restart_check(tmp, chart, cdir, label, values, spec):

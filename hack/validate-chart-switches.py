@@ -15,7 +15,8 @@ For every component chart:
      nothing says so. A chart may refuse the switch instead. Each chart is rendered twice: alone, and as the umbrella delivers it
      (hack/umbrella_spec.py), because the URL with a generated password is written by another template.
 
-  4. with `manifests.network_policy: true` the chart renders, with a NetworkPolicy in it.
+  4. with `manifests.network_policy: true` the chart renders, with a NetworkPolicy in it. Where it renders a Service, every
+     such policy has an ingress rule: one without lets nothing in.
 
 --self-test breaks a copy of one chart for each rule and expects the fault to be found.
 
@@ -152,9 +153,14 @@ def netpol(name, chart, spec):
     out, err = render(chart, merged(base, {"manifests": {"network_policy": True}}))
     if out is None:
         return 1, ["does not render with manifests.network_policy: %s" % err[:300]]
-    if not any(isinstance(d, dict) and d.get("kind") == "NetworkPolicy" for d in yaml.safe_load_all(out)):
+    docs = [d for d in yaml.safe_load_all(out) if isinstance(d, dict)]
+    policies = [d for d in docs if d.get("kind") == "NetworkPolicy"]
+    if not policies:
         return 1, ["manifests.network_policy renders no NetworkPolicy"]
-    return 1, []
+    if not any(d.get("kind") == "Service" for d in docs):
+        return 1, []
+    return 1, ["NetworkPolicy %s has no ingress rule, so nothing reaches the pods it selects" % d["metadata"]["name"]
+               for d in policies if not (d.get("spec") or {}).get("ingress")]
 
 
 def self_test(specs):
@@ -168,6 +174,8 @@ def self_test(specs):
         ("one thread", "values.yaml", "      threads: 16\n", "      threads: 1\n", lambda c: uwsgi(c)[1]),
         ("a network policy from a helper that does not exist", "templates/network_policy.yaml",
          "manifests.kubernetes_network_policy", "manifests.network_policy_list", lambda c: netpol("glance", c, specs["glance"])[1]),
+        ("a network policy that lets nothing in", "values.yaml", "network_policy:\n  glance:\n", "network_policy:\n  gate:\n",
+         lambda c: netpol("glance", c, specs["glance"])[1]),
         ("a URL without TLS", "templates/secret-etc.yaml", "&ssl_ca=", "&gate=", lambda c: tls("glance", c, specs["glance"])[1]),
     ]
     for what, rel, old, new, check in plants:

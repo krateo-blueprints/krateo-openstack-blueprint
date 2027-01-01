@@ -1065,7 +1065,7 @@ secrets:
   # the references themselves. A new key restarts cinder-volume and cinder-backup through
   # krateo.io/ceph-key-checksum, at the next reconcile after the Secret changed. New monitor
   # addresses in cinder-ceph-etc restart nothing: restart the pods by hand.
-  # Nothing writes `backup` with krateo.ceph references: backups INTO Ceph (backup_driver ceph) are not supported there.
+  # Nothing writes `backup` with krateo.ceph references: backups INTO Ceph (backup_driver ceph) are refused there.
   # With ceph_resources switched on instead, the pods mount Rook's own Secrets rook-ceph-client-<user>, which nothing
   # here hashes: after Rook rotates a key, restart cinder-volume and cinder-backup by hand.
   rbd:

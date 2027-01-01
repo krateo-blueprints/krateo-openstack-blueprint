@@ -46,6 +46,15 @@ identity:
     exclude_vars: []
     extra_vars: []
 
+# Applied with manifests.network_policy: the API's own port, from anywhere. Clients on a node's own network, as
+# nova-compute is, cannot be named as pods.
+network_policy:
+  cyborg:
+    ingress:
+    - ports:
+      - protocol: TCP
+        port: 6666
+
 endpoints:
   cluster_domain_suffix: cluster.local
   oci_image_registry:

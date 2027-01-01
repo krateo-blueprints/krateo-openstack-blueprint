@@ -4,6 +4,15 @@ commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
 date: "2026-12-30"
 basis: merged
 values:
+  - path: "network_policy.cyborg"
+    value:
+      ingress:
+        - ports:
+            - protocol: TCP
+              port: 6666
+    why: >-
+      Without rules manifests.network_policy let nothing in. Only the API port is opened, to every source: nova-compute runs
+      on its node's network, which no pod selector matches.
   - path: "dependencies.static.*.custom_resources"
     take: absent
     why: >-

@@ -215,6 +215,12 @@
       "description": "Deep-merged into the chart's `secrets` values.",
       "x-kubernetes-preserve-unknown-fields": true
     },
+    "network_policy": {
+      "type": "object",
+      "title": "network_policy",
+      "description": "Deep-merged into the chart's `network_policy` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
     "dependencies": {
       "type": "object",
       "title": "dependencies",
