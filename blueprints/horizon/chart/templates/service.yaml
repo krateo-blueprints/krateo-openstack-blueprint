@@ -35,7 +35,7 @@ spec:
       nodePort: {{ .Values.network.node_port.port }}
       {{- end }}
       port: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-      targetPort: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+      targetPort: {{ .Values.network.dashboard.target_port | default (tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup") }}
   selector:
 {{ tuple $envAll "horizon" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
   type: {{ $svcType }}

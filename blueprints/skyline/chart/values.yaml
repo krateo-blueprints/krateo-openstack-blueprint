@@ -24,17 +24,12 @@ labels:
 images:
   pull_policy: IfNotPresent
   tags:
-    skyline_db_sync: quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228
-    skyline: quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228
-    skyline_nginx: quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    skyline_db_sync: quay.io/airshipit/skyline:2026.2-ubuntu_resolute-20261228
+    skyline: quay.io/airshipit/skyline:2026.2-ubuntu_resolute-20261228
+    skyline_nginx: quay.io/airshipit/skyline:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
 
 secrets:
   identity:
@@ -48,6 +43,9 @@ secrets:
       skyline:
         public: skyline-tls-public
         internal: skyline-tls-internal
+    # The client certificate this chart presents to MariaDB (tls.oslo_db).
+    client:
+      skyline: skyline-client
   oci_image_registry:
     skyline: skyline-oci-image-registry
 
@@ -57,14 +55,6 @@ tls:
 
 network:
   skyline:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
@@ -82,9 +72,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       skyline:
         username: skyline
         password: password
@@ -93,42 +80,8 @@ endpoints:
     host_fqdn_override:
       default: null
     path: /skyline
-    scheme:
-    # `mysql`, not `mysql+pymysql`. Skyline is not an oslo.db service: its API server uses
-    # the `databases` library over aiomysql and compares the URL scheme EXACTLY --
-    # skyline_apiserver/db/base.py raises ValueError("Unsupported database backend") for
-    # anything that is not `mysql` or `sqlite`, so `mysql+pymysql` crash-loops the API server.
-    #
-    # The sync path is unaffected either way, which is why this hid: skyline's alembic env.py
-    # does `if db_url.scheme == "mysql": db_url.replace(dialect="mysql+pymysql")` -- it
-    # converts the canonical form UP for SQLAlchemy itself. So `mysql` is correct for both
-    # paths and `mysql+pymysql` is correct only for the one that was already passing.
-    #
-    # Every other service here IS an oslo.db service and genuinely wants the driver-qualified
-    # form; this override is skyline-only on purpose.
-      # Upstream's single value, restored. #86 split this on the premise that skyline's API
-      # server compares the scheme exactly and raises ValueError("Unsupported database backend")
-      # on mysql+pymysql. That string does not exist anywhere in the shipped image
-      # (skyline-apiserver 8.0.1.dev12), and the only exact scheme comparison is in alembic's
-      # env.py, which CONVERTS UP rather than rejecting:
-      #
-      #     if db_url.scheme == "mysql": db_url = db_url.replace(dialect="mysql+pymysql")
-      #
-      # The API server's own path is db/base.py setup(), which branches only on
-      # startswith("sqlite") and otherwise hands database_url straight to SQLAlchemy's
-      # create_engine. A bare mysql:// therefore selects the mysqldb dialect and imports
-      # MySQLdb, which the image does not ship -- it has pymysql. That is the crash a peer
-      # observed on a real cluster: the API pod in Error with 6 restarts on
-      # ModuleNotFoundError: No module named 'MySQLdb', while db-init and db-sync Completed.
-      #
-      # So all three consumers want the driver-qualified form: the API server because
-      # create_engine needs the driver, alembic because it accepts either, and
-      # openstack-helm's /tmp/db-init.py because it calls create_engine with no conversion.
-      # One value, and it is upstream's -- including its shape: upstream writes a plain string
-      # here, not a per-endpoint map. helm-toolkit's keystone_endpoint_scheme_lookup handles
-      # both (`if kindIs "string" $endpointMap.scheme`), so the map form worked, but a map with
-      # one key is a per-endpoint override that overrides nothing and invites the next reader to
-      # add a second key. Matching upstream exactly.
+    # With the driver: the API server hands the URL to SQLAlchemy as it is, and a bare `mysql` selects MySQLdb, which the
+    # image does not have; it has PyMySQL.
     scheme: mysql+pymysql
     port:
       mysql:
@@ -228,6 +181,11 @@ pod:
       container:
         skyline:
           readOnlyRootFilesystem: false
+        catalog_refresh:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+        db_sync:
+          readOnlyRootFilesystem: true
   mounts:
     skyline:
       init_container: null
@@ -238,9 +196,6 @@ pod:
     skyline:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
@@ -303,16 +258,15 @@ pod:
         memory: 64Mi
       limits:
         memory: 512Mi
+    # Asks Keystone for the catalog every conf.nginx.catalog_refresh_seconds and sleeps in between.
+    catalog_refresh:
+      requests:
+        cpu: 20m
+        memory: 64Mi
+      limits:
+        memory: 512Mi
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - skyline-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     skyline:
       jobs:
@@ -341,9 +295,16 @@ dependencies:
 conf:
   nginx:
     default_language: en
+    # A whole number. Fixed, not one per CPU of the node, which is what nginx does on its own.
+    worker_processes: 2
+    # nginx has one proxy path per service in Keystone's catalog, written when the pod starts. A service that registers
+    # later has no path, and the console shows errors for it. Every so many seconds (10 or more) the pod reads the catalog
+    # again and reloads nginx when it changed.
+    catalog_refresh_seconds: 60
   skyline:
     default:
-      debug: true
+      # At debug, the body of every answer from OpenStack is written to the log.
+      debug: false
       log_dir: /var/log
       log_file: /dev/stdout
       # These two params are only available in the custom skyline image
@@ -365,6 +326,27 @@ conf:
     disable_redirect_access_to_syslog = True
     access_logfile = "-"
     error_logfile = "-"
+    # Skyline keeps one Keystone session per worker and reads the catalog from its token, which lives for hours. A new token
+    # every minute brings the services that registered since. The old one stays in use when Keystone does not answer.
+    # An order that sets conf.gunicorn replaces this whole file, this part included.
+    def post_worker_init(worker):
+        import threading
+        import time
+
+        def renew():
+            from skyline_apiserver.client import utils
+            while True:
+                time.sleep(60)
+                try:
+                    s = utils.SESSION
+                    if s is not None:
+                        s.auth.auth_ref = s.auth.get_auth_ref(s)
+                except Exception as e:
+                    worker.log.warning("the catalog could not be read again: %s", type(e).__name__)
+        threading.Thread(target=renew, daemon=True).start()
+  # RBAC rules of an OpenStack service for the console, by the service's name: policy.nova holds a map of rule to value.
+  # Each becomes /etc/skyline/policy/<name>_policy.yaml.
+  policy: {}
 
 manifests:
   pdb: true
@@ -379,8 +361,6 @@ manifests:
   secret_keystone: true
   job_ks_user: true
   service: true
-  ingress: true
-  service_ingress: true
   secret_registry: true
 
 # -- Array of extra K8s manifests to deploy
