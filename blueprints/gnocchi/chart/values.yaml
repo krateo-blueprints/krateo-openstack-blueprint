@@ -1,20 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for gnocchi.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
-
----
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -49,21 +32,14 @@ images:
     db_init_indexer: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
     db_init: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
     db_sync: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     gnocchi_api: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
     gnocchi_statsd: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261229
     gnocchi_metricd: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261229
     gnocchi_resources_cleaner: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261229
-    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 jobs:
   resources_cleaner:
     # daily
@@ -75,32 +51,17 @@ jobs:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 8041
+    target_port: null
   statsd:
     node_port:
       enabled: false
       port: 8125
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - gnocchi-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     # kubernetes-entrypoint waits. Every service named here must be one this blueprint
     # actually serves, and every job named here must be one this chart actually renders --
@@ -215,11 +176,16 @@ dependencies:
           service: oslo_db
         - endpoint: internal
           service: metric
-    image_repo_sync:
+    bootstrap:
       services:
         - endpoint: internal
-          service: local_image_registry
-
+          service: identity
+        - endpoint: internal
+          service: metric
+    db_drop:
+      services:
+        - endpoint: internal
+          service: oslo_db
 pod:
   user:
     gnocchi:
@@ -240,28 +206,25 @@ pod:
     gnocchi:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
   mounts:
     gnocchi_api:
       init_container: null
-      gnocchi_api:
+      gnocchi_api: null
     gnocchi_statsd:
       init_container: null
-      gnocchi_statsd:
+      gnocchi_statsd: null
     gnocchi_metricd:
       init_container: null
-      gnocchi_metricd:
+      gnocchi_metricd: null
     gnocchi_resources_cleaner:
       init_container: null
-      gnocchi_resources_cleaner:
+      gnocchi_resources_cleaner: null
     gnocchi_tests:
       init_container: null
-      gnocchi_tests:
+      gnocchi_tests: null
   # -- Probe parameters, merged over the probe bodies the templates define.
   ## Every readiness probe here runs bin/_gnocchi-probe.py.tpl, which makes a real round trip
   ## to each backend the container cannot work without. See the comments in
@@ -365,6 +328,7 @@ pod:
           enabled: false
           min_ready_seconds: 0
           max_unavailable: 1
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -453,12 +417,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
       storage_init:
         requests:
           cpu: 100m
@@ -490,6 +448,15 @@ pod:
       limits:
         memory: 128Mi
 
+  etcSources:
+    gnocchi_api: []
+    gnocchi_db_sync: []
+    gnocchi_metricd: []
+    gnocchi_statsd: []
+  extraContainers:
+    gnocchi_api: []
+  extraVolumes:
+    gnocchi_api: []
 conf:
   # uWSGI replaces a gnocchi-api worker, between two requests, once it holds this many MiB (#480). gnocchi 4.7.0 keeps about 0.47 MiB
   # of every aggregates query with use_history, which is how cloudkitty asks: both replicas were OOM-killed at 1 GiB within a
@@ -501,34 +468,12 @@ conf:
   # LimitNOFILE=infinity: 1,073,741,816), it is OOM-killed at 1 GiB before it serves a request. Measured with this image under a
   # 1 GiB limit: killed without this setting, 10 MiB with it.
   api_max_open_files: 65536
-  apache: |
-    Listen 0.0.0.0:{{ tuple "metric" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-
-    SetEnvIf X-Forwarded-For "^.*\..*\..*\..*" forwarded
-    CustomLog /dev/stdout combined env=!forwarded
-    CustomLog /dev/stdout proxy env=forwarded
-
-    <VirtualHost *:{{ tuple "metric" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}>
-        WSGIDaemonProcess gnocchi processes=1 threads=2 user=gnocchi group=gnocchi display-name=%{GROUP}
-        WSGIProcessGroup gnocchi
-        WSGIScriptAlias / "/var/lib/kolla/venv/lib/python2.7/site-packages/gnocchi/rest/app.wsgi"
-        WSGIApplicationGroup %{GLOBAL}
-
-        ErrorLog /dev/stderr
-        SetEnvIf X-Forwarded-For "^.*\..*\..*\..*" forwarded
-        CustomLog /dev/stdout combined env=!forwarded
-        CustomLog /dev/stdout proxy env=forwarded
-
-        <Directory "/var/lib/kolla/venv/lib/python2.7/site-packages/gnocchi/rest">
-              Require all granted
-        </Directory>
-    </VirtualHost>
   ceph:
     monitors: []
     admin_keyring: null
-    override:
-    append:
-  enable_paste: True
+    override: null
+    append: null
+  enable_paste: true
   # -- api-paste.ini, mirroring the file gnocchi 4.7 ships in gnocchi/rest/api-paste.ini.
   ## This had to change for the API to start at all, and the probes in
   ## templates/deployment-api.yaml depend on it. gnocchi/rest/app.py load_app() asks paste for
@@ -791,6 +736,32 @@ conf:
     oslo_concurrency:
       lock_path: /var/lock
 
+  gnocchi_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      module: gnocchi.rest.wsgi:application
+      need-app: true
+      processes: 1
+      procname-prefix-spaced: "gnocchi-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      thunder-lock: true
+      worker-reload-mercy: 80
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 ceph_client:
   configmap: ceph-etc
   user_secret_name: pvc-ceph-client-key
@@ -801,16 +772,11 @@ secrets:
     gnocchi: gnocchi-keystone-user
   oslo_db:
     admin: gnocchi-db-admin
-    gnocchi: gnocchi-db-user
   oslo_db_indexer:
     admin: gnocchi-db-indexer-admin
-    gnocchi: gnocchi-db-indexer-user
   rbd: gnocchi-rbd-keyring
   tls:
-    metric:
-      api:
-        public: gnocchi-tls-public
-
+    ca: null
 bootstrap:
   enabled: false
   ks_user: gnocchi
@@ -827,18 +793,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   identity:
     name: keystone
     auth:
@@ -999,13 +953,11 @@ manifests:
   daemonset_metricd: true
   daemonset_statsd: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_clean: true
   job_db_drop: false
   job_db_init_indexer: true
   job_db_init: true
-  job_image_repo_sync: false
   secret_db_indexer: true
   job_db_sync: true
   job_ks_endpoints: true
@@ -1016,9 +968,7 @@ manifests:
   pod_gnocchi_test: true
   secret_db: true
   secret_keystone: true
-  secret_ingress_tls: false
   service_api: true
-  service_ingress_api: false
   service_statsd: true
 
 # -- Array of extra K8s manifests to deploy
@@ -1057,4 +1007,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

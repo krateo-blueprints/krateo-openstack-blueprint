@@ -1,5 +1,31 @@
 chart: blueprints/gnocchi/chart
 upstream: gnocchi
-commit: 872fd69e7f42ad175ceede7e07a288cb4df5f83c
-date: "2026-05-28"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.gnocchi_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: >-
+      Only the container itself reads the statistics.
+  - path: "conf.gnocchi_api_uwsgi.uwsgi.stats-http"
+    value: true
+    why: >-
+      As above.
+  - path: "conf.gnocchi_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: >-
+      With one thread a slow client holds up every other request and the probes.
+  - path: "conf.gnocchi_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck the worker starts again before the pod is restarted.
+  - path: "pod.resources.jobs.*.requests.memory"
+    take: ours
+    why: >-
+      The request these Jobs already had here; upstream added its own, slightly lower one.
+
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      Upstream waits on the identity controller's custom resources, which is not vendored; the ks jobs do that work.

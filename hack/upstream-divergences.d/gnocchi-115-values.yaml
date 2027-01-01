@@ -96,7 +96,7 @@ assertions:
     why: >-
       Same gate, for the Job that runs gnocchi-upgrade. db-sync creates the storage layout
       as well as the indexer schema, so it is the one pod that must reach the metric store.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: redis_url
     why: >-
       Upstream has no redis storage support, so nothing fills gnocchi's redis_url. Without

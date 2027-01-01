@@ -6,17 +6,15 @@ reason: >-
   only maintained family is the official OpenStack Kolla set, which carries no apache, so the
   API cannot be served the way upstream's chart serves it.
 assertions:
-  - file: templates/bin/_gnocchi-api.sh.tpl
-    absent: exec apache2
+  - file: templates/deployment-api.yaml
+    absent: apache2
     why: >-
-      Kolla images have no apache2 binary and no /etc/apache2. Restoring upstream's
-      `exec apache2 -DFOREGROUND` makes the API container exec a binary that is not in the
-      image, so it fails instantly while the values still name the Kolla images.
-  - file: templates/bin/_gnocchi-api.sh.tpl
-    present: exec uwsgi
+      The Kolla-family images have no apache2 binary and no /etc/apache2, so the API must not be started through
+      apache. Upstream now starts it with uwsgi itself, which is what these images ship.
+  - file: templates/deployment-api.yaml
+    present: /etc/gnocchi/gnocchi-api-uwsgi.ini
     why: >-
-      Kolla ships uwsgi at /var/lib/kolla/venv/bin/uwsgi with gnocchi's standard WSGI module,
-      which is how the API is served here.
+      The API is served by uwsgi with gnocchi's WSGI module.
   - file: templates/deployment-api.yaml
     absent: /etc/apache2/conf-enabled
     why: >-
