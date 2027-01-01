@@ -19,5 +19,13 @@ set -ex
 mkdir -p /var/lib/openstack-helm/ironic/images
 mkdir -p /var/lib/openstack-helm/ironic/master_images
 
+# ensure the tempdir exists, read it from the config
+ironictmpdir=$(python -c 'from configparser import ConfigParser;cfg = ConfigParser();cfg.read("/etc/ironic/ironic.conf");print(cfg.get("DEFAULT", "tempdir", fallback=""))')
+if [ -n "${ironictmpdir}" -a ! -d "${ironictmpdir}" ]; then
+  mkdir -p "${ironictmpdir}"
+  chmod 1777 "${ironictmpdir}"
+fi
+
+{{ include "ironic.agent_api_url_warning" . }}
 exec ironic-conductor \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "ironic.config_args.conductor" . | fromYamlArray) "format" "shell" "indent" 6) }}

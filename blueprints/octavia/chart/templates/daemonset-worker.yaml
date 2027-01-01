@@ -25,6 +25,11 @@ limitations under the License.
 {{- $mounts_octavia_worker_init := .Values.pod.mounts.octavia_worker.init_container }}
 
 {{- $etcSources := .Values.pod.etcSources.octavia_worker }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-db-conn")) }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-persistence-db-conn")) }}
+{{- end }}
+{{- $mounts_octavia_worker_init = dict "envAll" $envAll "component" "worker" "mounts" $mounts_octavia_worker_init "volume" "octavia-etc-snippets" "mountPath" "/etc/octavia/octavia.conf.d/" "files" (list "database.conf" "task_flow.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_octavia_worker_init }}
 {{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "octavia.transport_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "octavia.identity_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
@@ -53,7 +58,7 @@ spec:
 {{ tuple $envAll "octavia" "worker" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "octavia_worker" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "octavia_worker" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -73,8 +78,9 @@ spec:
         - name: octavia-worker-get-port
 {{ tuple $envAll "octavia_worker_init" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.worker | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "octavia_worker" "container" "octavia_worker_get_port" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           env:
-{{- with $env := dict "ksUserSecret" ( index $envAll.Values.secrets.identity "admin" ) }}
+{{- with $env := dict "ksUserSecret" ( index $envAll.Values.secrets.identity "admin" ) "envAll" $envAll }}
 {{- include "helm-toolkit.snippets.keystone_openrc_env_vars" $env | indent 12 }}
 {{- end }}
           command:
@@ -184,6 +190,6 @@ spec:
 
 {{ tuple $envAll "worker" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 {{- $daemonset_yaml := list $daemonset $configMapName $serviceAccountName . | include "octavia.worker.daemonset" | toString | fromYaml }}
-{{- $configmap_yaml := "octavia.configmap.etc" }}
+{{- $configmap_yaml := "octavia.secret.etc" }}
 {{- list $daemonset $daemonset_yaml $configmap_yaml $configMapName . | include "helm-toolkit.utils.daemonset_overrides" }}
 {{- end }}

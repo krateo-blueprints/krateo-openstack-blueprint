@@ -15,14 +15,16 @@ limitations under the License.
 */}}
 
 set -ex
-COMMAND="${@:-start}"
 
-function start () {
-  exec uwsgi --ini /etc/magnum/magnum-api-uwsgi.ini
-}
-
-function stop () {
-  kill -TERM 1
-}
-
-$COMMAND
+# Read-only calls through the Trove API, which authenticate against Keystone
+# and read the Trove database. Creating an instance needs a guest image, a
+# registered datastore and a network, none of which a deployment of the
+# chart alone provides.
+openstack datastore list
+for datastore in $(openstack datastore list -f value -c ID); do
+  openstack datastore version list "${datastore}"
+done
+openstack database instance list
+openstack database cluster list
+openstack database backup list
+openstack database configuration list

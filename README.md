@@ -501,7 +501,7 @@ It needs all four node labels, like `profile: full`: neutron's L3, DHCP and meta
 | `cinder` | `block-storage`: a `storage.backend` other than `none` — a Ceph cluster, consumed as "Storage: consuming a Ceph cluster" describes | its Composition reports the render error *cinder needs a volume backend, and storage.backend is none (#196)*. Before the fix: `cinder-storage-init` and `cinder-volume` stayed in `Init` on `FailedMount` for `ceph-etc` |
 | `ironic` | an interface named `ironic-pxe` on each conductor node — the bare-metal provisioning NIC | `ironic-conductor-init` exits 1 with `Could not find IP for pxe to bind to`; the pod sits in `Init:CrashLoopBackOff` |
 | `manila` | `shared-filesystem`: a share backend that runs on the airshipit image. None is provided yet (CephFS comes with #308); `componentValues.manila.krateo.shareBackend: unmanaged` with your own backend under `conf.manila` | its Composition reports the render error *manila needs a share backend, and none is configured (#426)*. Before the fix: `manila-share` stayed `Running` with its service thread dead on `FileNotFoundError: 'ip'`, and from 0.3.74 its probe reported *no ESTABLISHED connection to RabbitMQ* |
-| `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>` | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
+| `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>`. That is enough to start, not for a load balancer that carries traffic: see "Octavia: what a load balancer needs" | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
 | `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
 
 **Why the choice is yours and not ours.** Measured on a 4-node GKE install of `profile: full`:
@@ -511,7 +511,8 @@ that cluster. `Init:` is neither `Pending` nor `CrashLoopBackOff`, so a pod cens
 first. That is the case `full-strict` exists for.
 
 But on a cluster where Ceph, the PXE NIC, `lb-mgmt-net` and an RWX StorageClass *are* present,
-those same components install and work, and dropping them out of `profile: full` would take
+those same components install and their APIs answer (a load balancer needs more than that, see "Octavia: what a load
+balancer needs"), and dropping them out of `profile: full` would take
 components away from an install that has them — a behaviour change arriving through a version
 bump, which is the one thing a blueprint must not do. So `full` keeps all 36 and `full-strict` is
 the opt-in. (cinder joined the list in 0.3.43, which is why the notice above names the one
@@ -843,6 +844,121 @@ spec:
 To create the network yourself, switch the Job off with `manifests.job_manage_cleaning_network: false`; then the value is
 not needed. **Upgrading an install that already runs ironic:** set it before you upgrade. The Job creates the subnet only
 when it does not exist, so on an existing install the value changes nothing in neutron.
+
+## Ironic: the API address a server calls
+
+While a bare-metal server is cleaned, deployed or inspected, it runs a small agent that calls the Ironic API. Ironic tells it
+where. Without a setting that is the address from the catalog, `http://ironic-api.<namespace>.svc.cluster.local:6385`, which only pods
+can resolve: the server boots the agent and then waits until the timeout. So for real servers, give an address they reach from the
+provisioning network, for example a node port on a node that is attached to it:
+
+```yaml
+spec:
+  componentValues:
+    ironic:
+      network:
+        api:
+          node_port:
+            enabled: true
+            port: 30511
+      conf:
+        ironic:
+          service_catalog:
+            endpoint_override: http://172.24.6.10:30511   # a node's address on the provisioning network
+```
+
+Without it the conductor starts and writes a warning to its log. An address that resolves only inside the cluster is refused. The
+emulated driver `fake-hardware` alone needs nothing.
+
+**What the Ironic API answers without a login.** The agent has no credentials, so Ironic leaves these paths open by design: `/`, `/v1`,
+`/v1/lookup`, `/v1/heartbeat/<node>` and `/v1/continue_inspection`. A lookup answers only for a node that is being deployed, cleaned
+or inspected (`restrict_lookup`, on by default), and a heartbeat needs the token from that lookup. Everything else asks for a Keystone
+token. With `publicEndpoints.enabled` the host `ironic.<baseDomain>` serves the whole API, these paths included, to whoever reaches the
+gateway. To keep them inside, block them for that host in front of the gateway, and give the servers an `endpoint_override` that
+does not go through it, such as the node port above.
+
+## Octavia: what a load balancer needs
+
+After the install the Octavia API answers, and load balancers can be created, listed and deleted in the database. For one that carries
+traffic, Octavia starts a virtual machine (an amphora) per load balancer, and that needs things this blueprint does not make
+([#163](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/163)). The worker's log names the ones that are missing.
+
+| needed | where it goes | notes |
+|---|---|---|
+| A management network and two Neutron ports per node | ports named `octavia-worker-port-<hostname>` and `octavia-health-manager-port-<hostname>` | the pods stay in `Init` without them |
+| The network's id | `controller_worker.amp_boot_network_list` | the amphorae get their first interface there |
+| The controllers' addresses | `health_manager.controller_ip_port_list` | the addresses of the health manager ports, each with `:5555`; without them no amphora reports and failover does not work |
+| A security group | `controller_worker.amp_secgroup_list` | lets the management network in on TCP 9443, and TCP 22 if you use the key pair |
+| A flavor | `controller_worker.amp_flavor_id` | 1 vCPU, 1 GB memory and the disk size of the image are the usual minimum |
+| An amphora image in Glance with the tag `amphora`, and its owner's project id | `controller_worker.amp_image_tag`, `amp_image_owner_id` | built with `diskimage-create.sh` from Octavia's source, for the same OpenStack release |
+| A key pair, or none | `controller_worker.amp_ssh_key_name` | the default names `octavia_ssh_key`, which must exist for the admin user; set it to `""` to go without |
+| Certificates | see below | the controllers and the amphorae identify each other with them |
+
+Octavia makes all of this as the admin user in the admin project, so the network, flavor, security group and key pair must be usable there.
+
+**Certificates.** Two certificate authorities: one signs the certificate of each amphora (its key is used by Octavia itself), the other
+signs the controllers' client certificate. Octavia's guide
+[describes how to make them](https://docs.openstack.org/octavia/latest/admin/guides/certificates.html). Put the files in a Secret and mount it in
+`octavia_worker`, `octavia_housekeeping` and `octavia_health_manager`, all three the same:
+
+| file | option |
+|---|---|
+| `/etc/octavia/certs/server_ca.cert.pem` | `certificates.ca_certificate` |
+| `/etc/octavia/certs/private/server_ca.key.pem` | `certificates.ca_private_key`, with its passphrase in `certificates.ca_private_key_passphrase` |
+| `/etc/octavia/certs/server_ca-chain.cert.pem` | `haproxy_amphora.server_ca` |
+| `/etc/octavia/certs/private/client.cert-and-key.pem` | `haproxy_amphora.client_cert` |
+| `/etc/octavia/certs/client_ca.cert.pem` | `controller_worker.client_ca` |
+
+```yaml
+spec:
+  componentValues:
+    octavia:
+      conf:
+        octavia:
+          controller_worker:
+            amp_boot_network_list: <id of the management network>
+            amp_secgroup_list: <id of the security group>
+            amp_flavor_id: <id of the flavor>
+            amp_image_owner_id: <id of the project that owns the image>
+            amp_ssh_key_name: ""
+          health_manager:
+            controller_ip_port_list: 172.31.0.11:5555,172.31.0.12:5555
+      pod:
+        mounts:
+          octavia_worker:          # the same under octavia_housekeeping and octavia_health_manager
+            octavia_worker:
+              volumeMounts:
+                - name: octavia-certs
+                  mountPath: /etc/octavia/certs
+                  readOnly: true
+              volumes:
+                - name: octavia-certs
+                  secret:
+                    secretName: <your Secret>
+                    items:
+                      - key: server_ca.cert.pem
+                        path: server_ca.cert.pem
+                      - key: server_ca.key.pem
+                        path: private/server_ca.key.pem
+                      - key: server_ca-chain.cert.pem
+                        path: server_ca-chain.cert.pem
+                      - key: client.cert-and-key.pem
+                        path: private/client.cert-and-key.pem
+                      - key: client_ca.cert.pem
+                        path: client_ca.cert.pem
+```
+
+This list comes from Octavia's source and guide. A load balancer that carries traffic has not been tested with this blueprint.
+
+**The job board is off.** `conf.octavia.task_flow.jobboard_enabled` needs a Valkey or Redis server, which this blueprint does not install.
+Without it each worker runs its own work, as Octavia does by default; what is lost is that a request cut off by a worker restart is
+not resumed, and its load balancer stays in `PENDING_*` or ends in `ERROR`. Switched on, it needs the server's address in `jobboard_backend_hosts`.
+
+## Trove: what a database needs
+
+After the install the Trove API answers. To create a database, Trove also needs a guest image in Glance, a datastore version that
+names it (`trove-manage datastore_version_update`), and a network from which the instances reach the message server. This blueprint makes
+none of them.
 
 ## Cluster size
 

@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack trove",
-  "description": "Configuration for the OpenStack trove service (OpenStack-Helm trove, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack trove service (OpenStack-Helm trove, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. The API answers after the install. A database instance also needs a Trove guest image in Glance, a datastore version that names it, and a network from which the instances reach the message server; the chart makes none of these.",
   "properties": {
     "images": {
       "type": "object",
@@ -92,12 +92,6 @@
         "deployment_taskmanager": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
-        "job_bootstrap": {
-          "type": "boolean"
-        },
         "job_db_init": {
           "type": "boolean"
         },
@@ -105,9 +99,6 @@
           "type": "boolean"
         },
         "job_db_drop": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -128,13 +119,10 @@
         "pdb_api": {
           "type": "boolean"
         },
-        "pod_rally_test": {
+        "pod_test": {
           "type": "boolean"
         },
         "secret_db": {
-          "type": "boolean"
-        },
-        "secret_ingress_tls": {
           "type": "boolean"
         },
         "secret_keystone": {
@@ -147,9 +135,6 @@
           "type": "boolean"
         },
         "service_api": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         }
       },

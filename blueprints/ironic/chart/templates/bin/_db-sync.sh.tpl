@@ -16,4 +16,9 @@ limitations under the License.
 
 set -ex
 
+# https://docs.openstack.org/ironic/latest/admin/upgrade-guide.html
 ironic-dbsync $([ -d /etc/ironic/ironic.conf.d ] && echo --config-dir /etc/ironic/ironic.conf.d) upgrade
+
+ironic-dbsync $([ -d /etc/ironic/ironic.conf.d ] && echo --config-dir /etc/ironic/ironic.conf.d) online_data_migrations
+
+echo 'Finished DB migrations'

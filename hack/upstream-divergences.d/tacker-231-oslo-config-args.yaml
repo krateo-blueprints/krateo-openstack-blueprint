@@ -13,7 +13,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "tacker.config_args.conductor"'
     why: >-
       The start script's exec line renders tacker.config_args.conductor; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-conductor.yaml
+  - file: templates/statefulset-conductor.yaml
     present: '"config" (include "tacker.config_args.conductor" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.

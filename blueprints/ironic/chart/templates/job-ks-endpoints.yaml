@@ -17,9 +17,7 @@ limitations under the License.
 
 {{- if .Values.manifests.job_ks_endpoints }}
 {{- $ksEndpointsJob := dict "envAll" . "serviceName" "ironic" "serviceTypes" ( tuple "baremetal" ) -}}
-{{- if .Values.helm3_hook }}
 {{- $_ := set $ksEndpointsJob "jobAnnotations" (include "metadata.annotations.job.ks_endpoints" . | fromYaml) }}
-{{- end }}
 {{- if .Values.pod.tolerations.ironic.enabled -}}
 {{- $_ := set $ksEndpointsJob "tolerationsEnabled" true -}}
 {{- end -}}

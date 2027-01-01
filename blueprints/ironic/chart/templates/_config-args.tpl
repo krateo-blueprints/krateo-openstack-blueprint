@@ -26,7 +26,4 @@ configuration the program was started with (#231). Edit the list here, never in 
 {{- if and (.Values.bootstrap.object_store.enabled) (.Values.bootstrap.object_store.openstack.enabled) }}
 - file: /tmp/pod-shared/swift.conf
 {{- end }}
-{{- if and (.Values.bootstrap.network.enabled) (.Values.bootstrap.network.openstack.enabled) }}
-- file: /tmp/pod-shared/cleaning-network.conf
-{{- end }}
 {{- end }}
