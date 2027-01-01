@@ -160,10 +160,13 @@ conf:
       # The worker readiness probe's RPC call gets NoSuchMethod, logged at DEBUG, rather than
       # UnsupportedVersion, logged at ERROR on every probe (oslo.messaging ping endpoint, #231).
       rpc_ping_enabled: true
-      allow_automatic_l3agent_failover: true
-      allow_overlapping_ips: true
-      api_workers: 1
-      bind_port: null
+      # When a DHCP agent has not reported for 150 s, its networks get another agent, so new machines still get an address.
+      allow_automatic_dhcp_failover: true
+      # Off, as in Neutron itself: routers stay where they are when their L3 agent stops reporting. The server cannot tell a
+      # dead node from a stopped agent, and with only the agent stopped the router goes on working on its node. Moved then, it
+      # answers on two nodes for the same addresses. The README ("When a network node or its agents stop") says how to move a
+      # router by hand, and what true means.
+      allow_automatic_l3agent_failover: false
       core_plugin: ml2
       default_availability_zones: nova
       dhcp_agents_per_network: 1
@@ -247,6 +250,8 @@ conf:
       worker-reload-mercy: 80
       listen: 1024
       need-app: true
+      # Processes of the API in each pod.
+      processes: 1
   neutron_sudoers: '# This sudoers file supports rootwrap for both Kolla and LOCI
     Images.
 
@@ -1914,7 +1919,7 @@ pod:
             timeoutSeconds: 185
   replicas:
     ironic_agent: 1
-    # One each: a second one would repeat the same periodic tasks.
+    # One each: a second periodic worker repeats the same tasks, a second OVN maintenance worker only stands by.
     ovn_maintenance_worker: 1
     periodic_worker: 1
     rpc_server: 1

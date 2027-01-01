@@ -49,6 +49,10 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if .Values.manifests.certificates }}
 {{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and tls.oslo_messaging for RabbitMQ, both with the client certificate in the Secret secrets.tls.client.neutron, and secrets.tls.ca for the other services' addresses, and remove manifests.certificates." }}
 {{- end }}
+{{- /* Neutron 2026.2 has no such setting: uWSGI starts the API's processes. */}}
+{{- if hasKey .Values.conf.neutron.DEFAULT "api_workers" }}
+{{- fail "conf.neutron.DEFAULT.api_workers has been replaced by conf.neutron_api_uwsgi.uwsgi.processes" }}
+{{- end }}
 {{- if hasKey .Values.manifests "deployment_ironic_agent" }}
 {{- fail "manifests.deployment_ironic_agent has been renamed to manifests.statefulset_ironic_agent" }}
 {{- end }}

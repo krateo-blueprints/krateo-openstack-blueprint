@@ -31,3 +31,20 @@ values:
   - path: "pod.probes.server.server.liveness.params.*"
     take: ours
     why: Liveness restarts the container, so it waits much longer than readiness (#110).
+  - path: "conf.neutron.DEFAULT.allow_automatic_l3agent_failover"
+    value: false
+    why: >-
+      Neutron's own default. Upstream sets true, which only the periodic worker carries out. With the L3 agent stopped and its
+      node alive, a moved router answers on two nodes for the same addresses.
+  - path: "conf.neutron.DEFAULT.api_workers"
+    take: absent
+    why: Neutron 2026.2 has no such setting; conf.neutron_api_uwsgi.uwsgi.processes is the number of API processes.
+  - path: "conf.neutron_api_uwsgi.uwsgi.processes"
+    take: ours
+    why: As above. Upstream fills it from api_workers.
+  - path: "conf.neutron.DEFAULT.bind_port"
+    take: absent
+    why: Neutron 2026.2 has no such setting; uWSGI opens the port, from endpoints.network.port.api.service.
+  - path: "conf.neutron.DEFAULT.allow_overlapping_ips"
+    take: absent
+    why: Neutron removed the setting; projects can always use the same address range.

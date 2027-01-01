@@ -52,7 +52,11 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "neutron" $component | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
-{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_deployment" | indent 2 }}
+  revisionHistoryLimit: {{ $envAll.Values.pod.lifecycle.upgrades.deployments.revision_history }}
+{{- /* Never two in an update: with automatic router moves on, two workers can move one router twice. A pause of the periodic
+       tasks does no harm, they run at most every 37 seconds. */}}
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:
