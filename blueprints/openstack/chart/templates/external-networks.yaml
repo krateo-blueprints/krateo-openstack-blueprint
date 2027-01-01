@@ -44,7 +44,8 @@
 {{- range $n := ($plan.networks | default list) }}{{- $_ := set $wanted $n.crName true }}{{- end }}
 {{- $usable := and (has "neutron" (splitList " " (include "osh.selected" (list $)))) (($.Values.kogCredentials | default dict).enabled | default false) }}
 {{- $deferred := false }}
-{{- /* ours: the live CRs of this feature. Read only where neutron-kog's CRDs are served. */ -}}
+{{- /* ours: the live CRs of this feature. Read only where neutron-kog's CRDs are served, once per render and in this namespace:
+       hack/validate-origin-version-pin.py allows exactly these two lists here. */ -}}
 {{- $ours := list }}
 {{- $left := false }}
 {{- $live := lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "compositiondefinitions.core.krateo.io" }}
@@ -57,12 +58,12 @@
        refusing here would make the one-spec install impossible: nothing would install, and the Secret would never exist. */ -}}
 {{- if $absent }}{{- $deferred = true }}{{- end }}
 {{- if not $deferred }}
-{{- range $kind := list "NeutronNetwork" "NeutronSubnet" }}
-{{- range $o := ((lookup "network.openstack.krateo.io/v2-0" $kind $ns "").items | default list) }}
+{{- $liveNets := (lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns "").items | default list }}
+{{- $liveSubs := (lookup "network.openstack.krateo.io/v2-0" "NeutronSubnet" $ns "").items | default list }}
+{{- range $o := concat $liveNets $liveSubs }}
 {{- if eq (dig "labels" "app.kubernetes.io/part-of" "" $o.metadata) "openstack-external-networks" }}
 {{- $ours = append $ours $o }}
 {{- if not (hasKey $wanted $o.metadata.name) }}{{- $left = true }}{{- end }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -536,7 +536,7 @@ NETLK = 'lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns $n.crNam
 SUBLK = 'lookup "network.openstack.krateo.io/v2-0" "NeutronSubnet" $ns $n.crName'
 CRDLK = 'lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crd)'
 CRDLK2 = 'lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crdName'
-LISTLK = 'lookup "network.openstack.krateo.io/v2-0" $kind $ns "")'
+LISTLK = {k: 'lookup "network.openstack.krateo.io/v2-0" "%s" $ns "")' % k for k in ("NeutronNetwork", "NeutronSubnet")}
 LIVE_STUB = '(ternary (dict "kind" "x") (dict) (eq (toString ($top.Values.gateLive | default dict).live) "true"))'
 LIVE_STUB2 = LIVE_STUB.replace("$top.Values", "$.Values")
 
@@ -548,7 +548,8 @@ def stub_reads(tmp, name, edit=None):
         if ext_yaml.count(edit[0]) + ext_tpl.count(edit[0]) != 1:
             return None
         ext_yaml, ext_tpl = ext_yaml.replace(edit[0], edit[1]), ext_tpl.replace(edit[0], edit[1])
-    for needle, text in ((LIVE, ext_tpl), (NETLK, ext_tpl), (SUBLK, ext_tpl), (LIVE, ext_yaml), (CRDLK, ext_yaml), (CRDLK2, ext_yaml), (LISTLK, ext_yaml)):
+    for needle, text in ((LIVE, ext_tpl), (NETLK, ext_tpl), (SUBLK, ext_tpl), (LIVE, ext_yaml), (CRDLK, ext_yaml), (CRDLK2, ext_yaml),
+                         *((x, ext_yaml) for x in LISTLK.values())):
         if text.count(needle) != 1:
             return None
     ext_tpl = ext_tpl.replace(LIVE, LIVE_STUB)
@@ -557,7 +558,8 @@ def stub_reads(tmp, name, edit=None):
     ext_yaml = ext_yaml.replace(LIVE, LIVE_STUB2)
     ext_yaml = ext_yaml.replace(CRDLK, 'index (($.Values.gateLive | default dict).crds | default dict) $crd | default dict)')
     ext_yaml = ext_yaml.replace(CRDLK2, '(index (($.Values.gateLive | default dict).crds | default dict) $crdName | default dict)')
-    ext_yaml = ext_yaml.replace(LISTLK, '(dict "items" (index (($.Values.gateLive | default dict).all | default dict) $kind)))')
+    for k, needle in LISTLK.items():
+        ext_yaml = ext_yaml.replace(needle, '(dict "items" (index (($.Values.gateLive | default dict).all | default dict) "%s")))' % k)
     w = stage(UMBRELLA, tmp, name)
     open(os.path.join(w, "templates", "_external.tpl"), "w").write(ext_tpl)
     open(os.path.join(w, "templates", "external-networks.yaml"), "w").write(ext_yaml)
