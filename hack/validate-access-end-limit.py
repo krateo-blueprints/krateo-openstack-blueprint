@@ -94,6 +94,8 @@ POLICY = ["componentValues", "keystone", "conf", "policy"]
 CONSOLE = ["componentValues", "nova", "conf", "nova", "consoleauth"]
 
 oidc = yaml.safe_load(FIXTURE.read_text())
+# The fixture is a published order, kept as it was. Keystone's chart now wants the module's variable here, not a header's name.
+oidc["componentValues"]["keystone"]["conf"]["keystone"]["openid"]["remote_id_attribute"] = "OIDC-iss"
 chart_values = {n: yaml.safe_load((ROOT / f"blueprints/{n}/chart/values.yaml").read_text()) for n in ("keystone", "nova")}
 TOKEN_DEFAULT = chart_values["keystone"]["conf"]["keystone"]["token"]["expiration"]
 SESSION = int(re.search(r"^\s*OIDCSessionMaxDuration (\d+)$", oidc["componentValues"]["keystone"]["conf"]["wsgi_keystone"],
