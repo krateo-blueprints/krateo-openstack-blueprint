@@ -1,5 +1,35 @@
 chart: blueprints/ceilometer/chart
 upstream: ceilometer
-commit: fcf1cd19a7224c42d3d5095cd4137cda62f2b4f1
-date: "2026-05-27"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.ceilometer.notification.messaging_urls.values"
+    take: absent
+    why: >-
+      The URLs are built from conf.notification_vhosts, from the generated password (#281).
+  - path: "endpoints.oslo_messaging.notification_vhosts"
+    take: absent
+    why: >-
+      conf.notification_vhosts is the list this chart builds the URLs from (#281).
+  - path: "conf.gnocchi_resources.resources"
+    take: theirs
+    why: >-
+      Upstream has since taken over the instance attributes we had added.
+  - path: "conf.meters.metric"
+    take: theirs
+    why: >-
+      Upstream has since taken over the metadata we had added.
+  - path: "dependencies.static.api.jobs"
+    take: theirs
+    why: >-
+      The chart has no API; no template reads the key.
+  - path: "dependencies.static.tests.services"
+    take: theirs
+    why: >-
+      The chart has no test pod; no template reads the key.
+
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      Upstream waits on the identity controller's custom resources, which is not vendored; the ks jobs do that work.
