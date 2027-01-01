@@ -17,4 +17,4 @@ assertions:
     why: >-
       neutron's probe params come from values, not from the template, so this is where its
       liveness slack lives. Without it the probe inherits the default threshold of 3 and
-      restarts a merely busy single-worker API.
+      restarts an API that is merely busy: one process with four threads in each pod.

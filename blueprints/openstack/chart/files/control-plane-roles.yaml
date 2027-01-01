@@ -122,6 +122,8 @@ roles:
   - agent.ovn_vpn
   - ironic_agent
   - job
+  - ovn_maintenance_worker
+  - periodic_worker
   - rpc_server
   - server
   - test
