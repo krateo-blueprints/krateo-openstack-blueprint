@@ -363,7 +363,7 @@ def part_chart(cases, tmp):
             if kind == "default" and exprs != [sorted([("openstack-network-node", "NotIn", ("enabled",)), host])]:
                 fail("3: the default OVS agent must exclude the label's nodes and the named host: %s" % exprs)
         count("ds", 3)
-        sel = {x["metadata"]["name"]: x["spec"]["template"]["spec"].get("nodeSelector") for x in d if x.get("kind") in ("DaemonSet", "Deployment")}
+        sel = {x["metadata"]["name"]: x["spec"]["template"]["spec"].get("nodeSelector") for x in d if x.get("kind") in ("DaemonSet", "Deployment", "StatefulSet")}
         for ds in ("neutron-l3-agent-default", "neutron-dhcp-agent-default", "neutron-metadata-agent-default",
                    "neutron-netns-cleanup-cron-default"):
             if sel.get(ds) != {"openstack-network-node": "enabled"}:
