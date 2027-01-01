@@ -292,7 +292,8 @@ Notable per-component fields:
 - **keystone**
   - `images.tags.keystone_api` — full image ref for the keystone-api container. OIDC federation
     needs `mod_auth_openidc`, which the default image does not ship: use
-    `ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute`, the same OpenStack series as the
+    `ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute-0.3.0@sha256:6ec961b572690e9a6e232c806931a5342b3c056c0c6800656bab5c543371cccc`,
+    the same OpenStack series as the
     chart's other keystone images (db-sync and bootstrap run those, so a different series would run
     keystone-api against a schema another release migrated, #229).
   - `network.api.node_port.{enabled,port}` — expose the API on a NodePort (30000..32767,

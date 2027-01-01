@@ -26,7 +26,7 @@
             "keystone_api": {
               "type": "string",
               "title": "Keystone API image",
-              "description": "Full image ref for the keystone-api container, e.g. ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute (the same OpenStack series as every other keystone image in this chart)."
+              "description": "Full image ref for the keystone-api container, e.g. ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute-0.3.0@sha256:6ec961b572690e9a6e232c806931a5342b3c056c0c6800656bab5c543371cccc (the same OpenStack series as every other keystone image in this chart)."
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
