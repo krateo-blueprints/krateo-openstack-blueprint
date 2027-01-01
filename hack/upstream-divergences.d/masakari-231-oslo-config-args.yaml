@@ -17,3 +17,8 @@ assertions:
     present: '"config" (include "masakari.config_args.engine" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
+  - file: templates/statefulset-engine.yaml
+    present: "- /tmp/masakari-engine.sh"
+    why: >-
+      The pod starts this script. With the bare program as its command, as upstream has it from 2026.2 on, the script's
+      argument list would be checked here and used by nobody.

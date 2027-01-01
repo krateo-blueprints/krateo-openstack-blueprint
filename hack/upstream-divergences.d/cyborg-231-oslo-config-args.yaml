@@ -25,3 +25,13 @@ assertions:
     present: '"config" (include "cyborg.config_args.conductor" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
+  - file: templates/daemonset-agent.yaml
+    present: "- /tmp/cyborg-agent.sh"
+    why: >-
+      The pod starts this script. With the bare program as its command, as upstream has it from 2026.2 on, the script's
+      argument list would be checked here and used by nobody.
+  - file: templates/statefulset-conductor.yaml
+    present: "- /tmp/cyborg-conductor.sh"
+    why: >-
+      The pod starts this script. With the bare program as its command, as upstream has it from 2026.2 on, the script's
+      argument list would be checked here and used by nobody.

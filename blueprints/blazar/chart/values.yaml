@@ -322,12 +322,15 @@ pod:
     rpc_retries: 2
     api:
       default:
+        # Slack on purpose: a request may wait 60 seconds for the manager, so a busy API can miss a probe and still work.
+        # Restarted only after five minutes without one answer; harakiri (conf.blazar_api_uwsgi) acts before that.
         liveness:
           enabled: true
           params:
             initialDelaySeconds: 60
-            periodSeconds: 10
-            timeoutSeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
         readiness:
           enabled: true
           params:
@@ -733,8 +736,15 @@ conf:
       processes: 2
       procname-prefix-spaced: "blazar-api:"
       route-user-agent: '^kube-probe.* donotlog:'
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A request may wait 60 seconds for the manager (rpc_response_timeout); three times that
+      # leaves working requests alone. One stuck request beside healthy ones is not ended by this.
+      harakiri: 180
+      # Requests served at the same time by one process, so a slow client does not hold up the others and the probes.
+      threads: 4
       thunder-lock: true
       worker-reload-mercy: 80
 

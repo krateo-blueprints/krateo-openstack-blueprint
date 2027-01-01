@@ -722,16 +722,17 @@ manifests:
   job_rabbit_init: true
   service_api: true
   pdb_api: true
-  # Host Monitors in containers needs pacemaker remote.
+  # Asks Kubernetes which nodes are Ready (conf.masakarimonitors.kubernetes). Switched on, its service account may list the
+  # nodes of the whole cluster. Nova's host names must be the node names.
   host_monitor: false
   instance_monitor: false
   process_monitor: false
   introspective_instance_monitor: false
+  job_bootstrap: true
+  statefulset_engine: true
 
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
-  job_bootstrap: true
-  statefulset_engine: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -770,5 +771,7 @@ bootstrap:
   enabled: false
   ks_user: admin
   script: null
+  # Failover segments the bootstrap Job keeps in place, keyed by any name. Each segment is created if missing, and its
+  # recovery_method and description are updated when they change. An example is in upstream's values.yaml.
   structured:
     segments: {}

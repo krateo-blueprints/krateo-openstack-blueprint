@@ -33,6 +33,11 @@ assertions:
       Same flag. The agent is a DaemonSet gated on a node label, so on a cluster with no
       matching node it creates no pod at all and its crash is invisible -- the divergence
       has to be asserted rather than observed.
+  - file: templates/daemonset-agent.yaml
+    absent: "- cyborg-agent"
+    why: >-
+      The pod has to start the script checked above. Upstream starts the bare program from 2026.2 on, so a re-vendor
+      leaves the script in the ConfigMap, unused, and the check above passes over nothing.
   - file: templates/secret-etc.yaml
     present: "logging.conf:"
     why: >-

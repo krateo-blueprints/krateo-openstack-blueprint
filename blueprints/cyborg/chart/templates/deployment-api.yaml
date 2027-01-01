@@ -97,6 +97,12 @@ spec:
             httpGet:
               path: /
               port: {{ tuple "accelerator" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{/* Slack on purpose: a request may wait 60 seconds for the conductor, so a busy API can miss a probe and still work.
+     Restarted only after five minutes without one answer; harakiri (conf.cyborg_api_uwsgi) acts before that. */}}
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp

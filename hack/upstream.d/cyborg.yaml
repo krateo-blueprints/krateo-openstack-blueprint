@@ -12,3 +12,14 @@ values:
   - path: "pod.tolerations.cyborg.tolerations"
     take: ours
     why: Ours also tolerates the older control-plane taint (node-role.kubernetes.io/master); upstream lists only the new one.
+  - path: "conf.cyborg_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.cyborg_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.cyborg_api_uwsgi.uwsgi.harakiri"
+    value: 180
+    why: >-
+      With all threads stuck the worker starts again before the liveness probe restarts the pod. A request may wait 60
+      seconds for the conductor (rpc_response_timeout), so the 60 of Keystone could end one that works.

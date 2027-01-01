@@ -12,14 +12,34 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- define "blazarApiLivenessProbeTemplate" }}
-tcpSocket:
-  port: {{ tuple "reservation" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-{{- end }}
+{{/*
+A request through a uwsgi worker. A tcpSocket probe would be answered by uwsgi's listening socket, with every worker stuck too.
 
-{{- define "blazarApiReadinessProbeTemplate" }}
-tcpSocket:
-  port: {{ tuple "reservation" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+Blazar 2026.2 has no address that works without a token: both of its applications, and so the version list on `/`, sit behind
+keystonemiddleware (blazar/api/v1/app.py, blazar/api/v2/app.py), and it reads no paste file, so no health check can be added
+there. A request without a token is refused inside the worker, by the loaded application, without asking Keystone. So exactly 401
+is the healthy answer; the kubelet's httpGet counts that as a failure, hence the command. Any other answer, 200 included, fails.
+`/v1` and not `/`: on `/` the version selector (blazar/api/app.py) keeps the status in one object that all threads share, so two
+requests at once can get each other's answer. With enable_v1_api off, the other application refuses `/v1` in the same way.
+Called with (tuple $envAll "liveness"|"readiness").
+*/}}
+{{- define "blazar.api_probe" }}
+{{- $envAll := index . 0 }}
+{{- $probe := index $envAll.Values.pod.probes.api.default (index . 1) }}
+exec:
+  command:
+    - python3
+    - -c
+    - |
+      import http.client, sys
+      try:
+          c = http.client.HTTPConnection("127.0.0.1", {{ tuple "reservation" "service" "api" $envAll | include "helm-toolkit.endpoints.endpoint_port_lookup" }}, timeout={{ dig "params" "timeoutSeconds" 5 $probe | int }})
+          c.request("GET", "/v1", headers={"User-Agent": "kube-probe/blazar-api"})
+          status = c.getresponse().status
+      except (OSError, http.client.HTTPException) as e:
+          sys.exit("no answer from a worker: %r" % e)
+      if status != 401:
+          sys.exit("GET /v1 without a token answered %d, expected 401" % status)
 {{- end }}
 
 {{- if .Values.manifests.deployment_api }}
@@ -89,8 +109,8 @@ spec:
           ports:
             - name: b-api
               containerPort: {{ tuple "reservation" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "liveness" "probeTemplate" (include "blazarApiLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
-{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "readiness" "probeTemplate" (include "blazarApiReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "liveness" "probeTemplate" (include "blazar.api_probe" (tuple $envAll "liveness") | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "api" "container" "default" "type" "readiness" "probeTemplate" (include "blazar.api_probe" (tuple $envAll "readiness") | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp

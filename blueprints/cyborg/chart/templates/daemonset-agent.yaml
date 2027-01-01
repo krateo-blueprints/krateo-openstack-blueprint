@@ -71,10 +71,10 @@ spec:
                 fieldRef:
                   apiVersion: v1
                   fieldPath: status.hostIP
+{{- /* Our start script and not upstream's bare program: it passes the configuration list the readiness probe above reads too
+(#231) and the logging file (#147). */}}
           command:
-            - cyborg-agent
-            - --config-file
-            - /etc/cyborg/cyborg.conf
+            - /tmp/cyborg-agent.sh
           volumeMounts:
             - name: cyborg-bin
               mountPath: /tmp/worker-health-probe.py

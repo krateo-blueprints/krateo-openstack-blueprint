@@ -575,6 +575,18 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      listen: 1024
+      need-app: true
+      processes: 2
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A request may wait 60 seconds for the conductor (rpc_response_timeout); three times that
+      # leaves working requests alone. One stuck request beside healthy ones is not ended by this.
+      harakiri: 180
+      # Requests served at the same time by one process, so a slow client does not hold up the others and the probes.
+      threads: 4
   ## Upstream's three cyborg start scripts pass
   ## `--log-config-append /tmp/logging-cyborg.conf`, but the chart never produced
   ## that file: no conf.logging, no logging.conf key in the secret, no mount.
@@ -582,11 +594,6 @@ conf:
   ## cyborg-conductor and cyborg-agent died at startup on every cluster, always.
   ## This is the conf.logging -> logging.conf -> /etc/cyborg/logging.conf wiring
   ## the other charts in this repo already use.
-      listen: 1024
-      need-app: true
-      processes: 2
-      stats: 0.0.0.0:1717
-      stats-http: true
   logging:
     loggers:
       keys:
@@ -742,10 +749,10 @@ manifests:
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
+  statefulset_conductor: true
 
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
-  statefulset_conductor: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
