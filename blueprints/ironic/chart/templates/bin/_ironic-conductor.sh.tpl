@@ -26,5 +26,6 @@ if [ -n "${ironictmpdir}" -a ! -d "${ironictmpdir}" ]; then
   chmod 1777 "${ironictmpdir}"
 fi
 
+{{ include "ironic.agent_api_url_warning" . }}
 exec ironic-conductor \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "ironic.config_args.conductor" . | fromYamlArray) "format" "shell" "indent" 6) }}

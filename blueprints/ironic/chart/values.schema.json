@@ -118,7 +118,7 @@
     "conf": {
       "type": "object",
       "title": "OpenStack-Helm conf overrides",
-      "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
+      "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields). For real servers set conf.ironic.service_catalog.endpoint_override to an address of the Ironic API that the servers themselves reach; without it they get the cluster-internal one.",
       "x-kubernetes-preserve-unknown-fields": true
     },
     "manifests": {

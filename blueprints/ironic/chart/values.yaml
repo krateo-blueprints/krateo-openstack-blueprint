@@ -137,6 +137,11 @@ conf:
       kernel_append_params: "nofb nomodeset vga=normal ipa-debug=1"
     service_catalog:
       auth_type: password
+      # -- The address of the Ironic API that the deploy agent on a bare-metal server calls. Set it for real servers: a server
+      ## has no cluster DNS and no route to a Service, and without this it gets the catalog's internal address, boots the
+      ## agent and then waits until the timeout. Use a node port (network.api.node_port) or another address the servers
+      ## reach from the provisioning network, for example http://172.24.6.10:30511. Empty: a warning in the conductor's log.
+      endpoint_override: null
     service_user:
       auth_type: password
       send_service_user_token: true
@@ -354,11 +359,11 @@ bootstrap:
     source_base: https://tarballs.opendev.org/openstack/ironic-python-agent/dib/files
     structured:
       ironic-agent.initramfs:
-        source: ipa-debian-stable-2026.1.initramfs
+        source: ipa-debian-stable-2026.2.initramfs
         disk_format: ari
         container_format: ari
       ironic-agent.kernel:
-        source: ipa-debian-stable-2026.1.kernel
+        source: ipa-debian-stable-2026.2.kernel
         disk_format: aki
         container_format: aki
   object_store:
@@ -649,7 +654,8 @@ endpoints:
     namespace: ceph
     auth:
       glance:
-        tmpurlkey: supersecret
+        # The key that signs Swift temporary URLs. No default; needed only when ironic takes images from Swift.
+        tmpurlkey: ""
     hosts:
       default: ceph-rgw
     host_fqdn_override:

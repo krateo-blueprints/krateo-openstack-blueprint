@@ -266,7 +266,10 @@ conf:
       auth_version: v3
       memcache_security_strategy: ENCRYPT
     task_flow:
-      jobboard_enabled: true
+      # Off, as in Octavia itself: each worker runs its own flows. On, every create, change and delete goes through a job
+      # board server, which this platform does not install; give its address in jobboard_backend_hosts or
+      # endpoints.valkey.hosts.default. What the job board adds: a flow cut off by a worker restart is resumed.
+      jobboard_enabled: false
       # -- Taskflow persistence connection URI. When empty the URI is
       ## auto-generated from endpoints.oslo_db_persistence. Set to null
       ## to disable auto-generation.
@@ -556,10 +559,11 @@ endpoints:
       api:
         default: 9696
         public: 80
+  # Only for conf.octavia.task_flow.jobboard_enabled. No default address: nothing here installs such a server.
   valkey:
     name: valkey
     hosts:
-      default: valkey
+      default: null
     # NOTE(rlin): we should only provide password when not using CA cert.
     password: null
     host_fqdn_override:
@@ -926,7 +930,6 @@ manifests:
   pdb_api: true
   pod_rally_test: false
   network_policy: false
-  secret_credential_keys: true
   secret_db: true
   secret_keystone: true
   secret_rabbitmq: true

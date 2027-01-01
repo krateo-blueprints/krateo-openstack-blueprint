@@ -30,6 +30,17 @@ values:
   - path: "pod.tolerations.octavia.tolerations"
     take: ours
     why: The tolerations setting covers both taint names a control-plane node may carry.
+  - path: "conf.octavia.task_flow.jobboard_enabled"
+    value: false
+    why: >-
+      Upstream turns on a job board that needs a Valkey server, which this platform does not install; without the server no
+      request is ever finished. Off is Octavia's own default: the worker runs its flows itself.
+  - path: "endpoints.valkey.hosts.default"
+    value: null
+    why: No such server is installed, so there is no address to default to; the chart asks for one when the job board is on.
+  - path: "manifests.secret_credential_keys"
+    take: absent
+    why: No template reads it.
 drop:
   - path: "templates/secret-db-persistence.yaml"
     why: >-

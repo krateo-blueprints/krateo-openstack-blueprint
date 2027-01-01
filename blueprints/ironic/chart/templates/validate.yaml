@@ -1,0 +1,15 @@
+{{- /*
+Krateo. An API address for the deploy agent that no bare-metal server can reach (_agent_api_url.tpl): a Service name resolves
+only inside the cluster.
+*/}}
+{{- $url := (.Values.conf.ironic.service_catalog | default dict).endpoint_override | default "" | toString }}
+{{- if $url }}
+{{- if not (regexMatch "^https?://[^/]+" $url) }}
+{{- fail (printf "ironic: conf.ironic.service_catalog.endpoint_override must be a full address such as http://172.24.6.10:30511, not %q." $url) }}
+{{- end }}
+{{- $host := regexReplaceAll "^https?://(\\[[^]]*\\]|[^:/]+).*$" $url "${1}" }}
+{{- $suffix := printf ".%s" (.Values.endpoints.cluster_domain_suffix | default "cluster.local") }}
+{{- if and (include "ironic.real_drivers" .) (or (hasSuffix $suffix $host) (hasSuffix ".svc" $host) (not (or (contains "." $host) (contains ":" $host)))) }}
+{{- fail (printf "ironic: conf.ironic.service_catalog.endpoint_override names %q, which resolves only inside the cluster. It is the address a bare-metal server calls: use a node port (network.api.node_port) or another address the servers reach." $host) }}
+{{- end }}
+{{- end }}

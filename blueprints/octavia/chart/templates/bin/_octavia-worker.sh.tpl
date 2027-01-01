@@ -35,6 +35,7 @@ EOF
   ip link set dev o-w0 mtu {{ .Values.network.worker.interface_mtu }}
 {{- end }}
 
+{{ include "octavia.amphora_check" . | indent 2 }}
   exec octavia-worker \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "octavia.config_args.worker" . | fromYamlArray) "format" "shell" "indent" 8) }}
 }

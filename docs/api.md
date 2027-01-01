@@ -66,7 +66,7 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Barbican` | Key manager | compute |
 | `Designate` | DNS service | compute |
 | `Octavia` | Load balancing (LBaaS) | compute |
-| `Magnum` | Container infra (k8s) | compute |
+| `Magnum` | Container clusters: the API only, see the note below the table | compute |
 | `Manila` | Shared filesystems | compute |
 | `Mistral` | Workflow service | compute |
 | `Ceilometer` | Telemetry collection | compute |
