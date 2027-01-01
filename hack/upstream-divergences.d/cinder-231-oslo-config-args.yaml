@@ -29,11 +29,16 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "cinder.config_args.volume"'
     why: >-
       The start script's exec line renders cinder.config_args.volume; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-volume.yaml
-    present: '"config" (include "cinder.config_args.volume" $envAll | fromYamlArray)'
-    why: >-
-      The worker readiness probe is given the program's configuration from the same definition its exec line renders.
   - file: templates/statefulset-volume.yaml
     present: '"config" (include "cinder.config_args.volume" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
+  - file: templates/deployment-backup.yaml
+    present: "- /tmp/cinder-backup.sh"
+    why: >-
+      Upstream starts the program from the pod spec with the arguments written out. The script stays, because it and the
+      probe read one list.
+  - file: templates/deployment-scheduler.yaml
+    present: "- /tmp/cinder-scheduler.sh"
+    why: >-
+      As for cinder-backup.

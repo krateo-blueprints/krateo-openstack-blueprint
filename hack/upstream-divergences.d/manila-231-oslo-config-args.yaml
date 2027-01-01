@@ -13,7 +13,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "manila.config_args.data"'
     why: >-
       The start script's exec line renders manila.config_args.data; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-data.yaml
+  - file: templates/statefulset-data.yaml
     present: '"config" (include "manila.config_args.data" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
@@ -21,7 +21,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "manila.config_args.scheduler"'
     why: >-
       The start script's exec line renders manila.config_args.scheduler; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-scheduler.yaml
+  - file: templates/statefulset-scheduler.yaml
     present: '"config" (include "manila.config_args.scheduler" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
@@ -29,11 +29,17 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "manila.config_args.share"'
     why: >-
       The start script's exec line renders manila.config_args.share; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-share.yaml
-    present: '"config" (include "manila.config_args.share" $envAll | fromYamlArray)'
-    why: >-
-      The worker readiness probe is given the program's configuration from the same definition its exec line renders.
   - file: templates/statefulset-share.yaml
     present: '"config" (include "manila.config_args.share" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
+  - file: templates/statefulset-data.yaml
+    present: "- /tmp/manila-data.sh"
+    why: >-
+      Upstream starts the program from the pod spec with the arguments written out. The script stays, because it and the
+      probe read one list.
+  - file: templates/statefulset-scheduler.yaml
+    present: "- /tmp/manila-scheduler.sh"
+    why: >-
+      Upstream starts the program from the pod spec with the arguments written out. The script stays, because it and the
+      probe read one list.

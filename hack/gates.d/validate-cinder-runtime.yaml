@@ -1,0 +1,8 @@
+# An attach waits up to 60 s for cinder-volume: a few of them made the old liveness restart a working cinder-api. And the
+# root helper of Cinder was started with more arguments than the image's rootwrap filter allows.
+name: "cinder-api is not killed while busy, Cinder's root helper passes the image's filter, one cinder-volume and manila-share"
+job: capability-roles
+order: 46
+run: |
+  python3 hack/validate-cinder-runtime.py --self-test
+  python3 hack/validate-cinder-runtime.py .

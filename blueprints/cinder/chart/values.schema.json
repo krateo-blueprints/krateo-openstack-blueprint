@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack cinder",
-  "description": "Configuration for the Cinder block-storage service (OpenStack-Helm cinder, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. A volume backend (LVM/Ceph/NFS) and, for backups, an object store are configured via the chart defaults and require real storage infrastructure.",
+  "description": "Configuration for the Cinder block-storage service (OpenStack-Helm cinder, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. A volume backend (LVM/Ceph/NFS) and, for backups, an object store are configured via the chart defaults and require real storage infrastructure.",
   "properties": {
     "images": {
       "type": "object",
@@ -46,12 +46,18 @@
             "volume": {
               "type": "integer",
               "title": "Cinder volume replicas",
+              "description": "Always 1: every cinder-volume pod has the same fixed host name, so two would change the same volumes at the same time.",
               "minimum": 1,
-              "maximum": 5,
+              "maximum": 1,
               "default": 1
             },
             "backup": {
-              "type": "integer"
+              "type": "integer",
+              "title": "Cinder backup replicas",
+              "description": "Always 1: every cinder-backup pod has the same fixed host name, and one that starts resets the backups and restores the other is working on.",
+              "minimum": 1,
+              "maximum": 1,
+              "default": 1
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
@@ -70,9 +76,6 @@
       "title": "Manifest switches",
       "description": "Deep-merged into the chart's manifests values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
       "properties": {
-        "certificates": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -94,13 +97,7 @@
         "deployment_scheduler": {
           "type": "boolean"
         },
-        "deployment_volume": {
-          "type": "boolean"
-        },
         "statefulset_volume": {
-          "type": "boolean"
-        },
-        "ingress_api": {
           "type": "boolean"
         },
         "job_backup_storage_init": {
@@ -116,9 +113,6 @@
           "type": "boolean"
         },
         "job_db_init": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_rabbit_init": {
@@ -160,9 +154,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -178,7 +169,7 @@
         "service_api": {
           "type": "boolean"
         },
-        "service_ingress_api": {
+        "ceph_resources": {
           "type": "boolean"
         }
       },

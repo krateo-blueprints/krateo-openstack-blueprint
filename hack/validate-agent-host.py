@@ -92,9 +92,7 @@ CASES = [
     ("nova", "compute", {}, [("nova-compute", "nova-compute-init", 1)]),
     ("nova", "compute byLabel override", {"conf": {"overrides": {"nova_compute": {"labels": OVERRIDE_LABEL}}}},
      [("nova-compute", "nova-compute-init", 2)]),
-    ("manila", "share Deployment", {}, [("manila-share", "manila-share-init", 1)]),
-    ("manila", "share StatefulSet", {"manifests": {"deployment_share": False, "statefulset_share": True}},
-     [("manila-share", "manila-share-init", 1)]),
+    ("manila", "share StatefulSet", {}, [("manila-share", "manila-share-init", 1)]),
     ("libvirt", "vnc_tls", {"conf": {"qemu": {"vnc_tls": "1"}}}, [("libvirt", "cert-init-vnc", 1)]),
 ]
 CHARTS = sorted({c[0] for c in CASES})

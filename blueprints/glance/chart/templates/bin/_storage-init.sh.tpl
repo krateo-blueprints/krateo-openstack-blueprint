@@ -68,7 +68,7 @@ elif [ "x$STORAGE_BACKEND" == "xrbd" ]; then
   }
   ensure_pool "${RBD_POOL_NAME}" "${RBD_POOL_CHUNK_SIZE}" "${RBD_POOL_APP_NAME}"
 
-  if USERINFO=$(ceph auth get "client.${RBD_POOL_USER}"); then
+  if ceph auth get "client.${RBD_POOL_USER}" > /dev/null; then
     echo "Cephx user client.${RBD_POOL_USER} already exist."
     echo "Update its cephx caps"
     ceph auth caps client.${RBD_POOL_USER} \
@@ -83,6 +83,8 @@ elif [ "x$STORAGE_BACKEND" == "xrbd" ]; then
       -o "${KEYRING}"
   fi
 
+  # No tracing while the key is handled.
+  set +x
   ENCODED_KEYRING=$(sed -n 's/^[[:blank:]]*key[[:blank:]]\+=[[:blank:]]\(.*\)/\1/p' "${KEYRING}" | base64 -w0)
   cat > "${SECRET}" <<EOF
 apiVersion: v1
@@ -93,6 +95,7 @@ type: kubernetes.io/rbd
 data:
   key: "${ENCODED_KEYRING}"
 EOF
+  set -x
   kubectl apply --namespace "${NAMESPACE}" -f "${SECRET}"
 {{- end }}
 elif [ "x${STORAGE_BACKEND}" == "xradosgw" ]; then

@@ -30,6 +30,10 @@ Renders every chart and inspects the probes as the kubelet would receive them, r
 grepping templates, because the port can arrive from values, from a template default or from a
 named container port, and only the rendered object settles which.
 
+One probe may read them: glance-api's liveness (CONDITIONAL below), from inside the container. It takes "every thread is busy"
+from the stats and otherwise still needs an answer from a worker, so it can say no. hack/validate-glance-uploads.py runs that
+script and fails when the stats alone satisfy it.
+
 Refuses to pass on zero input. Four gates in this repo printed "SKIP: PyYAML unavailable" and
 exited 0 for weeks (#120), so every case where this gate would measure nothing -- no charts, no
 stats ports to compare against, no probes, a chart that will not render -- exits non-zero as a
@@ -50,6 +54,8 @@ TOOLKIT = ROOT / "charts/helm-toolkit"
 # skipped by hack/validate-component-dag.py for the same reason. Named rather than discovered,
 # so that a chart becoming unrenderable is a measurement failure and not a silent skip.
 SKIP_RENDER = {"openstack"}
+# (chart, container, probe) that reads the stats in an exec command, next to a request that a worker must answer.
+CONDITIONAL = {("glance", "glance-api", "livenessProbe")}
 PROBES = ("livenessProbe", "readinessProbe", "startupProbe")
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod")
 # `stats = 0.0.0.0:1717` in a rendered ini, or `stats: 0.0.0.0:1717` in values. uwsgi spells the
@@ -229,7 +235,7 @@ if not stats_ports:
     )
     sys.exit(2)
 
-findings, inspected = [], 0
+findings, inspected, conditional = [], 0, set()
 for name, docs in sorted(renders.items()):
     for doc in docs:
         if doc.get("kind") not in WORKLOADS:
@@ -254,6 +260,9 @@ for name, docs in sorted(renders.items()):
                         # A colon before the port, so an unrelated 1717 in a path or a timeout
                         # cannot be read as a socket. `(?!\d)` stops 17170 matching 1717.
                         if re.search(rf":{port}(?!\d)", text):
+                            if (name, c.get("name"), kind) in CONDITIONAL:
+                                conditional.add((name, c.get("name"), kind))
+                                continue
                             findings.append(
                                 f"{name}: {obj} container {c.get('name')!r} {kind} reaches "
                                 f"port {port} from its exec command"
@@ -266,6 +275,10 @@ if not inspected:
         f"probes were not read, not that none exist."
     )
     sys.exit(2)
+
+if CONDITIONAL - conditional:
+    print(f"FAIL: declared in CONDITIONAL and not reading the stats: {sorted(CONDITIONAL - conditional)}. Remove the entry.")
+    sys.exit(1)
 
 if findings:
     print(f"FAIL: {len(findings)} probe(s) target a uwsgi stats port "
