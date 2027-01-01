@@ -1,0 +1,7 @@
+# The 2026.2 re-import of the charts from OpenStack-Helm renamed the annotations that restart a pod when its configuration
+# changes. A lost one would show only at a later upgrade, on pods that keep the old configuration.
+name: "A pod restarts when a ConfigMap or Secret of its chart changes"
+job: job-hooks
+order: 217
+run: |
+  python3 hack/validate-restart-hashes.py .
