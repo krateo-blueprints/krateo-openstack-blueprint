@@ -1060,6 +1060,11 @@ secrets:
     test: cinder-keystone-test
   oslo_db:
     admin: cinder-db-admin
+  # With krateo.ceph references, volume (and the Secret cinder-ceph-etc) are written by
+  # templates/secret-ceph-projections.yaml. The hash annotation of that template changes only with
+  # the references themselves. A new key restarts cinder-volume and cinder-backup through
+  # krateo.io/ceph-key-checksum, at the next reconcile after the Secret changed. New monitor
+  # addresses in cinder-ceph-etc restart nothing: restart the pods by hand.
   rbd:
     backup: cinder-backup-rbd-keyring
     volume: cinder-volume-rbd-keyring

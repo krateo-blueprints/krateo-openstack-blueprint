@@ -271,7 +271,7 @@ CHARTS = {
         "modes": {"deployment": {"krateo": {"storageBackend": "ceph-external"}},
                   "statefulset": {"krateo": {"storageBackend": "ceph-external"},
                                   "manifests": {"statefulset_volume": True}}},
-        "restart": ["Deployment/cinder-volume", "StatefulSet/cinder-volume"],
+        "restart": ["Deployment/cinder-backup", "Deployment/cinder-volume", "StatefulSet/cinder-volume"],
         "literals": {"conf.ceph.admin_keyring": "AQgateliteral==", "ceph_client.enable_external_ceph_backend": True,
                      "ceph_client.external_ceph.rbd_user_keyring": "AQgateliteral==",
                      "backup.external_ceph_rbd.enabled": True, "backup.external_ceph_rbd.admin_keyring": "AQgate=="},
