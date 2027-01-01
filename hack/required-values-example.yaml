@@ -4,7 +4,20 @@
 # A gate that renders every chart at its defaults would render the refusal and measure nothing else, so it passes these.
 # They are placeholders for a render, never for an install: no cluster has this class, and 192.0.2.0/24 is reserved for
 # documentation. hack/validate-required-values.py checks that each entry is still required and is enough.
+# swift also refuses to render without its two hash path secrets. The umbrella generates them, so these are the references it
+# passes: no value stands here that an install could copy.
 swift:
+  endpoints:
+    object_store:
+      auth:
+        hash_path_prefixFrom:
+          store: openstack-credentials
+          secret: openstack-credential-swift-hash-path-prefix
+          key: password
+        hash_path_suffixFrom:
+          store: openstack-credentials
+          secret: openstack-credential-swift-hash-path-suffix
+          key: password
   ring:
     shared_storage:
       storageClassName: example-rwx

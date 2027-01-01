@@ -30,8 +30,6 @@ users:
     cyborg: cyborg
   designate:
     designate: designate
-  designate-test:
-    designate: test
   freezer:
     freezer: freezer
   glance:

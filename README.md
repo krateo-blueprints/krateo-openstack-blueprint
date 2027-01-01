@@ -712,6 +712,25 @@ swift looked attractive — it is a component this blueprint provides — and mo
 PVC proved unprovisionable here. If you select swift, you select it because you want object
 storage.
 
+### swift's hash path secrets
+
+Swift mixes a secret prefix and suffix into the hash that decides where every account, container and object is stored. **They can
+never change once something is stored: everything stored before would answer 404.** The umbrella generates both when swift is
+selected, `openstack-credential-swift-hash-path-prefix` and `openstack-credential-swift-hash-path-suffix`, and swift reads them
+from the Secret `swift-conf`. Nothing rotates them: `rotate` does not know them, and a hand edit is reported on
+`status.credentialDrift` and reaches no running pod.
+
+- **Keep a copy of both Secrets outside the cluster.** They survive an upgrade and the removal of the Openstack resource, but not
+  the removal of the namespace, while the objects stay on the nodes' devices.
+- **Keep a backup of Keystone's database too** ("Scheduled MariaDB backups"). Swift stores everything under the id of its project,
+  and a new Keystone gives its projects new ids, so with the two Secrets alone nobody finds the objects again.
+- To go on with devices that already hold data, set the two values they were written with, as
+  `componentValues.swift.conf.swift.swift_hash_path_prefix` and `swift_hash_path_suffix`. A value set there wins. Anybody who can
+  read the Openstack resource can read it.
+- Each device keeps a fingerprint of its values in `.hash-path-id`. Swift's storage pods refuse to start on a device that holds
+  data and whose fingerprint does not match or is missing, and then change nothing on any device of that node. A device without
+  data, new or replaced, gets its fingerprint when all devices of the node passed.
+
 ## MariaDB and RabbitMQ need a default StorageClass
 
 From 0.3.36 both keep their data on a PersistentVolumeClaim, so the cluster needs a default
@@ -1761,6 +1780,10 @@ Two things are kept on purpose, so that a mistaken delete can be undone by insta
 
 Keep both or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
 encrypted with these keys, for example Barbican's secrets, cannot be read again.
+
+Swift's objects stay too, on the nodes' own devices, and even after the namespace is deleted. They can be read again only with the
+two Secrets described in "swift's hash path secrets" and the same project ids: keep a copy of the Secrets and a backup of
+Keystone's database outside the cluster.
 
 ## Editing or deleting a root Secret
 

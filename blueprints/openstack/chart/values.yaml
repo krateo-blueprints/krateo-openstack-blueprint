@@ -542,10 +542,13 @@ credentials:
       secret: openstack-credential-identity-user-cinder-service-user
       key: password
       path: endpoints.identity.auth.service.passwordFrom
+    # Retired in 0.4.0: the designate chart has no test pod, so nothing used this user. Kept, never removed: earlier
+    # installs hold this root. No component may list a retired item.
     - id: identity-user-designate-test
       secret: openstack-credential-identity-user-designate-test
       key: password
       path: endpoints.identity.auth.test.passwordFrom
+      retired: true
     - id: identity-user-glance-test
       secret: openstack-credential-identity-user-glance-test
       key: password
@@ -754,6 +757,18 @@ credentials:
       secret: openstack-credential-barbican-simple-crypto-kek
       key: password
       path: endpoints.key_manager.auth.simple_crypto_kekFrom
+    # swift's hash path prefix and suffix (0.4.0): they decide where every account, container and object is stored, and the
+    # chart published a placeholder for each. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing
+    # or deleting one of these roots makes everything stored before answer 404. Kept when the install is removed, like
+    # every root; the data stays on the nodes' devices. Selected with swift.
+    - id: swift-hash-path-prefix
+      secret: openstack-credential-swift-hash-path-prefix
+      key: password
+      path: endpoints.object_store.auth.hash_path_prefixFrom
+    - id: swift-hash-path-suffix
+      secret: openstack-credential-swift-hash-path-suffix
+      key: password
+      path: endpoints.object_store.auth.hash_path_suffixFrom
     # manila's service-instance SSH key (0.3.67, #228), replacing [generic] service_instance_password (published:
     # manila). A key pair, not a password: the stock manila-service-image has user manila with password manila
     # built in, so a generated password would lock manila out of its own share servers, while a key reaches a
@@ -1280,7 +1295,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-designate
-      - identity-user-designate-test
       - identity-user-designate
       - oslo-db-designate
       - oslo-messaging-designate
@@ -1630,6 +1644,8 @@ components:
     credentials:
       - identity-admin
       - memcache-swift
+      - swift-hash-path-prefix
+      - swift-hash-path-suffix
       - identity-user-swift
     deps:
       - keystone

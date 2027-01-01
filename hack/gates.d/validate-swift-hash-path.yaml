@@ -1,0 +1,7 @@
+# swift's hash path prefix and suffix decide where every object is stored: published or changed values cost the secrecy or the
+# data. The umbrella generates them, the chart refuses to render without them, and a device written with others is refused.
+name: "swift's hash path prefix and suffix are secrets that never change"
+job: capability-roles
+order: 496
+run: |
+  python3 hack/validate-swift-hash-path.py .

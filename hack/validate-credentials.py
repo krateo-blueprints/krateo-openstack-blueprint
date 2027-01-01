@@ -33,7 +33,8 @@ four things hold, and each is checked here:
      matches everywhere and proves nothing about THIS credential. Each projection (the admin openrc,
      the DB_CONNECTION, the RabbitMQ connection, rabbitmq's admin-user Secret) must also be an
      ExternalSecret reading the item's root through the store, with no Secret of that name (barbican's
-     KEK alone keeps a value the install set, see value_wins, so it is rendered here without one); and
+     KEK and swift's hash path prefix and suffix keep a value the install set, see value_wins, so they are rendered here
+     without one); and
      EVERY remoteRef of every ExternalSecret a consumer renders must read a known root.
   4. ROOTS ARE PERMANENT. Every root Secret name shipped in the latest release tag is still an item
      here (every item, `source: provided` included; no visible tag is a failure; hack/credential_roots.py). Renaming or removing one makes ESO generate a new password that no backend accepts
@@ -395,7 +396,7 @@ RULES["zaqar-signed-url-secret-key"] = {
 }
 # barbican's simple_crypto KEK (#319): 2026.1 has no default, so a barbican without one answers 500 on every secret store.
 # Server-side only, delivered as a drop-in holding the BASE64 of the generated 32 character root (a Fernet key).
-# value_wins: the one credential whose value in values beats the reference. It encrypts what barbican has stored, so replacing
+# value_wins: a credential whose value in values beats the reference. It encrypts what barbican has stored, so replacing
 # a KEK an install already set would make every stored secret unreadable. hack/validate-barbican-kek.py renders that case.
 RULES["barbican-simple-crypto-kek"] = {
     "value_wins": True,
@@ -406,6 +407,17 @@ RULES["barbican-simple-crypto-kek"] = {
     "dropin": lambda chart: ("barbican-simple-crypto-kek", "83-simple-crypto-kek.conf",
                              "[simple_crypto_plugin]\nkek = {{ .password | b64enc }}\n"),
 }
+# swift's hash path prefix and suffix (0.4.0): swift.conf is rendered whole, by an ExternalSecret or from values. value_wins: an
+# install that goes on with devices it already has must keep the values they were written with. hack/validate-swift-hash-path.py
+# renders the refusals and runs the check of the devices.
+for _part in ("prefix", "suffix"):
+    RULES["swift-hash-path-%s" % _part] = {
+        "value_wins": True,
+        "what": "is swift (its hash path %s)" % _part,
+        "consumes": lambda d, has: d == "swift",
+        "password_path": (lambda p: lambda chart: "conf.swift.swift_hash_path_%s" % p)(_part),
+        "projections": lambda chart, cv: ["swift-conf"],
+    }
 # manila's service-instance login (0.3.67): an SSH key pair replaces the published password (check 21). The sentinel
 # sits where the password did, so check 3 fails if the password survives the reference.
 RULES["manila-service-instance-ssh-key"] = {
@@ -493,6 +505,8 @@ for _cid, _u in IDUSER_BY_ITEM.items():
         "dropin_for": (lambda u: lambda chart: iduser_dropin(chart, u))(_u),
         "variants": (lambda u: lambda chart: [IDUSER_VARIANTS[(chart, u)]] if (chart, u) in IDUSER_VARIANTS else [])(_u),
     }
+# Retired in 0.4.0: the designate chart has no test pod, so it renders no Secret for this user. The item stays.
+RULES["identity-user-designate-test"] = {"retired": True}
 for _svc in MEMCACHE:
     RULES["memcache-%s" % _svc] = {
         "what": "is %s (its keystonemiddleware memcache secret key)" % _svc,
