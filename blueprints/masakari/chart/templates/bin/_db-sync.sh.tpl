@@ -15,15 +15,8 @@ limitations under the License.
 */}}
 
 set -ex
-COMMAND="${@:-start}"
 
-function start () {
-   exec masakari-instancemonitor --config-file /etc/masakari/masakarimonitors.conf \
-         --config-file /tmp/pod-shared/masakarimonitors.conf
-}
-
-function stop () {
-   kill -TERM 1
-}
-
-$COMMAND
+masakari-manage \
+  --config-file /etc/masakari/masakari.conf \
+  --config-dir /etc/masakari/masakari.conf.d \
+  db sync
