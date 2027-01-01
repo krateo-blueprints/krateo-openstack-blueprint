@@ -7,8 +7,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   images. Fresh installs only: updating an installed 0.3.x is not tested.
 - **Magnum:** with OpenStack 2026.2 Magnum has no cluster driver built in, so no cluster can be created with the default image.
   Magnum removed its Heat driver, and the Cluster API driver is a separate package the image does not contain. The API answers.
-  An image with a driver goes in `images.tags.magnum_api` and `magnum_conductor`, its settings in `conf.magnum.<section>`
-  (the default section is now `capi_helm`, the name that driver reads). The chart also sets `[keystone_auth]`.
+  So Magnum is not part of this release and cannot be ordered; it returns once it has created a cluster in a test. In the
+  chart the driver's settings are in `conf.magnum.capi_helm`, the name that driver reads, and `[keystone_auth]` is set.
 - **Ironic:** the API runs under uWSGI (four requests at a time, statistics on loopback). The cleaning network is configured by
   name. Real servers need `conf.ironic.service_catalog.endpoint_override`, an address of the Ironic API they can reach: without it
   the conductor warns, and an address that resolves only inside the cluster is refused. The deploy agent's image is the 2026.2 one.

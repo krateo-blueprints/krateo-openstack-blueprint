@@ -1340,6 +1340,10 @@ components:
 
   - name: magnum
     kind: Magnum
+    ## Not orderable: no profile selects it, an `enabled` that lists it is refused with this text (osh.selected), and a
+    ## release does not publish its chart (hack/publish-charts.sh). Its chart and its wiring here stay and are checked.
+    ## Remove this line once Magnum has created a cluster in a test.
+    withheld: "Magnum is not part of this release: the OpenStack 2026.2 image has no cluster driver, so it cannot create a cluster. It returns once it has created one in a test"
     rabbitmqVhost: magnum
     credentials:
       - identity-admin

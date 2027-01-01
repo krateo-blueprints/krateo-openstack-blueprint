@@ -59,7 +59,7 @@ HELPERS = os.path.join(ROOT, "blueprints", "openstack", "chart", "templates", "_
 
 
 
-def render_probe(values):
+def render_probe(values, orderable=False, errors=None):
     """(selected, provided) as osh.selected and osh.providedCapabilities return them for `values`,
     rendered, not inferred from text. None when the umbrella does not render."""
     tmp = tempfile.mkdtemp()
@@ -70,6 +70,10 @@ def render_probe(values):
             f = os.path.join(dst, name)
             body = open(f).read()
             open(f, "w").write(body.replace(pat, rep))
+        if orderable:   # the control: the same chart without the components' `withheld`
+            f = os.path.join(dst, "values.yaml")
+            body = open(f).read()
+            open(f, "w").write("".join(x for x in body.splitlines(True) if not x.startswith("    withheld: ")))
         tk = os.path.join(ROOT, "charts", "helm-toolkit")
         if os.path.isdir(tk):
             os.makedirs(os.path.join(dst, "charts"), exist_ok=True)
@@ -82,6 +86,9 @@ def render_probe(values):
         open(vf, "w").write(yaml.safe_dump(values))
         p = subprocess.run(["helm", "template", "gate", dst, "-f", vf], capture_output=True, text=True)
         if p.returncode:
+            if errors is not None:
+                errors.append(p.stderr)
+                return None
             print(f"  (render with {values} failed: {p.stderr.strip()[:300]})")
             return None
         sel = prov = None
@@ -191,6 +198,27 @@ def main():
     if not block:
         problems.append("no component requires block-storage alone, so storage.backend selects nothing and the "
                         "positive control proves nothing")
+    # A `withheld` component (Magnum) is in no profile, and an order that lists it is refused with its own text. Control:
+    # without `withheld` the same order renders and selects it, so the refusal comes from that line and nothing else.
+    for c in comps:
+        if "withheld" not in c:
+            continue
+        name = c["name"]
+        for profile in ("full", "full-strict"):
+            got = selection_for_profile(profile)
+            if got is None or name in got:
+                problems.append(f"{name} is withheld, and profile={profile} selects it or does not render")
+        err = []
+        if render_probe({"enabled": [name]}, errors=err) is not None:
+            problems.append(f"{name} is withheld, and enabled [{name}] renders")
+        elif not c["withheld"] or c["withheld"] not in " ".join(err):
+            problems.append(f"{name}: enabled [{name}] is refused, but not with its text: {err[0].strip()[-300:]}")
+        free = render_probe({"enabled": [name]}, orderable=True)
+        if free is None or name not in free[0]:
+            problems.append(f"control: {name} is not selected either without `withheld`, so its refusal proves nothing")
+        users = [d["name"] for d in comps if name in (d.get("deps") or [])]
+        if users:
+            problems.append(f"{name} is withheld, and {users} depend on it")
     controls = 0
     for b in others:
         r = render_probe({"profile": "full-strict", "storage": storage_values(b)})

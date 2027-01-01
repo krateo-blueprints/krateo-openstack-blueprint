@@ -13,8 +13,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   (`[action_std_http] denied_cidrs`), gives up after 60 s unless the workflow says otherwise, and refuses answers above 5 MiB. Lists
   return at most 1000 entries at a time, and requests in XML are refused.
 - **Workflows that pass the user's token on stop working:** `$.openstack.auth_token`, `$.openstack.target_auth_token` and
-  `$.openstack.service_catalog` are `***` in every expression now. Use Mistral's OpenStack actions, which act as the user
-  by themselves.
+  `$.openstack.service_catalog` are `***` in every expression now.
 - **Cron triggers:** the API still starts them by default, which upstream has deprecated and will remove in its next cycle. Switch
   `manifests.deployment_periodic` on to be ready for that.
 - **What Heat users notice:** the support for the service Vitrage is gone; a stack with `OS::Vitrage::Template` creates nothing there.

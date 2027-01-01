@@ -28,6 +28,14 @@ if [ -z "${CHART_PUSH:-}" ] || [ ! -f "${CHART_PUSH}" ]; then
   exit 1
 fi
 
+# A component the umbrella withholds (components[].withheld: no order may select it) is not published either: as a chart
+# of its own it could still be ordered from the Marketplace. Taken out of this throwaway checkout, so that every loop
+# below leaves it out.
+for w in $(awk '/^[A-Za-z]/{c=($1=="components:")} c&&/^  - name: /{n=$3} c&&/^    withheld: /{print n}' blueprints/openstack/chart/values.yaml); do
+  echo "not published, withheld by the umbrella: $w"
+  rm -rf "blueprints/${w:?}"
+done
+
 # Stamp every standalone CompositionDefinition too. These sit at
 # blueprints/<component>/compositiondefinition.yaml (one level ABOVE the chart dir),
 # so the per-chart loop below never touches them — which is how all 32 drifted to a

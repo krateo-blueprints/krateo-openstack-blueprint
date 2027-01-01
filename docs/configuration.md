@@ -196,7 +196,7 @@ the component chart's default, which the umbrella takes from the charts (`files/
 
 - users can make a trust. `componentValues.keystone.conf.policy` must set `identity:create_trust` to `"!"` (nobody), always:
   a trust does not end by itself. **The limit and Heat exclude each other**: Heat makes a trust for every stack, so an order
-  that selects heat is refused. Magnum (a cluster), Mistral (a trigger) and Aodh (a `trust+` action) cannot make theirs
+  that selects heat is refused. Mistral (a trigger) and Aodh (a `trust+` action) cannot make theirs
   either;
 - members can make other credentials that outlive a sign-in. Either `componentValues.keystone.oidc.memberLastingCredentials` is
   `false` (administrators still can, and the ConfigMap below then says so), or `conf.policy` sets
@@ -496,8 +496,8 @@ Notable per-component fields:
 
     **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
     trust. Heat creates one in the person's name for every stack: with trusts refused, creating a stack
-    failed with HTTP 500 (tested on kind). In the upstream source Magnum (a cluster), Mistral (a trigger)
-    and Aodh (an alarm with a `trust+` action) create trusts too. An install without these services can set
+    failed with HTTP 500 (tested on kind). In the upstream source Mistral (a trigger)
+    and Aodh (an alarm with a `trust+` action) create trusts too, and so does Magnum (a cluster), which is not part of this release. An install without these services can set
     `"identity:create_trust": "!"` in `conf.policy`, which refuses trusts to everybody. `accessEndLimitSeconds` requires
     that, and accepts `false` here in place of `"!"` for the other rules.
 - **horizon**

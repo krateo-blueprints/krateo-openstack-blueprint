@@ -1101,6 +1101,10 @@ true
     {{- if and $c.monitoring (has $c.name $enabled) -}}
       {{- fail (printf "enabled lists %s, which is selected by the `monitoring` value alone: set monitoring.enabled: true instead (README \"Monitoring\")" $c.name) -}}
     {{- end -}}
+    {{- /* A `withheld` component is in no release: its text says why. */ -}}
+    {{- if and $c.withheld (has $c.name $enabled) -}}
+      {{- fail (printf "enabled lists %s, which cannot be ordered. %s. Remove it from enabled." $c.name $c.withheld) -}}
+    {{- end -}}
   {{- end -}}
   {{- range $e := $enabled -}}{{- $_ := set $sel $e true -}}{{- end -}}
   {{/* expand deps; iterate past the max graph depth so the closure is complete */}}
@@ -1150,7 +1154,7 @@ true
          and on 0.3.x the version number cannot signal it. `full-strict` is discoverable, says
          what it means, and leaves anyone who HAS provisioned a PXE interface, an lb-mgmt-net or
          an RWX StorageClass exactly where they were. */}}
-    {{- if and (not $c.monitoring)
+    {{- if and (not $c.monitoring) (not $c.withheld)
                (or (eq $top.Values.profile "full")
                    (and (eq $top.Values.profile "full-strict") (not $unmet))
                    (eq $c.tier "identity")) -}}

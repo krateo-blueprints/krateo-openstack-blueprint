@@ -11,7 +11,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   `endpoints.oslo_db_cell1`. The old `endpoints.oslo_db_api` is refused.
 - **When a node dies, Kubernetes does not replace the pods of a StatefulSet by itself.** That now concerns `cinder-volume`,
   `manila-share` and the other Manila services, Nova's scheduler and conductor, `heat-engine`, Neutron's RPC server, CloudKitty's
-  processor, Watcher's applier, Masakari's engine, and the conductors of Cyborg, Ironic, Magnum and Tacker. Running machines go on. Make
+  processor, Watcher's applier, Masakari's engine, and the conductors of Cyborg, Ironic and Tacker. Running machines go on. Make
   sure that the node is really off, then run
   `kubectl taint nodes <node> node.kubernetes.io/out-of-service=nodeshutdown:NoExecute`, or delete the node if it never comes
   back. The entry for Cinder and Manila has the steps and what must never be done there.
@@ -22,7 +22,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   first owner are billed to nobody.
 - **Horizon** applies OpenStack's new default roles, and uses the project's token on the Identity pages. This concerns people who
   manage a domain and are not cloud administrators.
-- **Magnum** answers, but the 2026.2 image has no cluster driver, so no cluster can be created with it.
+- **Magnum is not part of this release.** The 2026.2 image has no cluster driver, so Magnum cannot create a cluster. No profile
+  selects it, an order that lists it in `enabled` is refused with that reason, and its chart is not published. It returns once it has
+  created a cluster in a test. The chart's work for 2026.2 stays in the repository and is checked by the gates.
 - **A TLS switch encrypts the connection or is refused.** In Blazar, Freezer, Tacker, Trove and Zaqar `tls.oslo_db` mounted the
   certificate and left the database connection without TLS; now the address carries the TLS options, as in the others. CloudKitty refuses
   the switch. `tls.oslo_messaging` is refused where the service sends no messages, and elsewhere unless the message library's own

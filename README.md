@@ -436,7 +436,9 @@ kubectl apply -f "$OS"
 ```
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
-brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+brings up **all 35 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+Magnum is not part of this release: its OpenStack 2026.2 image cannot create a cluster. An order that lists it is refused, and it
+returns once it has created a cluster in a test.
 The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
 ["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
@@ -490,7 +492,7 @@ default `none` that is all five:
 
 ```yaml
 spec:
-  profile: full-strict   # 31 components, none of which needs provisioning you must do yourself
+  profile: full-strict   # 30 components, none of which needs provisioning you must do yourself
 ```
 
 It needs all four node labels, like `profile: full`: neutron's L3, DHCP and metadata agents are scheduled by
@@ -514,7 +516,7 @@ But on a cluster where Ceph, the PXE NIC, `lb-mgmt-net` and an RWX StorageClass 
 those same components install and their APIs answer (a load balancer needs more than that, see "Octavia: what a load
 balancer needs"), and dropping them out of `profile: full` would take
 components away from an install that has them — a behaviour change arriving through a version
-bump, which is the one thing a blueprint must not do. So `full` keeps all 36 and `full-strict` is
+bump, which is the one thing a blueprint must not do. So `full` keeps all 35 and `full-strict` is
 the opt-in. (cinder joined the list in 0.3.43, which is why the notice above names the one
 behaviour change `full-strict` itself carries: a cinder that could not start is removed.)
 

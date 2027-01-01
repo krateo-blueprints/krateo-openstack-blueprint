@@ -66,7 +66,7 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Barbican` | Key manager | compute |
 | `Designate` | DNS service | compute |
 | `Octavia` | Load balancing (LBaaS) | compute |
-| `Magnum` | Container clusters: the API only, see the note below the table | compute |
+| `Magnum` | Container clusters: not part of this release, see the note below the table | compute |
 | `Manila` | Shared filesystems | compute |
 | `Mistral` | Workflow service | compute |
 | `Ceilometer` | Telemetry collection | compute |
@@ -86,9 +86,9 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Swift` | Object storage | compute |
 | `Openstack` | Orchestrator (sequences the above) | umbrella |
 
-With OpenStack 2026.2 Magnum has no cluster driver built in: the API answers, but no cluster can be created with the
-default image. An image with a driver goes in `componentValues.magnum.images.tags.magnum_api` and `magnum_conductor`,
-the driver's settings in `componentValues.magnum.conf.magnum.<section>`.
+Magnum is not part of this release: with OpenStack 2026.2 its image has no cluster driver, so it cannot create a cluster.
+No profile selects it, an order that lists it in `enabled` is refused, and its chart is not published. It returns once it
+has created a cluster in a test. Its chart stays in this repository.
 
 Each component Composition's `spec` is the curated chart values for that component (see
 [configuration](./configuration.md#componentvaluesname--per-component-overrides) for the
