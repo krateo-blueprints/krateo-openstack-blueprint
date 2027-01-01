@@ -31,6 +31,9 @@ import sys
 import tempfile
 import warnings
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import gate_values  # noqa: E402
+
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 TOOLKIT = ROOT / "charts/helm-toolkit"
 
@@ -47,7 +50,8 @@ def render(chart: pathlib.Path) -> str:
         out = subprocess.run(
             # kubeVersion is constrained in these charts; without --kube-version helm renders
             # nothing and a gate over an empty document set passes everything.
-            ["helm", "template", "gate", str(work), "--kube-version", "1.36.0"],
+            # gate_values: cinder renders a refusal without what the umbrella delivers it.
+            ["helm", "template", "gate", str(work), "--kube-version", "1.36.0", *gate_values.helm_args(work)],
             capture_output=True, text=True,
         )
         if out.returncode != 0:

@@ -260,7 +260,8 @@
                         "required": [
                           "service",
                           "region"
-                        ]
+                        ],
+                        "x-kubernetes-preserve-unknown-fields": true
                       }
                     }
                   },

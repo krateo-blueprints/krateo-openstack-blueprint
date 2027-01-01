@@ -15,9 +15,7 @@ limitations under the License.
 {{- if .Values.manifests.job_storage_init }}
 {{- $envAll := . }}
 {{- $etcSources := .Values.pod.etcSources.cloudkitty_storage_init }}
-{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "cloudkitty.transport_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
-{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "cloudkitty.identity_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "cloudkitty.db_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "cloudkitty-storage-init" }}

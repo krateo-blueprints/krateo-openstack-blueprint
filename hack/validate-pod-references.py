@@ -311,7 +311,9 @@ def nested_in_read_only(pod, container, mount):
             if o.get("name") != v.get("name") or o.get("subPath"):
                 continue
             folder = o["mountPath"].rstrip("/") + "/"
-            if mount.get("mountPath", "").startswith(folder) and mount["mountPath"][len(folder):] not in files:
+            # The folder's own mount is not inside it, with or without a slash at the end.
+            inside = mount.get("mountPath", "").rstrip("/")
+            if inside.startswith(folder) and inside[len(folder):] not in files:
                 return folder
     return None
 

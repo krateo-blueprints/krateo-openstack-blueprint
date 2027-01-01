@@ -48,27 +48,6 @@ builds:
     replaces: quay.io/airshipit/masakari:2026.1-ubuntu_noble-20261117
     target: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261124
     issue: 463
-  - name: cloudkitty
-    dockerfiles:
-      repository: https://opendev.org/openstack/openstack-helm-images
-      commit: 1eb5ce15d6f3aac9760b043d6031191ba67904c5
-    dockerfile: cloudkitty/Dockerfile
-    base:
-      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8a11f6e16c5bd7fb447bb68f608a2ae99bb92e2dab6434d2cf5d63a8c10b71f6
-      BASE_RUNTIME: quay.io/airshipit/base@sha256:05bef36c1dfe35be8a51ffc0420775fb48dfed7efdc95422d7c10c90b1d3d7b6
-    source:
-      repository_arg: CLOUDKITTY_REPO
-      repository: https://opendev.org/openstack/cloudkitty
-      branch_arg: CLOUDKITTY_REF
-      branch: stable/2026.1
-      commit: 3e1102ead9551bbc8a68567fa19a6adc572b58ac
-    packages:
-      - keystonemiddleware[memcache_encryption]
-    provides:
-      - cryptography
-    replaces: quay.io/airshipit/cloudkitty:2026.1-ubuntu_noble-20261117
-    target: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261124
-    issue: 463
   - name: ceilometer
     dockerfiles:
       repository: https://opendev.org/openstack/openstack-helm-images
@@ -237,27 +216,6 @@ builds:
       - cryptography
     replaces: quay.io/airshipit/masakari:2026.1-ubuntu_noble-20261228
     target: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261229
-    issue: 617
-  - name: cloudkitty
-    dockerfiles:
-      repository: https://opendev.org/openstack/openstack-helm-images
-      commit: d85475216b243a50cad3bb77043be0e24a069fa0
-    dockerfile: cloudkitty/Dockerfile
-    base:
-      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:8175b0b9c73d42b4f7cd0f3745fa35841f89966e1fb227d9e16cfccd896f0b9a
-      BASE_RUNTIME: quay.io/airshipit/base@sha256:d6b521a2ab521d757d4f136301527d8c03b2b20b251c1ba1e3a6e1df0bfd04a0
-    source:
-      repository_arg: CLOUDKITTY_REPO
-      repository: https://opendev.org/openstack/cloudkitty
-      branch_arg: CLOUDKITTY_REF
-      branch: stable/2026.1
-      commit: 3e1102ead9551bbc8a68567fa19a6adc572b58ac
-    packages:
-      - keystonemiddleware[memcache_encryption]
-    provides:
-      - cryptography
-    replaces: quay.io/airshipit/cloudkitty:2026.1-ubuntu_noble-20261228
-    target: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
     issue: 617
   - name: ceilometer
     dockerfiles:

@@ -165,6 +165,10 @@
         "pdb_api": {
           "type": "boolean"
         },
+        "pdb_novncproxy": {
+          "type": "boolean",
+          "title": "pdb_novncproxy"
+        },
         "network_policy": {
           "type": "boolean"
         },
@@ -248,6 +252,12 @@
       "type": "object",
       "title": "network_policy",
       "description": "Deep-merged into the chart's `network_policy` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
+    "identity": {
+      "type": "object",
+      "title": "identity",
+      "description": "Deep-merged into the chart's `identity` values.",
       "x-kubernetes-preserve-unknown-fields": true
     },
     "krateo": {

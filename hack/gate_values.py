@@ -154,6 +154,28 @@ def values_for(component, root=ROOT):
     return d
 
 
+# What a workload that is off by default needs beside its own switch. mariadb's backup refuses to render without its scripts and
+# its claim: without them no run could work.
+WORKLOAD_NEEDS = {"mariadb": {"conf": {"backup": {"enabled": True}}, "volume": {"backup": {"enabled": True}},
+                              "manifests": {"pvc_backup": True}}}
+
+
+def every_workload(component, on):
+    """The values that switch on every workload in `on` ({manifests switch: True})."""
+    needs = WORKLOAD_NEEDS.get(component) or {}
+    return dict(needs, manifests=dict(needs.get("manifests") or {}, **on))
+
+
+def switch_args(switches):
+    """helm's arguments that switch on each of `switches` ({manifests}), with the reference the rally test pod needs: without a
+    password of its own a chart refuses that pod."""
+    out = [x for k in switches for x in ("--set", "manifests.%s=true" % k)]
+    if "pod_rally_test" in switches:
+        for k, v in (("store", "gate"), ("secret", "gate-test-user"), ("key", "password")):
+            out += ["--set", "endpoints.identity.auth.test.passwordFrom.%s=%s" % (k, v)]
+    return out
+
+
 def component_of(chart_dir):
     with open(os.path.join(str(chart_dir), "Chart.yaml")) as f:
         return (yaml.safe_load(f) or {}).get("name") or os.path.basename(os.path.dirname(os.path.abspath(str(chart_dir))))

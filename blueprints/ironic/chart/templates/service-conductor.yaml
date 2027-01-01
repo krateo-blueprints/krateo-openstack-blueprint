@@ -17,7 +17,9 @@ The governing service shares manifests.statefulset_conductor rather than
 carrying its own key: a StatefulSet whose serviceName names a service that
 does not exist has no per-ordinal DNS, so the two are never useful apart.
 */}}
-{{- if .Values.manifests.statefulset_conductor }}
+{{- /* Krateo (#200): not for pods on the host network. Their address is the node's, and the cluster's DNS would then give the node
+       this Service's name. Nothing uses the per-pod names: the conductor is reached over RabbitMQ and the provisioning network. */}}
+{{- if and .Values.manifests.statefulset_conductor (not .Values.pod.useHostNetwork.conductor) }}
 {{- $envAll := . }}
 ---
 apiVersion: v1

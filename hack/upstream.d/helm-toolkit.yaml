@@ -9,6 +9,5 @@ basis: merged
 transition:
   - helm-toolkit.manifests.ingress
   - helm-toolkit.manifests.service_ingress
-  - helm-toolkit.manifests.secret_ingress_tls
   - helm-toolkit.manifests.job_image_repo_sync
   - helm-toolkit.scripts.image_repo_sync

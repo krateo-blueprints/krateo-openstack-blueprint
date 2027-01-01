@@ -95,8 +95,8 @@ with tempfile.TemporaryDirectory() as td:
             check(r.returncode != 0 and key in r.stderr, f"{key}: {value!r} is refused")
 
     values = (chart / "values.yaml").read_text()
-    faults = (("OPTIONS cut out", r"\\n\s*'OPTIONS': \{\\n\s*'connect_timeout'.*?\\n\s*\},"),
-              ("dead_timeout cut out", r"\\n\s*'dead_timeout': \{\{.*?\}\},"))
+    faults = (("OPTIONS cut out", r"\n\s*'OPTIONS': \{\n\s*'connect_timeout'.*?\n\s*\},"),
+              ("dead_timeout cut out", r"\n\s*'dead_timeout': \{\{.*?\}\},"))
     for name, pattern in faults:
         faulty, n = re.subn(pattern, "", values, flags=re.S)
         if n != 1:

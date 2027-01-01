@@ -92,6 +92,8 @@ charts:
     readers:
       - ironic-api
       - ironic-conductor
+      # 2026.2, ironic/command/novncproxy.py: with [DEFAULT] use_rpc_for_database it reads the node from the conductor over RPC
+      - ironic-novncproxy
   keystone:
     readers:
       - keystone-api

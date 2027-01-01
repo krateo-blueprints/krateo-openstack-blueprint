@@ -228,6 +228,12 @@
       "title": "extraObjects",
       "description": "Deep-merged into the chart's `extraObjects` values."
     },
+    "jobs": {
+      "type": "object",
+      "title": "jobs",
+      "description": "Deep-merged into the chart's `jobs` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
     "krateo": {
       "type": "object",
       "title": "Krateo blueprint controls",

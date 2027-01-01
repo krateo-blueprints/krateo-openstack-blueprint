@@ -274,6 +274,12 @@
         }
       }
     },
+    "volume_staging": {
+      "type": "object",
+      "title": "volume_staging",
+      "description": "Deep-merged into the chart's `volume_staging` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
     "krateo": {
       "type": "object",
       "title": "Krateo blueprint controls",

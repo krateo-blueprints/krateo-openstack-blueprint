@@ -1687,8 +1687,8 @@ components:
 #     nothing, because every chart's own default already lists the one host. A component whose componentValues set a
 #     different count is refused: a transport URL that lists fewer hosts than the cluster has leaves the missing nodes'
 #     loss unrecoverable for that client.
-#   messagingByService: the components whose charts build a transport URL from the Service name instead (watcher, through
-#     helm-toolkit authenticated_endpoint_uri_lookup). The rabbitmq Service is headless, so its DNS name answers every
+#   messagingByService: the components whose charts build a transport URL from the Service name instead (through
+#     helm-toolkit authenticated_endpoint_uri_lookup; none since OpenStack 2026.2). The rabbitmq Service is headless, so its DNS name answers every
 #     ready node; these need nothing passed.
 #   messagingStatefulset: the rabbitmq chart's StatefulSet name (global.subchart_release_name, so not the release name).
 #   cache: the components whose charts build a memcache server list (helm-toolkit host_and_port_endpoint_uri_lookup of
@@ -1766,8 +1766,8 @@ haTopology:
     - placement
     - tacker
     - trove
-  messagingByService:
     - watcher
+  messagingByService: []
   cacheStatefulset: memcached-ha
   cacheDiscovery: memcached-discovery
   cacheReplicas: 3

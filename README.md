@@ -1074,7 +1074,7 @@ spec:
           health_manager:
             controller_ip_port_list: 172.31.0.11:5555,172.31.0.12:5555
       pod:
-        mounts:
+        mounts:                    # only the platform may set pod.mounts
           octavia_worker:          # the same under octavia_housekeeping and octavia_health_manager
             octavia_worker:
               volumeMounts:

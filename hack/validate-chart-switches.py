@@ -41,7 +41,8 @@ import umbrella_spec  # noqa: E402
 
 # Not component charts: the umbrella renders no pod, and the other one is not OpenStack-Helm's.
 OTHER = {"openstack", "openstack-monitoring"}
-URL = re.compile(r"mysql\+pymysql://[^\s\"'<>]+")
+# A URL of an ExternalSecret has the password as an action, {{ .pw_x | urlquery }}, with spaces in it.
+URL = re.compile(r"mysql\+pymysql://(?:\{\{[^{}]*\}\}|[^\s\"'<>])+")
 ISSUER = {"host_fqdn_override": {"default": {"tls": {"issuerRef": {"name": "gate-issuer", "kind": "ClusterIssuer"}}}}}
 
 

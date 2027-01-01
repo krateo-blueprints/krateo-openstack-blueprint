@@ -92,6 +92,13 @@ exceptions:
     reason: >-
       Off by default. masakari-processmonitor is a check loop over host processes that calls the
       masakari API only on a failure; no endpoint, socket or persistent connection.
+  - chart: mistral
+    workload: Deployment/mistral-periodic
+    container: mistral-periodic
+    reason: >-
+      Off by default. mistral-server --server periodic runs one timer that reads the due cron triggers from the database
+      (mistral/services/periodic_server.py and periodic.py, 2026.2). It has no RPC server, no listener and no heartbeat, and it
+      calls the engine only when a trigger is due, so no connection tells a working one from a stuck one.
   - chart: neutron
     workload: DaemonSet/neutron-netns-cleanup-cron-default
     container: neutron-netns-cleanup-cron
@@ -106,3 +113,9 @@ exceptions:
       Periodic database cleanup and certificate rotation threads (octavia/cmd/house_keeping.py)
       with no RPC server, no listener, no socket and no heartbeat; its only connections are pooled
       database ones that idle out.
+  - chart: skyline
+    workload: Deployment/skyline
+    container: catalog-refresh
+    reason: >-
+      A shell loop that reads Keystone's catalog and sleeps. It serves nothing: when a run fails, its log says so and nginx, which
+      has a probe of its own, goes on with the last configuration. Not ready here would take a working dashboard out of its Service.

@@ -243,7 +243,7 @@ def main():
             on = {k: True for k, x in man.items() if x is False and (k.startswith(("daemonset_", "deployment_",
                                                                                     "statefulset_", "cron_", "job_"))
                                                                     or k.endswith("_monitor"))}
-            modes = [("", {}), (" (every workload on)", {"manifests": on})]
+            modes = [("", {}), (" (every workload on)", gate_values.every_workload(d, on))]
             w = stage(os.path.join(BP, d, "chart"), tmp, d)
             seen = set()
             for label, vals in modes:

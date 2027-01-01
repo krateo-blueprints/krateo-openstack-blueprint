@@ -110,13 +110,13 @@ def main() -> int:
                 continue
             switches = off_switches(chart)
             if switches:
-                every = [x for k in switches for x in ("--set", f"manifests.{k}=true")]
+                every = job_hooks.gate_values.switch_args(switches)
                 try:
                     measure(every)
                 except Exception:
                     for k in switches:
                         try:
-                            measure(["--set", f"manifests.{k}=true"])
+                            measure(job_hooks.gate_values.switch_args([k]))
                         except Exception as e:
                             first = str(e).strip().splitlines()[0][:160] if str(e).strip() else "?"
                             unmeasured.append(f"{component}: manifests.{k} -- {first}")

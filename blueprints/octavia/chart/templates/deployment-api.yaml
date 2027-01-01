@@ -49,7 +49,6 @@ httpGet:
 {{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-persistence-db-conn")) }}
 {{- end }}
 {{- $mounts_octavia_api_init = dict "envAll" $envAll "component" "api" "mounts" $mounts_octavia_api_init "volume" "octavia-etc-snippets" "mountPath" "/etc/octavia/octavia.conf.d/" "files" (list "database.conf" "task_flow.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_octavia_api_init }}
-{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "octavia.transport_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "octavia.identity_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "octavia.db_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
@@ -57,6 +56,9 @@ httpGet:
 {{- /* The admin password as a drop-in (#228); oslo.config reads octavia.conf.d after octavia.conf. */}}
 {{- $etcSources = append ($etcSources | default list) (dict "secret" (dict "name" "octavia-admin-password-etc")) }}
 {{- end }}
+{{- /* Krateo (#228): octavia-driver-agent never uses RabbitMQ, so its folder leaves that password out. */}}
+{{- $driverAgentEtcSources := $etcSources }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "octavia.transport_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -164,7 +166,7 @@ spec:
               mountPath: /etc/octavia/octavia.conf
               subPath: octavia.conf
               readOnly: true
-            - name: octavia-etc-snippets
+            - name: octavia-driver-agent-etc-snippets
               mountPath: /etc/octavia/octavia.conf.d/
               readOnly: true
             {{- if .Values.conf.octavia.DEFAULT.log_config_append }}
@@ -196,6 +198,14 @@ spec:
           secret:
             secretName: octavia-etc
             defaultMode: 0444
+        - name: octavia-driver-agent-etc-snippets
+{{- if $driverAgentEtcSources }}
+          projected:
+            sources:
+{{ toYaml $driverAgentEtcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: octavia-etc-snippets
 {{- if $etcSources }}
           projected:

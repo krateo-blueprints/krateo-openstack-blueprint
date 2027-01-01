@@ -261,6 +261,12 @@
       "title": "extraObjects",
       "description": "Deep-merged into the chart's `extraObjects` values."
     },
+    "tls": {
+      "type": "object",
+      "title": "tls",
+      "description": "Deep-merged into the chart's `tls` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
     "krateo": {
       "type": "object",
       "title": "Krateo blueprint controls",

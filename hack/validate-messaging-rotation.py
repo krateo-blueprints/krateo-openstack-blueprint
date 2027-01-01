@@ -488,8 +488,8 @@ def part1(tmp, w=None, only=None):
     halves += [
         ("js1", sts_key, lambda o: o["spec"].update(updateStrategy={"type": "OnDelete"}), "updateStrategy OnDelete"),
         ("js2", sts_key, lambda o: (o["spec"].update(updateStrategy={"type": "RollingUpdate",
-                                                                     "rollingUpdate": {"partition": 2}}),
-                                    o["status"].update(updatedReplicas=1)), "partition 2"),
+                                                                     "rollingUpdate": {"partition": 2}}, replicas=3),
+                                    o["status"].update(replicas=3, readyReplicas=3, updatedReplicas=1)), "partition 2"),
         ("js3", sts_key, lambda o: o["status"].update(updateRevision="r3"), "update revision"),
         ("js4", sts_key, lambda o: o["status"].update(readyReplicas=0), "pods ready"),
         ("jds1", ds_key, lambda o: o["spec"].update(updateStrategy={"type": "OnDelete"}), "updateStrategy OnDelete"),

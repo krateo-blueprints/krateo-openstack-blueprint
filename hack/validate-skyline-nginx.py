@@ -295,6 +295,9 @@ def check_nginx(ng, script, tmp, fails, label=""):
     d = tempfile.mkdtemp(dir=tmp)
     static = os.path.join(d, "static")
     os.makedirs(static)
+    # Started by root, nginx runs its workers as another user, who must be able to enter these folders.
+    for p in (tmp, d, static):
+        os.chmod(p, 0o755)
     write(static, "index.html", "the start page\n")
     echo = http.server.HTTPServer(("127.0.0.1", 0), Echo)
     threading.Thread(target=echo.serve_forever, daemon=True).start()

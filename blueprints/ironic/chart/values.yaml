@@ -810,7 +810,8 @@ pod:
   replicas:
     api: 2
     conductor: 1
-    novncproxy: 1
+    # Each proxy finds the node and checks its token in the database, so any of them can answer.
+    novncproxy: 2
   lifecycle:
     upgrades:
       deployments:
@@ -826,7 +827,7 @@ pod:
       api:
         min_available: 1
       novncproxy:
-        min_available: 0
+        min_available: 1
     termination_grace_period:
       api:
         timeout: 30
@@ -966,6 +967,7 @@ manifests:
   job_manage_cleaning_network: true
   job_rabbit_init: true
   pdb_api: true
+  pdb_novncproxy: true
   network_policy: false
   secret_db: true
   secret_keystone: true

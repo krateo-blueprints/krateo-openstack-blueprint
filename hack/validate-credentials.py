@@ -418,6 +418,10 @@ for _part in ("prefix", "suffix"):
         "consumes": lambda d, has: d == "swift",
         "password_path": (lambda p: lambda chart: "conf.swift.swift_hash_path_%s" % p)(_part),
         "projections": lambda chart, cv: ["swift-conf"],
+        # the chart requires both references, so gate_values fills in the one a render leaves out. Name another root there:
+        # what the check asks is whether a changed reference restarts the readers.
+        "without": (lambda p: lambda chart: nested("endpoints.object_store.auth.hash_path_%sFrom.secret" % p,
+                                                   "gate-another-root"))(_part),
     }
 # manila's service-instance login (0.3.67): an SSH key pair replaces the published password (check 21). The sentinel
 # sits where the password did, so check 3 fails if the password survives the reference.
@@ -465,6 +469,9 @@ def test_user_with_pod(chart):
     return os.path.exists(f) and "manifests.pod_rally_test" in open(f).read()
 
 
+TEST_PASSWORD = "GateTestPod7f3c"
+
+
 def iduser_dropin(chart, u):
     """The drop-in that delivers user u's password to chart's main config: a dedicated one (IDUSER_DROPINS),
     or the chart's single identity drop-in (slice 2b: the chart lists its entries in
@@ -501,7 +508,10 @@ for _cid, _u in IDUSER_BY_ITEM.items():
                           % IDUSERS[u].get(chart, "gate_unmapped"))(_u),
         "projections": lambda chart, cv: [],
         "carriers": True,
-        "enable": (lambda u: lambda chart: {"manifests": {"pod_rally_test": True}}
+        # a password of its own: with the published one the chart refuses the test pod, and the renders that leave one
+        # reference out, or take every password from values, would measure only that refusal
+        "enable": (lambda u: lambda chart: {"manifests": {"pod_rally_test": True},
+                                            "endpoints": {"identity": {"auth": {"test": {"password": TEST_PASSWORD}}}}}
                    if IDUSERS[u].get(chart) == "test" and test_user_with_pod(chart) else {})(_u),
         "dropin_for": (lambda u: lambda chart: iduser_dropin(chart, u))(_u),
         "variants": (lambda u: lambda chart: [IDUSER_VARIANTS[(chart, u)]] if (chart, u) in IDUSER_VARIANTS else [])(_u),
@@ -626,7 +636,7 @@ def all_workloads(chart):
     man = (yaml.safe_load(open(os.path.join(BP, chart, "chart", "values.yaml"))) or {}).get("manifests") or {}
     on = {k: True for k, v in man.items() if v is False and (k.startswith(("daemonset_", "deployment_", "statefulset_",
                                                                              "cron_", "job_")) or k.endswith("_monitor"))}
-    return {"manifests": on} if on else None
+    return gate_values.every_workload(chart, on) if on else None
 
 
 # Workloads a manifest alone does not switch on: nova's console proxies follow console.console_kind, neutron's SR-IOV
@@ -1525,9 +1535,10 @@ def one_account_check(tmp):
                 elif not ok and rc == 0:
                     fail("25: %s: MariaDB user %s renders with %s under %s; one account has one password, so it must be "
                          "refused" % (chart, u, label, names))
-                elif not ok and not (names[0] in err and names[-1] in err):
-                    fail("25: %s: MariaDB user %s with %s is refused, but not by naming %s and %s: %s" % (
-                        chart, u, label, names[0], names[-1], err.strip()[:200]))
+                elif not ok and not (names[-1] in err and any(n in err for n in names[:-1])):
+                    # the last key is the one that differs; any of the others is a right second name
+                    fail("25: %s: MariaDB user %s with %s is refused, but not by naming %s and one of %s: %s" % (
+                        chart, u, label, names[-1], names[:-1], err.strip()[:200]))
                 elif not ok and ("GateSame7f3c" in err or "GateOther7f3c" in err):
                     fail("25: %s: the refusal for MariaDB user %s prints a password" % (chart, u))
                 else:
@@ -2203,6 +2214,8 @@ def container_scripts(pod, cont, docs):
     texts = []
     if len(cmd) >= 3 and cmd[0].endswith("sh") and cmd[1] == "-c":
         texts.append(cmd[2])
+    elif cmd and OSLO_PROGRAM.match(str(cmd[0])):
+        texts.append(" ".join(str(x) for x in cmd))
     words = set(re.findall(r"/[\w./-]+", " ".join(cmd)))
     for m in cont.get("volumeMounts") or []:
         if m["mountPath"] in words and m.get("subPath"):
@@ -3069,6 +3082,7 @@ def main():
                     break
                 minus = refs_for(c, skip=cid)
                 deep_merge(minus, json.loads(json.dumps(enabled)))
+                deep_merge(minus, RULES[cid].get("without", lambda chart: {})(c["name"]))
                 rcm, outm, errm = helm_template(w, release, minus)
                 if rcm != 0:
                     fail("%s: does not render with every reference but %s: %s" % (c["name"], cid, errm.strip()[:200]))
