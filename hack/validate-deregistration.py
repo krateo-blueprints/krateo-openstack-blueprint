@@ -298,7 +298,8 @@ def check_chart(w, spec, fails, label=""):
     pw = env_of(cat).get("OS_PASSWORD") or {}
     ref = (pw.get("valueFrom") or {}).get("secretKeyRef")
     if "value" in pw or not ref:
-        fails.append("3%s: the catalog step's OS_PASSWORD is not a secretKeyRef (%s): never a literal (#228)" % (label, pw))
+        how = "it has a literal value, not printed" if "value" in pw else "it has no secretKeyRef"
+        fails.append("3%s: the catalog step's OS_PASSWORD is not a secretKeyRef (%s): never a literal (#228)" % (label, how))
     if any("PASSWORD" in n for n in env_of(jc)):
         fails.append("3%s: the jobs container carries a password variable" % label)
     roles = [d for d in docs if d.get("kind") == "Role" and d["metadata"]["name"] == "keystone-deregister-jobs"]

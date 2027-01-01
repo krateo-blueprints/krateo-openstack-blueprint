@@ -88,14 +88,14 @@ UPGRADE_DOC = "docs/configuration.md"
 UPGRADE_HEADING = "Upgrading an install that already uses OIDC"
 UPGRADE_POINTER = f'See {UPGRADE_DOC}, section "{UPGRADE_HEADING}"'
 # directive -> (values reference under oidc, env var)
-SECRETS = {
+DIRECTIVES = {
     "OIDCClientSecret": ("clientSecretRef", "OIDC_CLIENT_SECRET"),
     "OIDCCryptoPassphrase": ("cryptoPassphraseRef", "OIDC_CRYPTO_PASSPHRASE"),
 }
 
 
 def env_form(directive):
-    return "${%s}" % SECRETS[directive][1]
+    return "${%s}" % DIRECTIVES[directive][1]
 
 
 def pattern(directive):
@@ -127,7 +127,7 @@ def directives(docs):
     """(directive, where, value) for every secret directive in rendered config."""
     found = []
     for where, text in config_texts(docs):
-        for directive in SECRETS:
+        for directive in DIRECTIVES:
             for m in pattern(directive).finditer(text):
                 found.append((directive, where, (m.group(1) or "").strip().strip('"').strip("'")))
     return found
@@ -399,7 +399,7 @@ def main() -> int:
             if c is None:
                 bad.append(f"{source}: no keystone-api container rendered")
             set_refs = []
-            for directive, (refkey, env) in SECRETS.items():
+            for directive, (refkey, env) in DIRECTIVES.items():
                 ref = oidc.get(refkey) or {}
                 if not (ref.get("name") and ref.get("key")):
                     continue
@@ -489,7 +489,7 @@ def main() -> int:
         # A secret written into the free-form config must be refused, and for that reason.
         for f in literal:
             text = f.read_text()
-            named = [d for d in SECRETS if pattern(d).search(text)]
+            named = [d for d in DIRECTIVES if pattern(d).search(text)]
             if len(named) != 1:
                 failures.append(f"{f.relative_to(root)}: must write exactly one secret directive, "
                                 f"found {named}")
@@ -572,7 +572,7 @@ def main() -> int:
     for kind in ("ConfigMap", "Secret"):
         if kind not in covered_ca:
             failures.append(f"no enabled-*.yaml fixture rendered a correct CA bundle from a {kind}")
-    for directive in SECRETS:
+    for directive in DIRECTIVES:
         if directive not in covered_enabled:
             failures.append(f"no enabled-*.yaml fixture rendered a correct chart-owned {directive}")
         if directive not in covered_literal:

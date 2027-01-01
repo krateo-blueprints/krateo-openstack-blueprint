@@ -115,7 +115,7 @@ def main():
 
         docs = [d for d in docs
                 if isinstance(d, dict)
-                and str(d.get("apiVersion", "")).startswith("composition.krateo.io/")]
+                and str(d.get("apiVersion", "")).partition("/")[:2] == ("composition.krateo.io", "/")]
         kinds = [d.get("kind") for d in docs if isinstance(d, dict)]
         if len(docs) < 2:
             print(f"FAIL: only {len(docs)} component document(s) emitted with every gate open "

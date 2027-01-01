@@ -181,6 +181,15 @@ def cases(label_default="Open the console"):
     ]
 
 
+def example_address(expr):
+    """True when a name in `expr` is, or is under, example.com or example.org (whole labels)."""
+    for name in re.findall(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", expr):
+        labels = name.lower().split(".")
+        if any(labels[i:i + 2] in (["example", "com"], ["example", "org"]) for i in range(len(labels))):
+            return True
+    return False
+
+
 def check(exprs, problems):
     n = 0
     for name, d, want_url, want_label in cases():
@@ -195,7 +204,7 @@ def check(exprs, problems):
         n += 1
         if re.search(r"\bempty\b", e):
             problems.append("%s expression uses `empty`" % path)
-        if "example.com" in e or "example.org" in e:
+        if example_address(e):
             problems.append("%s expression carries an example address" % path)
     return n
 

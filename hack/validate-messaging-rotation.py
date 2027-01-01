@@ -779,10 +779,10 @@ def check_chart(tmp, c, spec_a, spec_b, readers, tag="", toolkit_mutate=None):
     # a. users and permissions per generation
     want_users = {("%s-rabbitmq-user%s" % (su, u["suffix"])): u["secret"] for u in rot["users"]}
     got_users = {d["metadata"]["name"]: d["spec"]["importCredentialsSecret"]["name"] for d in db
-                 if d.get("kind") == "User" and d.get("apiVersion", "").startswith("rabbitmq.com/")}
+                 if d.get("kind") == "User" and d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")}
     if got_users != want_users:
         probs.append(("3a", "Users %r, want %r" % (got_users, want_users)))
-    perms = [d for d in db if d.get("kind") == "Permission" and d.get("apiVersion", "").startswith("rabbitmq.com/")
+    perms = [d for d in db if d.get("kind") == "Permission" and d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")
              and d["spec"].get("userReference")]
     pu = {d["spec"]["userReference"]["name"] for d in perms}
     if pu != set(want_users):
@@ -794,7 +794,7 @@ def check_chart(tmp, c, spec_a, spec_b, readers, tag="", toolkit_mutate=None):
     for d, t in pods(db):
         sa = (t.get("spec") or {}).get("serviceAccountName")
         for wt in waits_of(t.get("spec") or {}):
-            if not str(wt.get("apiVersion", "")).startswith("rabbitmq.com/"):
+            if not str(wt.get("apiVersion", "")).partition("/")[:2] == ("rabbitmq.com", "/"):
                 continue
             nm = wt["name"]
             if ("rabbitmq.com", wt.get("resource"), nm) not in g.get(sa, set()):
@@ -833,7 +833,7 @@ def check_chart(tmp, c, spec_a, spec_b, readers, tag="", toolkit_mutate=None):
         if "krateo.io/messaging-generation" in ((t.get("metadata") or {}).get("annotations") or {}):
             probs.append(("3f", "without a rotation %s/%s carries krateo.io/messaging-generation" % (
                 d["kind"], d["metadata"]["name"])))
-    ua = {d["metadata"]["name"] for d in da if d.get("kind") == "User" and d.get("apiVersion", "").startswith("rabbitmq.com/")}
+    ua = {d["metadata"]["name"] for d in da if d.get("kind") == "User" and d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")}
     if ua != {"%s-rabbitmq-user" % su}:
         probs.append(("3f", "without a rotation the Users are %r" % sorted(ua)))
     others = {base_root(x) for x in ROTATING if x != c}
@@ -879,7 +879,7 @@ def part3(tmp):
             continue
         docs = [d for d in yaml.safe_load_all(r.stdout) if d]
         users = {d["metadata"]["name"] for d in docs if d.get("kind") == "User"
-                 and d.get("apiVersion", "").startswith("rabbitmq.com/")}
+                 and d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")}
         waits = [(d["metadata"]["name"], wt["name"]) for d, t in pods(docs) for wt in waits_of(t.get("spec") or {})
                  if wt.get("kind") in ("User", "Permission") and not wt["name"].endswith("-admin-permission")
                  and wt["name"].startswith(su + "-rabbitmq-")]

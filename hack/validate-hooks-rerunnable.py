@@ -68,7 +68,7 @@ def join(text):
 
 # The global options before the noun: each "-x" or "--x", with "=value" or with one following word that is no option.
 # Written so that a run of dashes splits in one way only.
-OS_CMD = re.compile(r"\bopenstack\s+((?:-[a-z-]+(?:=\S+)?\s+(?:(?!-)\S+\s+)?)*)([a-z][a-z0-9 -]*?)\s+(create|delete|set|unset|add|remove|show|list|issue|check|save|upload|rename|"
+OS_CMD = re.compile(r"\bopenstack\s+((?:-[a-z-]+(?:=\S+)?\s+(?:[^\s-]\S*\s+)?)*)([a-z][a-z0-9 -]*?)\s+(create|delete|set|unset|add|remove|show|list|issue|check|save|upload|rename|"
                     r"import|stage|migrate|failover|grant|revoke|contains|validate)\b")
 
 

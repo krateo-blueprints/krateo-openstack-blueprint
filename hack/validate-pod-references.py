@@ -229,45 +229,45 @@ def pod_templates(doc):
         yield owner, ((job.get("template") or {}).get("spec") or {})
 
 
+# Where a pod spec names another object: (field of the spec, kind it names, field that holds the name).
+VOLUME_SOURCES = (("secret", "Secret", "secretName"), ("configMap", "ConfigMap", "name"),
+                  ("persistentVolumeClaim", "PersistentVolumeClaim", "claimName"))
+PROJECTED_SOURCES = (("secret", "Secret"), ("configMap", "ConfigMap"))
+ENV_FROM_SOURCES = (("secretRef", "Secret"), ("configMapRef", "ConfigMap"))
+ENV_SOURCES = (("secretKeyRef", "Secret"), ("configMapKeyRef", "ConfigMap"))
+PULL_FIELD = "imagePullSecrets"
+
+
+def named(holder, sources):
+    """(kind, name) for each non-optional object `holder` names through one of `sources`."""
+    for field, kind, *name_field in sources:
+        ref = holder.get(field)
+        if ref and not ref.get("optional"):
+            yield kind, ref.get(name_field[0] if name_field else "name")
+
+
 def references(pod):
     """Yield (kind, name, where) for every non-optional object a pod spec names."""
     for v in pod.get("volumes") or []:
         where = f"volume {v.get('name')}"
-        s = v.get("secret")
-        if s and not s.get("optional"):
-            yield "Secret", s.get("secretName"), where
-        c = v.get("configMap")
-        if c and not c.get("optional"):
-            yield "ConfigMap", c.get("name"), where
-        p = v.get("persistentVolumeClaim")
-        if p:
-            yield "PersistentVolumeClaim", p.get("claimName"), where
+        for kind, name in named(v, VOLUME_SOURCES):
+            yield kind, name, where
         for src in (v.get("projected") or {}).get("sources") or []:
-            ps, pc = src.get("secret"), src.get("configMap")
-            if ps and not ps.get("optional"):
-                yield "Secret", ps.get("name"), where + " (projected)"
-            if pc and not pc.get("optional"):
-                yield "ConfigMap", pc.get("name"), where + " (projected)"
+            for kind, name in named(src, PROJECTED_SOURCES):
+                yield kind, name, where + " (projected)"
     for c in (pod.get("containers") or []) + (pod.get("initContainers") or []):
         cname = c.get("name")
         for ef in c.get("envFrom") or []:
-            sr, cr = ef.get("secretRef"), ef.get("configMapRef")
-            if sr and not sr.get("optional"):
-                yield "Secret", sr.get("name"), f"container {cname} envFrom"
-            if cr and not cr.get("optional"):
-                yield "ConfigMap", cr.get("name"), f"container {cname} envFrom"
+            for kind, name in named(ef, ENV_FROM_SOURCES):
+                yield kind, name, f"container {cname} envFrom"
         for e in c.get("env") or []:
-            vf = e.get("valueFrom") or {}
-            sk, ck = vf.get("secretKeyRef"), vf.get("configMapKeyRef")
-            if sk and not sk.get("optional"):
-                yield "Secret", sk.get("name"), f"container {cname} env {e.get('name')}"
-            if ck and not ck.get("optional"):
-                yield "ConfigMap", ck.get("name"), f"container {cname} env {e.get('name')}"
+            for kind, name in named(e.get("valueFrom") or {}, ENV_SOURCES):
+                yield kind, name, f"container {cname} env {e.get('name')}"
     sa = pod.get("serviceAccountName")
     if sa and sa != "default":
         yield "ServiceAccount", sa, "serviceAccountName"
-    for ips in pod.get("imagePullSecrets") or []:
-        yield "Secret", ips.get("name"), "imagePullSecrets"
+    for pull in pod.get(PULL_FIELD) or []:
+        yield "Secret", pull.get("name"), PULL_FIELD
 
 
 def self_inconsistent(pod, claim_templates=()):

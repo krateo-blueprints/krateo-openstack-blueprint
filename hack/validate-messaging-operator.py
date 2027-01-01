@@ -88,7 +88,7 @@ def emit(tag, docs):
     if not EMIT:
         return
     # rabbitmq.com objects, and the ExternalSecrets whose Secrets the operators' webhooks read (eso_model, #405).
-    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).startswith("rabbitmq.com/")
+    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).partition("/")[:2] == ("rabbitmq.com", "/")
                                       or d.get("kind") == "ExternalSecret")]
     if objs:
         with open(os.path.join(EMIT, "%s.yaml" % tag), "w") as f:

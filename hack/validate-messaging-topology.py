@@ -87,7 +87,7 @@ def emit(tag, docs):
     if not EMIT:
         return
     # rabbitmq.com objects, and the ExternalSecrets whose Secrets the operators' webhooks read (eso_model, #405).
-    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).startswith("rabbitmq.com/")
+    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).partition("/")[:2] == ("rabbitmq.com", "/")
                                       or d.get("kind") == "ExternalSecret")]
     if objs:
         with open(os.path.join(EMIT, "%s.yaml" % tag), "w") as f:
@@ -257,7 +257,7 @@ def main():
             manifests = dict(cv.get("manifests") or {})
             manifests.update((spec.get("manifests") or {}))
             runs = manifests.get("job_rabbit_init", True) and manifests.get("secret_rabbitmq", True)
-            topo_docs = [d for d in docs if d.get("apiVersion", "").startswith("rabbitmq.com/") and d.get("kind") in KINDS]
+            topo_docs = [d for d in docs if d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/") and d.get("kind") in KINDS]
             for d in topo_docs:
                 rendered_crs.add((d["kind"], d["metadata"]["name"]))
             emit(chart, docs)   # emit() keeps the rabbitmq.com objects and the ExternalSecrets (the projections)
@@ -400,9 +400,9 @@ def main():
             fail("2b: nova with job_rabbit_init off does not render in operator mode: %s" % err.strip()[:200])
         else:
             ndocs = [d for d in yaml.safe_load_all(out) if d]
-            stray = [d["metadata"]["name"] for d in ndocs if d.get("apiVersion", "").startswith("rabbitmq.com/")]
+            stray = [d["metadata"]["name"] for d in ndocs if d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")]
             bad = [(wl, c.get("name")) for wl, _, _, crs in waits(ndocs) for c in crs
-                   if (c.get("apiVersion") or "").startswith("rabbitmq.com/")]
+                   if (c.get("apiVersion") or "").partition("/")[:2] == ("rabbitmq.com", "/")]
             if stray or bad:
                 fail("2b: nova with job_rabbit_init off renders %s and waits on %s" % (stray, bad[:3]))
             if not waits(ndocs):
@@ -427,7 +427,7 @@ def main():
         rc, out, err = helm_template(w, "nova", {})
         docs = [d for d in yaml.safe_load_all(out) if d] if rc == 0 else []
         if not any(d.get("kind") == "Job" and d["metadata"]["name"] == "nova-rabbit-init" for d in docs) or \
-                any(d.get("apiVersion", "").startswith("rabbitmq.com/") for d in docs):
+                any(d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/") for d in docs):
             fail("4: nova at its defaults must render its rabbit-init Job and no rabbitmq.com resource")
         counts["4"] = True
     report()
