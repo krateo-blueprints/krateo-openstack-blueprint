@@ -144,7 +144,7 @@ four things hold, and each is checked here:
      existing user's password, so a generated one never reached MariaDB), and db-drop.py must drop that user.
   24. NOVA'S CELL MAPPINGS HOLD NO PASSWORD. db-sync writes every cell mapping URL as a template nova formats from each
      process's own config (cell1 and cell0 database, cell1 transport), and the templates format to exactly the URLs
-     nova.conf names: a literal would store the password in nova_api, and a process that cached it before an update
+     nova.conf names: a literal would store the password in the API database, and a process that cached it before an update
      kept it until it exited (CELL_CACHE). 24b: every container that loads cell mappings has the [database] connection
      and [DEFAULT] transport_url the templates format from.
   15c. hack/mq-users.yaml is exactly what the charts render: every per-service endpoints.oslo_messaging.auth key, rendered
@@ -1356,7 +1356,7 @@ def nova_format_url(template, default):
 
 
 def cell_mapping_check(docs_s, docs, sentinel, label=""):
-    """24. nova's db-sync writes only TEMPLATES into nova_api.cell_mappings: every cell_v2 map_cell0, create_cell and
+    """24. nova's db-sync writes only TEMPLATES into the API database's cell_mappings: every cell_v2 map_cell0, create_cell and
     update_cell passes --database_connection (and, but for cell0, --transport-url) as a quoted literal that holds
     {password} and no shell variable, so no password is stored and no process caches a stale one (nova keeps each cell's
     connections per process, keyed by cell UUID, until it exits). Formatted from the values-mode nova.conf, the
@@ -1463,7 +1463,7 @@ ONE_ACCOUNT_CHECKED = []
 
 
 def one_account_check(tmp):
-    """25. ONE ACCOUNT, ONE PASSWORD. A MariaDB username a chart names under several keys (nova's oslo_db, oslo_db_api and
+    """25. ONE ACCOUNT, ONE PASSWORD. A MariaDB username a chart names under several keys (nova's oslo_db, oslo_db_cell1 and
     oslo_db_cell0; octavia's oslo_db and oslo_db_persistence) is one account: db-init's ALTER USER would set two different
     passwords in turn, the last winning and the other readers refused. Rendered with two different passwords in values,
     with two different references, and with a reference on one key only, the chart must refuse, naming both keys; with

@@ -1422,7 +1422,7 @@ true
 {{- $path := $item.path -}}
 {{- if hasKey ($item.pathFor | default dict) $c.name -}}{{- $path = index $item.pathFor $c.name -}}{{- end -}}
 {{- /* extraPaths: the same reference at further paths, for a credential a chart holds under several keys (nova's
-       one MariaDB account under oslo_db, oslo_db_api and oslo_db_cell0): one root, never one per key. */ -}}
+       one MariaDB account under oslo_db, oslo_db_cell1 and oslo_db_cell0): one root, never one per key. */ -}}
 {{- range $path := prepend ($item.extraPaths | default list) $path -}}
 {{- $parts := splitList "." $path -}}
 {{- $node := $out -}}

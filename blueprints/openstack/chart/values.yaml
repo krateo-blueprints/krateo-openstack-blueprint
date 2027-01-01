@@ -2167,18 +2167,6 @@ publicEndpointComponents:
       - service_ingress_server
     proxyHeaders: neutron
   nova:
-    ingressManifests:
-      - ingress_metadata
-      - ingress_novncproxy
-      - ingress_osapi
-      - ingress_serialproxy
-      - ingress_spiceproxy
-      - secret_ingress_tls
-      - service_ingress_metadata
-      - service_ingress_novncproxy
-      - service_ingress_osapi
-      - service_ingress_serialproxy
-      - service_ingress_spiceproxy
     proxyHeaders: nova
   octavia:
     ingressManifests:
@@ -2187,10 +2175,6 @@ publicEndpointComponents:
       - service_ingress_api
     proxyHeaders: octavia
   placement:
-    ingressManifests:
-      - ingress
-      - secret_ingress_tls
-      - service_ingress
     proxyHeaders: placement
   rabbitmq:
     ingressManifests:
