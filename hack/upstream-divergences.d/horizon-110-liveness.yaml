@@ -1,0 +1,10 @@
+component: horizon
+issue: 110
+reason: >-
+  Upstream's liveness probe asks for `/`, and Horizon reads and writes memcached on every request. While memcached is away,
+  the probe would restart every Horizon pod, which repairs nothing. A static file shows that Apache and a worker answer.
+assertions:
+  - file: templates/deployment.yaml
+    present: "path: /static/dashboard/img/favicon.ico"
+    why: >-
+      The path of the liveness probe. Readiness keeps upstream's `/`.

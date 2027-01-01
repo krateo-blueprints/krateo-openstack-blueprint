@@ -1,5 +1,13 @@
 chart: blueprints/horizon/chart
 upstream: horizon
-commit: fcf1cd19a7224c42d3d5095cd4137cda62f2b4f1
-date: "2026-05-27"
-basis: exact
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.horizon.local_settings.template"
+    take: ours
+    why: >-
+      Upstream's file with its changes of this commit. Ours writes every value as JSON, so that a quote in a value cannot
+      become Python code, and writes the secret key and the database password on lines of their own, which are replaced by
+      a read from the mounted Secret when the values are generated. The client certificate for MariaDB depends on
+      tls.oslo_db, as in every chart here; upstream asks for a switch of its database operator, which is not vendored.
