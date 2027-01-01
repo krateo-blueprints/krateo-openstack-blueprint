@@ -233,8 +233,8 @@ OIDCCABundlePath /etc/keystone/oidc-ca/{{ .Values.oidc.caBundleRef.key }}
 {{- end }}
 {{- if include "keystone.oidc.configured" . }}
 {{- $auth := "/OS-FEDERATION/+identity_providers/+[^/]+/+protocols/+[^/]+/+auth/*$" }}
-# The claims about a user come from mod_auth_openidc alone. A request that brings headers of these names is refused, at
-# every address. An <If> is merged after every <Location>, so no section of conf.wsgi_keystone opens it again.
+# The chart protects every federated sign-in address itself. These names are reserved for mod_auth_openidc.
+# An <If> is merged after every <Location>, so it holds for every section of conf.wsgi_keystone.
 SetEnvIfNoCase "{{ include "keystone.oidc.claimHeaders" . }}" "^" KEYSTONE_CLAIM_HEADER=1
 <If "reqenv('KEYSTONE_CLAIM_HEADER') == '1'">
   Require all denied

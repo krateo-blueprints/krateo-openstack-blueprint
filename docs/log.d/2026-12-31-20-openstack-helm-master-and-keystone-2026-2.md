@@ -26,9 +26,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   fails the Job and leaves the Secret as it was, and every credential is moved to the current key before a rotation drops an old
   one. **Guard:** `validate-key-rotation`.
 - **Federation** needs the image `keystone-oidc:2026.2-ubuntu_resolute-0.3.0`, which is published. `docs/configuration.md` names it
-  with its digest. The chart now refuses a configuration for it that lacks Apache or the OIDC directives, and adds two access rules
-  of its own to Apache: claims come from the module alone, and the sign-in of command-line clients is closed unless
-  `conf.wsgi_keystone` protects it. The docs name the claims `OIDC-iss`, `OIDC-sub`. **Guard:** `validate-keystone-oidc-secret`.
+  with its digest. The chart now refuses a configuration for it that lacks Apache or the OIDC directives, and protects every
+  federated sign-in address itself. The sign-in of command-line clients needs its own section in `conf.wsgi_keystone`. The issuer is
+  read from the module's own variable, `OIDC-iss`. **Guard:** `validate-keystone-oidc-secret`.
 - **uWSGI** serves four requests at a time, and its statistics listen on loopback.
 - **Refused instead of ignored:** `manifests.certificates`, which upstream replaced by `tls.oslo_db`, `tls.oslo_messaging` and
   `tls.identity`.

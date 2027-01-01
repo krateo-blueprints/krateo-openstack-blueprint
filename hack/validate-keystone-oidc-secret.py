@@ -48,8 +48,8 @@ This gate renders the keystone chart and checks:
   - every without-apache-*.yaml (OIDC, a federated method or remote_id_attribute, with Keystone under uWSGI) and every
     openid-without-*.yaml (openid among the methods, no OIDC directive in the Apache config) is refused, and every
     accepted-*.yaml renders;
-  - every enabled-*.yaml renders the chart's own access rules in that file: a request that brings claim headers is refused
-    at every address, and the sign-in of command-line clients is closed unless the Apache config protects it itself
+  - every enabled-*.yaml renders the chart's own access rules in that file: the module's names are reserved for it at
+    every address, and the sign-in of command-line clients is closed unless the Apache config protects it itself
     (enabled-command-line-*.yaml does); each rule taken out once must be noticed;
   - manifests.certificates, which the chart no longer reads, is refused;
   - an AppArmor profile under pod.mandatory_access_control is refused, not dropped;
@@ -179,7 +179,7 @@ def rule_findings(text, own_section, prefixes):
     if name is None or not all(re.search(name, p + "sub", re.I) for p in prefixes) or re.search(name, "X-Auth-Token", re.I):
         out.append(f"the headers of the claims ({', '.join(prefixes)}) are not recognised: {marks}")
     if not section("<If \"reqenv('KEYSTONE_CLAIM_HEADER') == '1'\">"):
-        out.append("a request with claim headers is not refused")
+        out.append("the rule for the reserved names is missing")
     if not section(f'<LocationMatch "{AUTH}">'):
         out.append("the command-line sign-in is not closed")
     if section(f'<If "%{{REQUEST_URI}} =~ m#{AUTH}#">') == own_section:

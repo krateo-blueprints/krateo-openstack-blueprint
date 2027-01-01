@@ -545,7 +545,7 @@ are fixed. Do these steps in one change, before or together with the version bum
 
    `OIDC-iss` is the variable in which mod_auth_openidc gives Keystone the issuer with `OIDCClaimPrefix "OIDC-"`; use the
    matching name if your prefix differs. Write the remote types of the mapping the same way, `OIDC-sub` or `OIDC-groups`.
-   A name that starts with `HTTP_` is the request header of that name, not the module's variable: change it.
+   The issuer and the claims are read from the module's own variables.
 
    Without `remote_id_attribute`, Keystone does not compare the token's issuer with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
    `remote_ids` constrain nothing and nothing logs it above debug level. `[federation]` is only
