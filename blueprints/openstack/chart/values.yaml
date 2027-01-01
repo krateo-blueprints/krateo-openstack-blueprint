@@ -1447,7 +1447,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-masakari
-      - identity-user-neutron-test
       - identity-user-masakari
       - oslo-db-masakari
       - oslo-messaging-masakari

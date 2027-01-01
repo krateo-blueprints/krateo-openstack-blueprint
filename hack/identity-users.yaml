@@ -71,7 +71,6 @@ users:
   neutron:
     neutron: neutron
   neutron-test:
-    masakari: test
     neutron: test
   neutron_designate:
     neutron: designate

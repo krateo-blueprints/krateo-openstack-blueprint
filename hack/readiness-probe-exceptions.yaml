@@ -68,12 +68,12 @@ exceptions:
       an exec probe that could attribute the socket to nginx. Its tftp sibling, in the ironic image,
       is probed by its listening socket.
   - chart: masakari
-    workload: DaemonSet/masakari-host-monitor
+    workload: Deployment/masakari-host-monitor
     container: masakari-host-monitor
     reason: >-
-      Off by default. masakari-hostmonitor polls pacemaker/corosync in a loop and calls the
-      masakari API only when it detects a failure (masakarimonitors/hostmonitor); it has no
-      endpoint, no socket and no persistent connection.
+      Off by default. masakari-hostmonitor asks Kubernetes for the nodes in a loop and calls the
+      masakari API only when it detects a failure (masakarimonitors/hostmonitor/kubernetes_check);
+      it has no endpoint, no socket and no persistent connection.
   - chart: masakari
     workload: DaemonSet/masakari-instance-monitor
     container: masakari-instance-monitor
