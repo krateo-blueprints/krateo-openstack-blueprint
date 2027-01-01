@@ -21,4 +21,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Measured:** projects, users, groups, roles, application credentials, EC2 credentials, tokens and signed-in Horizon sessions
   survive the update, a change to Apache and back, and the way back to 0.3.89. Keystone's database has the same schema in 2026.1
   and 2026.2.
+- **Fixed: rotating the keys that encrypt stored credentials** (`manifests.cron_credential_rotate`, off by default). The Job
+  reported success and rotated nothing, in 0.3.89 too: it had no Fernet keys, and the script ignored the error. Now a failed command
+  fails the Job and leaves the Secret as it was, and every credential is moved to the current key before a rotation drops an old
+  one. **Guard:** `validate-key-rotation`.
 - **Open:** federation needs `keystone-oidc:2026.2-ubuntu_resolute`, which is not built yet.
