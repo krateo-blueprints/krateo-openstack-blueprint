@@ -258,6 +258,11 @@ conf:
       ram_allocation_ratio: 1.0
       resume_guests_state_on_host_boot: true
       state_path: /var/lib/nova
+    # Krateo: a server console is closed when its token expires, consoleauth.token_ttl seconds (Nova's default, 600) after
+    # its address was handed out. Nova's own default leaves an open console open for ever. docs/configuration.md, "Server
+    # consoles close after 10 minutes".
+    consoleauth:
+      enforce_session_timeout: true
     api_database:
       connection: ''
       max_retries: -1

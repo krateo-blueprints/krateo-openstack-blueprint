@@ -26,7 +26,15 @@
         "memberLastingCredentials": true
       }
     },
-    "nova": {}
+    "nova": {
+      "conf": {
+        "nova": {
+          "consoleauth": {
+            "enforce_session_timeout": true
+          }
+        }
+      }
+    }
   },
   "programs": {
     "oidcSessionMaxDuration": 28800,

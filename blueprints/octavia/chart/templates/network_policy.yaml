@@ -13,6 +13,20 @@
 # limitations under the License.
 
 {{- if .Values.manifests.network_policy -}}
-{{- $netpol_opts := dict "envAll" . "name" "application" "label" "octavia" -}}
+{{- /* Krateo: the helper writes an egress rule for every endpoint and fails on one without a host name. endpoints.valkey
+       has none unless the job board is on, so such an endpoint is left out. */}}
+{{- $endpoints := dict }}
+{{- range $name, $endpoint := .Values.endpoints }}
+{{- $named := true }}
+{{- if and (kindIs "map" $endpoint) (hasKey $endpoint "hosts") (not (hasKey $endpoint "namespace")) }}
+{{- $host := ternary (index $endpoint.hosts "internal") (index $endpoint.hosts "default") (hasKey $endpoint.hosts "internal") }}
+{{- $named = not (empty $host) }}
+{{- end }}
+{{- if $named }}
+{{- $_ := set $endpoints $name $endpoint }}
+{{- end }}
+{{- end }}
+{{- $values := dict "endpoints" $endpoints "network_policy" .Values.network_policy }}
+{{- $netpol_opts := dict "envAll" (dict "Values" $values "Release" .Release) "name" "application" "label" "octavia" -}}
 {{ $netpol_opts | include "helm-toolkit.manifests.kubernetes_network_policy" }}
 {{- end -}}
