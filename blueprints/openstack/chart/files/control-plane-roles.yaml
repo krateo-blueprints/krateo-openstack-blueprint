@@ -29,7 +29,6 @@ roles:
   - central
   - job
   - notification
-  - test
   cinder:
   - api
   - backup
@@ -83,6 +82,7 @@ roles:
   - api
   - conductor
   - job
+  - novncproxy
   keystone:
   - api
   - job
@@ -105,6 +105,7 @@ roles:
   - server
   - test
   masakari:
+  - host_monitors
   - job
   - masakari
   - test
@@ -116,6 +117,7 @@ roles:
   - event_engine
   - executor
   - job
+  - periodic
   - test
   neutron:
   - agent.l2gw

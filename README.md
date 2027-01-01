@@ -1437,6 +1437,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `bootstrap.script` | platform |
 | `bootstrap.structured.flavors` | platform |
 | `bootstrap.structured.images` | platform |
+| `bootstrap.structured.segments` | platform |
 | `bootstrap.volume_qos` | platform |
 | `bootstrap.volume_types` | platform |
 | `bootstrap.wait_for_computes.scripts` | platform |
@@ -1457,6 +1458,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.ceph.cinder.user` | platform |
 | `conf.cinder.DEFAULT.backup_posix_path` | platform |
 | `conf.cinder.coordination.backend_url` | platform |
+| `conf.cinder_api_uwsgi.uwsgi.stats` | platform |
 | `conf.cinder_sudoers` | platform |
 | `conf.cloudkitty_sudoers` | platform |
 | `conf.database.00_base` | platform |
@@ -1464,12 +1466,13 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.database.config_override` | platform |
 | `conf.database.my` | platform |
 | `conf.db_purge.before` | platform |
+| `conf.db_purge.min_days` | platform |
 | `conf.dnsmasq` | platform |
 | `conf.dynamic_options.script` | platform |
 | `conf.glance.file.filesystem_store_datadir` | platform |
 | `conf.glance.glance_store.default_swift_reference` | platform |
+| `conf.glance_api_uwsgi.uwsgi.stats` | platform |
 | `conf.glance_sudoers` | platform |
-| `conf.gnocchi.api.workers` | platform |
 | `conf.gnocchi.storage.ceph_username` | platform |
 | `conf.gnocchi.storage.provided_keyring` | platform |
 | `conf.gunicorn` | platform |
@@ -1479,7 +1482,6 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.horizon.extra_panels` | platform |
 | `conf.horizon.local_settings.config.pwd_validator_help_text` | platform |
 | `conf.horizon.local_settings.template` | platform |
-| `conf.horizon.local_settings_d` | platform |
 | `conf.horizon.security` | platform |
 | `conf.hypervisor.host_interface` | platform |
 | `conf.hypervisor.host_network_cidr` | platform |
@@ -1494,6 +1496,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.mariadb_server.setup_wait.duration` | platform |
 | `conf.mariadb_server.setup_wait.iteration` | platform |
 | `conf.masakari_sudoers` | platform |
+| `conf.monitors.hostname_domain` | platform |
 | `conf.mpm_event` | platform |
 | `conf.neutron_sudoers` | platform |
 | `conf.nginx` | platform |
@@ -1593,11 +1596,13 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `mysqld_exporter.port` | platform |
 | `network.*.ingress.annotations` | platform |
 | `network.*.service.annotations` | platform |
+| `network.health_manager.interface_mtu` | platform |
 | `network.interface.sriov` | platform |
 | `network.interface.tunnel_network_cidr` | platform |
 | `network.port` | platform |
 | `network.ssh.from_subnet` | platform |
 | `network.ssh.public_key` | platform |
+| `network.worker.interface_mtu` | platform |
 | `network_policy.*.egress` | platform |
 | `network_policy.*.ingress` | platform |
 | `openstack_exporter.cloud` | platform |
