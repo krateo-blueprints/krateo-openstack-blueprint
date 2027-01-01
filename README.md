@@ -1372,6 +1372,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.gatewayClassName` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
+| `console` | platform: `console.horizonUrl`, its removal too; anyone: `url`, `label`, `projectId`, `requiresAcr` |
+| `blueprintContract` | platform, its removal too; anyone: `ticketing.category`, `ticketing.subcategory`, `ticketing.routing.defaultPriority` |
 | `accessEndLimitSeconds` | platform, its removal too |
 
 **When an order is placed.** `openstack-capabilities` refuses an `Openstack` object, or a component object (`Keystone`,
@@ -1380,11 +1382,44 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
 `org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
-field as it is passes, and so does removing one: the chart's default then applies. `accessEndLimitSeconds` is the
-exception: only the platform may remove it, since without it there is no limit. `{}` passes, and so does the default
+field as it is passes, and so does removing one, outside `blueprintContract`, `console` and `accessEndLimitSeconds`: the chart's default
+then applies. What the platform set in those three, only the platform may remove: without `accessEndLimitSeconds`, for example, there is
+no limit. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
-field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
+field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. `console`
+is the exception: `console: null` is an empty console, so it passes unless the order holds a `console.horizonUrl`. An
 order that already holds such a value passes an update that leaves it as it is; the umbrella refuses it at render.
+
+**The integration declaration.** `blueprintContract` is the platform's as a whole: identity, role mapping, the addresses
+in `sso`, usage, health, tagging, the help desk queue and every field a later version adds. Three fields of it
+stay open, the same ones `orderLimits` releases: `ticketing.category`, `ticketing.subcategory` and
+`ticketing.routing.defaultPriority`. Everything else in it is refused when it is set, changed or removed, also by
+replacing a section or the whole of it; `{}` in place of a section an order does not hold passes. An order that carries values the platform set can still be changed everywhere
+else, and in the three open fields. The list is `privilegedFields.openstackClosedFields`: a part of an `Openstack`
+object, and the paths below it that stay open. An order may send the open fields without the other sections; the chart's
+values fill those in. `ticketing.subcategory` and `ticketing.routing.defaultPriority` need `ticketing.category` beside them.
+
+**Horizon's address.** `console.horizonUrl` is the platform's too, by the same list; the other fields of `console` stay
+open. An account that sets it in an order needs the right above.
+
+**Which published addresses nobody else can move.** Only the ones the platform writes into the contract itself:
+`blueprintContract.sso.deepLink.urlTemplate` and `blueprintContract.sso.logout.backchannelLogoutUrl` (`sloUrl` with mode
+`saml-slo`). With both set, the descriptor carries them as given, whatever else the order holds. Where the contract keeps the chart's
+placeholders, the descriptor takes its addresses from the order, and these fields of it are open to whoever may order:
+
+| Open field | What it decides in the descriptor |
+| --- | --- |
+| `console.url` | the sign-in address (`sso.deepLink.urlTemplate`), also beside a `console.horizonUrl` of the platform |
+| `publicEndpoints.enabled`, `publicEndpoints.baseDomain` | the sign-in address without `console.url`, and the sign-out address without `console.horizonUrl` |
+| `componentValues.horizon.conf.horizon.backchannel_logout.enabled` | off: no sign-out address, so no descriptor, also with `console.horizonUrl` set |
+| `enabled`, `profile` | Horizon left out: no sign-out address, so no descriptor, also with `console.horizonUrl` set |
+
+So a platform whose addresses must not move sets both in `blueprintContract.sso`, not `console.horizonUrl` alone. With `orderLimits` on,
+of these only `enabled` and `profile` stay open.
+
+**While an older version is served too.** During an update the API server can serve the earlier version of the
+`Openstack` kind beside the new one. A request through a version that does not declare `console.horizonUrl` or
+`accessEndLimitSeconds` loses them without the policy seeing it, so set these two once the older version is no longer served.
 
 **The umbrella's controller.** It holds the right by a ClusterRoleBinding that names its ServiceAccount exactly, never a
 namespace's group: `openstacks-v<version>` in the namespace core-provider runs in, `krateo-system` by default, where
@@ -3036,9 +3071,10 @@ Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or 
 
 - **The console and deep-link addresses.** The descriptor (`<name>-blueprint-descriptor`) replaces the `*.example.com`
   placeholders with the installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>`
-  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.89,
+  when `publicEndpoints` is on and Horizon is selected; the logout address is `<console.horizonUrl>/auth/backchannel-logout/` when `console.horizonUrl` is set,
+  otherwise the latter, and either only while Horizon's sign-out receiver is on. A host under `example.com` counts as not set. From the release after 0.3.89,
   without both no descriptor is published, and one published by an earlier release is removed. With `console.url` and no
-  public endpoints, set `blueprintContract.sso.logout.backchannelLogoutUrl` as well. Note that `console.url` is what the
+  public endpoints, set `console.horizonUrl` as well (or `blueprintContract.sso.logout.backchannelLogoutUrl`). Note that `console.url` is what the
   platform's link opens, so a console address there opens the console, not a project.
 
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000

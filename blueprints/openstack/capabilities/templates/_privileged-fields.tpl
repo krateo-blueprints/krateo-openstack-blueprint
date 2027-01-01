@@ -24,7 +24,13 @@ At the end of a path, the new value passes when it
   - for a path of switches (componentOffSwitches), is a map whose every key holds its old value or false.
 On CREATE the old object is {} throughout.
 
-A field of openstackKeepFields also has to stay when the old object holds it: its absence is not a safe default.
+A closed part (openstackClosedFields) is read the other way round: everything in it belongs to the platform except the
+fields it lists, so a field added to the schema later is the platform's until somebody lists it. The new and the old
+part must be equal once the listed fields are left out, in both directions: a field removed is a field changed, since
+the rest of the part is what the platform set. A field that is absent counts as the default its schema fills in, and as
+{} where there is none, so what the API server fills in beside a listed field passes.
+A part whose schema takes null (privilegedFields.nullIsEmpty) reads null as {} on both sides: the charts take it as empty,
+so null there sets nothing. null in place of a part that holds a field of the platform still removes it, and is refused.
 
 Every value is type-checked before it is walked and every key tested before it is read, so a value of an unexpected
 shape is refused with the policy's message and not with an evaluation error.
@@ -81,9 +87,71 @@ shape is refused with the policy's message and not with an evaluation error.
 {{- dict "found" $found "value" $node | toJson -}}
 {{- end -}}
 
+{{- /* The new and the old value of a closed part, equal outside its open fields. Arguments: x, o (CEL of the new and old
+     value), open (list of dotted paths below it that anybody may set), d (the defaults below it), depth. A level is
+     walked key by key where an open field or a default lies further down; every other key is compared whole. */ -}}
+{{- define "privilegedFields.closed" -}}
+{{- $x := .x -}}
+{{- $o := .o -}}
+{{- $depth := int .depth -}}
+{{- $k := printf "k%d" $depth -}}
+{{- $n := printf "n%d" $depth -}}
+{{- $p := printf "p%d" $depth -}}
+{{- $leaves := list -}}
+{{- $below := dict -}}
+{{- $filled := dict -}}
+{{- range .open -}}
+{{- if not (contains "." .) -}}
+{{- $leaves = append $leaves . -}}
+{{- end -}}
+{{- end -}}
+{{- range .open -}}
+{{- $parts := splitList "." . -}}
+{{- if and (gt (len $parts) 1) (not (has (first $parts) $leaves)) -}}
+{{- $key := first $parts -}}
+{{- $_ := set $below $key (append (get $below $key | default list) (join "." (rest $parts))) -}}
+{{- end -}}
+{{- end -}}
+{{- range $key, $value := .d -}}
+{{- if has $key $leaves -}}
+{{- else if kindIs "map" $value -}}
+{{- if not (hasKey $below $key) -}}
+{{- $_ := set $below $key list -}}
+{{- end -}}
+{{- else -}}
+{{- $_ := set $filled $key (toJson $value) -}}
+{{- end -}}
+{{- end -}}
+{{- $known := list -}}
+{{- range (concat $leaves (keys $below) (keys $filled) | uniq | sortAlpha) -}}
+{{- $known = append $known (printf "'%s'" .) -}}
+{{- end -}}
+{{- $terms := list (printf "type(%s) == map" $x) (printf "type(%s) == map" $o) -}}
+{{- $terms = append $terms (printf "%s.all(%s, %s in [%s] || %s[%s] == (%s in %s ? %s[%s] : dyn({})))" $x $k $k (join ", " $known) $x $k $k $o $o $k) -}}
+{{- $terms = append $terms (printf "%s.all(%s, %s in [%s] || %s in %s || %s[%s] == {})" $o $k $k (join ", " $known) $k $x $o $k) -}}
+{{- range $key, $value := $filled -}}
+{{- $terms = append $terms (printf "('%s' in %s ? %s['%s'] : dyn(%s)) == ('%s' in %s ? %s['%s'] : dyn(%s))" $key $x $x $key $value $key $o $o $key $value) -}}
+{{- end -}}
+{{- $d := .d -}}
+{{- range $key, $open := $below -}}
+{{- $sub := get $d $key -}}
+{{- $inner := include "privilegedFields.closed" (dict "x" $n "o" $p "open" $open "d" (ternary $sub dict (kindIs "map" $sub)) "depth" (add1 $depth)) -}}
+{{- $terms = append $terms (printf "['%s' in %s ? %s['%s'] : dyn({})].all(%s, ['%s' in %s ? %s['%s'] : dyn({})].all(%s, %s))" $key $x $x $key $n $key $o $o $key $p $inner) -}}
+{{- end -}}
+{{- printf "(%s == %s || (%s))" $x $o (join " && " $terms) -}}
+{{- end -}}
+
+{{- /* The closed parts whose null is an empty part, as JSON: the ones the umbrella's schema lets be null, and whose fields
+     the charts read as unset then. Not blueprintContract: Helm deletes the chart's contract with null.
+     hack/validate-privileged-fields.py holds this equal to the schema. */ -}}
+{{- define "privilegedFields.nullIsEmpty" -}}
+["console"]
+{{- end -}}
+
 {{- /* [{path, expression}] for the component fields and the Openstack fields. Arguments: component, openstack (lists of
      dotted paths), defaults (the Openstack schema's defaults), open (componentOpenKeys: path -> key names), off
-     (componentOffSwitches), keep (openstackKeepFields). */ -}}
+     (componentOffSwitches), closed (openstackClosedFields: a field directly under spec -> the dotted paths below it that
+     stay open). */ -}}
 {{- define "privilegedFields.cel" -}}
 {{- $out := list -}}
 {{- range $path := .component -}}
@@ -105,11 +173,20 @@ shape is refused with the policy's message and not with an evaluation error.
 {{- $passes = list (toJson $d.value) -}}
 {{- end -}}
 {{- $top := include "privilegedFields.unchanged" (dict "x" "variables.newSpec" "o" "variables.oldSpec" "parts" $parts "depth" 0 "passes" $passes "open" list "off" false "star" false) -}}
-{{- if has $path ($.keep | default list) -}}
-{{- /* A field that may not be removed either: when the old spec holds it, the new one holds the same value. */ -}}
-{{- $top = printf "(%s && (!(type(variables.oldSpec) == map && '%s' in variables.oldSpec) || (type(variables.newSpec) == map && '%s' in variables.newSpec && variables.newSpec['%s'] == variables.oldSpec['%s'])))" $top $path $path $path $path -}}
-{{- end -}}
 {{- $out = append $out (dict "path" $path "scope" "openstack" "expression" (printf "!variables.isOpenstack || %s" $top)) -}}
+{{- end -}}
+{{- range $field, $open := (.closed | default dict) -}}
+{{- $sub := get $.defaults $field -}}
+{{- $whole := include "privilegedFields.closed" (dict "x" "n0" "o" "p0" "open" ($open | default list) "d" (ternary $sub dict (kindIs "map" $sub)) "depth" 1) -}}
+{{- $sides := list -}}
+{{- range $s := list "variables.newSpec" "variables.oldSpec" -}}
+{{- $set := printf "type(%s) == map && '%s' in %s" $s $field $s -}}
+{{- if has $field (include "privilegedFields.nullIsEmpty" $ | fromJsonArray) -}}
+{{- $set = printf "%s && %s['%s'] != null" $set $s $field -}}
+{{- end -}}
+{{- $sides = append $sides (printf "[%s ? %s['%s'] : dyn({})]" $set $s $field) -}}
+{{- end -}}
+{{- $out = append $out (dict "path" $field "scope" "closed" "open" ($open | default list) "expression" (printf "!variables.isOpenstack || %s.all(n0, %s.all(p0, %s))" (first $sides) (last $sides) $whole)) -}}
 {{- end -}}
 {{- toJson $out -}}
 {{- end -}}

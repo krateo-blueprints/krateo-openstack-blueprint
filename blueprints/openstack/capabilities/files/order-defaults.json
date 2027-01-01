@@ -21,6 +21,7 @@
     }
   },
   "console": {
+    "horizonUrl": "",
     "label": "Open the console",
     "projectId": "",
     "requiresAcr": "",
