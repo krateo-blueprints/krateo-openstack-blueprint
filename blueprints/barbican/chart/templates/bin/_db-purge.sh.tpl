@@ -1,3 +1,5 @@
+#!/bin/bash
+
 {{/*
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -12,7 +14,17 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- if and .Values.manifests.service_ingress_api .Values.network.api.ingress.public }}
-{{- $serviceIngressOpts := dict "envAll" . "backendServiceType" "workflowv2" -}}
-{{ $serviceIngressOpts | include "helm-toolkit.manifests.service_ingress" }}
+set -ex
+
+args=(--min-days {{ .Values.conf.db_purge.min_days | quote }})
+{{- if .Values.conf.db_purge.clean_unassociated_projects }}
+args+=(--clean-unassociated-projects)
 {{- end }}
+{{- if .Values.conf.db_purge.soft_delete_expired_secrets }}
+args+=(--soft-delete-expired-secrets)
+{{- end }}
+
+exec barbican-manage \
+     --config-file /etc/barbican/barbican.conf \
+     --config-dir /etc/barbican/barbican.conf.d \
+     db clean "${args[@]}"

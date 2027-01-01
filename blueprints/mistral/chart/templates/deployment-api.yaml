@@ -12,11 +12,26 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/*
+Liveness asks the API port, never uWSGI's statistics port (#110). GET / answers 200 with the list of versions: no token, no
+database and no broker, but a worker must run it. The timing is in pod.probes.api.mistral_api, much slacker for liveness
+than for readiness: a busy worker is not a stuck one.
+*/}}
+{{- define "mistralApiLivenessProbeTemplate" }}
+httpGet:
+  scheme: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+  path: /
+  port: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+
 {{- if .Values.manifests.deployment_api }}
 {{- $envAll := . }}
 
 {{- $mounts_mistral_api := .Values.pod.mounts.mistral_api.mistral_api }}
 {{- $mounts_mistral_api_init := .Values.pod.mounts.mistral_api.init_container }}
+{{- $etcSources := .Values.pod.etcSources.mistral_api }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $etcSources = concat $etcSources (include "mistral.dropin_etc_sources" . | fromJsonArray) }}
 
 {{- $serviceAccountName := "mistral-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -42,7 +57,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "mistral_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -63,14 +78,9 @@ spec:
           securityContext:
             runAsUser: {{ .Values.pod.user.mistral.uid }}
           command:
-            - /tmp/mistral-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/mistral-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/mistral/mistral-api-uwsgi.ini
           ports:
             - name: w-api
               containerPort: {{ tuple "workflowv2" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
@@ -79,6 +89,7 @@ spec:
               scheme: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
               path: /
               port: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{ dict "envAll" $envAll "component" "api" "container" "mistral_api" "type" "liveness" "probeTemplate" (include "mistralApiLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
@@ -86,25 +97,16 @@ spec:
               mountPath: {{ .Values.conf.mistral.oslo_concurrency.lock_path }}
             - name: pod-etc-mistral
               mountPath: /etc/mistral
-            - name: mistral-bin
-              mountPath: /tmp/mistral-api.sh
-              subPath: mistral-api.sh
-              readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "mistral") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "mistral.identity_dropin_entries" . | fromJsonArray) "mistral") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "mistral.db_dropin_entries" . | fromJsonArray) "mistral") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{ . | nindent 12 }}{{- end }}
             - name: mistral-etc
               mountPath: /etc/mistral/mistral-api-uwsgi.ini
               subPath: mistral-api-uwsgi.ini
               readOnly: true
-            - name: mistral-bin
-              mountPath: /etc/mistral/mistral-api-wsgi.py
-              subPath: mistral-api-wsgi.py
-              readOnly: true
             - name: mistral-etc
               mountPath: /etc/mistral/mistral.conf
               subPath: mistral.conf
+              readOnly: true
+            - name: mistral-etc-snippets
+              mountPath: /etc/mistral/mistral.conf.d/
               readOnly: true
             {{- if .Values.conf.mistral.DEFAULT.log_config_append }}
             - name: mistral-etc
@@ -128,13 +130,17 @@ spec:
           configMap:
             name: mistral-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "mistral") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "mistral.identity_dropin_entries" . | fromJsonArray) "mistral") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "mistral.db_dropin_entries" . | fromJsonArray) "mistral") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{ . | nindent 8 }}{{- end }}
         - name: mistral-etc
           secret:
             secretName: mistral-etc
             defaultMode: 0444
+        - name: mistral-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if $mounts_mistral_api.volumes }}{{ toYaml $mounts_mistral_api.volumes | indent 8 }}{{ end }}
 {{- end }}
