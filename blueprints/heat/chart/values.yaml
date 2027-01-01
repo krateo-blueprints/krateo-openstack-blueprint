@@ -51,7 +51,7 @@ images:
     heat_engine: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
     heat_engine_cleaner: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
     heat_purge_deleted: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
 jobs:
   engine_cleaner:

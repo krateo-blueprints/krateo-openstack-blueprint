@@ -21,7 +21,7 @@ images:
     exclude:
       - dep_check
   tags:
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     # 2.0.0-alpha (2026-08-02), built with Go 1.26.5: GitHub publishes it as a full release, not a pre-release, despite its
     # name. 1.7.0 (2024) is built with Go 1.18 and carries four CRITICAL stdlib CVEs fixed in later Go (the image scan of
@@ -33,7 +33,7 @@ images:
     # The Kubernetes distribution of the collector, not contrib: it holds the prometheus receiver and every processor this
     # chart uses, and none of contrib's ~200 other components. contrib 0.158.0 carried three CRITICAL CVEs in
     # github.com/rabbitmq/amqp091-go v1.12.0, through its RabbitMQ components (the image scan of 2026-11-18).
-    otel_collector: docker.io/otel/opentelemetry-collector-k8s:0.165.0
+    otel_collector: docker.io/otel/opentelemetry-collector-k8s:0.167.0
 
 labels:
   job:

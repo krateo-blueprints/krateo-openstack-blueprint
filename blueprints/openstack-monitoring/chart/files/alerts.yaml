@@ -45,9 +45,9 @@ scrapeUp:
     kind: cited
     pinnedTo: openstack-monitoring:otel_collector
     source: >-
-      https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.165.0/receiver/prometheusreceiver/internal/metadata.go#L19-L23
-      (up, a gauge) and receiver/prometheusreceiver/README.md#L151 at v0.165.0 (service.name is set from job_name); the
-      otelcol-k8s 0.165.0 image builds that receiver at v0.165.0 (opentelemetry-collector-releases, tag v0.165.0,
+      https://github.com/open-telemetry/opentelemetry-collector-contrib/blob/v0.167.0/receiver/prometheusreceiver/internal/metadata.go#L19-L23
+      (up, a gauge) and receiver/prometheusreceiver/README.md#L158 at v0.167.0 (service.name is set from job_name); the
+      otelcol-k8s 0.167.0 image builds that receiver at v0.167.0 (opentelemetry-collector-releases, tag v0.167.0,
       distributions/otelcol-k8s/manifest.yaml#L74)
 
 metrics:

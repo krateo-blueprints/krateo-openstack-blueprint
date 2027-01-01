@@ -44,7 +44,7 @@ images:
     ironic_pxe: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
     ironic_pxe_init: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
     ironic_pxe_http: docker.io/nginx:1.30.9
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     ironic_novncproxy: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
 conf:

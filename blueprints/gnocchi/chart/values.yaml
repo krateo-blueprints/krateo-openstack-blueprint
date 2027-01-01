@@ -31,8 +31,8 @@ release_group: null
 
 images:
   tags:
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    gnocchi_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
+    gnocchi_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     # The postgresql-indexer db-init job, which is the only consumer of this tag, no longer
     # renders: the indexer is mysql (conf.gnocchi.indexer.driver), so gnocchi-db-init on
     # mariadb creates the one database gnocchi uses. The tag is kept so the postgresql path

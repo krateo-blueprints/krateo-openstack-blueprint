@@ -37,7 +37,7 @@ images:
     ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:4.3.9-management
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
 dependencies:
   static:
     server:

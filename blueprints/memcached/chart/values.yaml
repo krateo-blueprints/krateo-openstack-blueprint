@@ -100,7 +100,7 @@ images:
     - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
     memcached: docker.io/library/memcached:1.6.47-alpine3.25
 labels:

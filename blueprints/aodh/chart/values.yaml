@@ -50,7 +50,7 @@ images:
     aodh_listener: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
     aodh_notifier: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
     aodh_alarms_cleaner: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
 jobs:
   alarms_cleaner:
