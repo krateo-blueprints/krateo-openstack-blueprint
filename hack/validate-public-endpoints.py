@@ -118,6 +118,10 @@ _gv_spec = _gv_util.spec_from_file_location(
     "gate_values", _gv_os.path.join(_gv_os.path.dirname(_gv_os.path.abspath(__file__)), "gate_values.py"))
 gate_values = _gv_util.module_from_spec(_gv_spec)
 _gv_spec.loader.exec_module(gate_values)
+_us_spec = _gv_util.spec_from_file_location(
+    "umbrella_spec", _gv_os.path.join(_gv_os.path.dirname(_gv_os.path.abspath(__file__)), "umbrella_spec.py"))
+umbrella_spec = _gv_util.module_from_spec(_us_spec)
+_us_spec.loader.exec_module(umbrella_spec)
 
 
 def fail(msg):
@@ -489,6 +493,9 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         u = stage(umbrella, tmp, "umbrella", toolkit)
+        # A component no order may select (`withheld`) keeps its chart and its wiring, its routes included, and both stay
+        # checked here; that no order selects it is validate-provisioning-preconditions.py's to check.
+        umbrella_spec.orderable_copy(u)
 
         # ---------------- part 1: off changes nothing
         off_variants = [
