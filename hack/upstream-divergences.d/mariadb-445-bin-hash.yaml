@@ -16,7 +16,12 @@ assertions:
   - file: templates/statefulset.yaml
     present: 'configmap-bin-hash: {{ tuple (include "mariadb.server_bin_keys" . | fromJsonArray) . | include "mariadb.bin_hash" }}'
     why: >-
-      The server hashes only start.py, stop.sh and health.sh, the keys its containers mount.
+      The server hashes only start.py and health.sh, the keys its containers mount.
+  - file: templates/statefulset.yaml
+    absent: 'subPath: stop.sh'
+    why: >-
+      Upstream mounts a stop.sh that no template creates and nothing calls; the kubelet makes an empty directory of it.
+      start.py stops the server when it gets the SIGTERM.
   - file: templates/deployment-controller.yaml
     present: 'configmap-bin-hash: {{ tuple (list "mariadb_controller.py") . | include "mariadb.bin_hash" }}'
     why: >-
