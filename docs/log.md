@@ -11,6 +11,14 @@ timestamp: 2026-08-11T00:00:00Z
 
 Curated history; release notes live in GitHub Releases.
 
+## 2027-01
+
+- **What:** `hack/check-doc-rendering.py` starts at most 140 requests a minute. When GitHub's secondary rate limit still refuses one,
+  it waits 65 seconds and asks again, three times at most. A document without an answer after that is VOID, as before.
+- **Why:** GitHub allows 180 of these requests a minute. With 179 documents and 2 control fixtures the last document was refused
+  twice in a row, and the merge queue threw out a pull request whose other checks had passed.
+- **Cost:** the check takes about a minute longer.
+
 ## 2026-12
 
 - **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
