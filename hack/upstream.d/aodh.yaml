@@ -25,3 +25,15 @@ values:
     take: absent
     why: >-
       Upstream waits on the identity controller's custom resources, which is not vendored; the ks jobs do that work.
+  - path: "pod.security_context.aodh.container.aodh_api.*"
+    take: ours
+    why: >-
+      Apache needed root before it changed to the user aodh; uWSGI does not, so the API runs as the pod's user, as Keystone's does.
+  - path: "conf.aodh_api_uwsgi.uwsgi.wsgi-file"
+    take: absent
+    why: >-
+      aodh has the module aodh.wsgi.api, so no generated script is needed.
+  - path: "conf.aodh_api_uwsgi.uwsgi.module"
+    value: "aodh.wsgi.api:application"
+    why: >-
+      As above.

@@ -72,7 +72,8 @@ pod:
         runAsUser: 42424
       container:
         aodh_api:
-          runAsUser: 0
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         aodh_evaluator:
           readOnlyRootFilesystem: true
           allowPrivilegeEscalation: false
@@ -528,7 +529,7 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
-      wsgi-file: /var/lib/openstack/bin/aodh-api
+      module: aodh.wsgi.api:application
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
       stats-http: true
