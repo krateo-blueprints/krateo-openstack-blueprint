@@ -22,7 +22,9 @@ oidc.memberLastingCredentials false is enough: administrators can still make the
 limit does not count is listed per selected component (`leaves` of the generated file) in the ConfigMap
 openstack-access-end and in NOTES.txt.
 
-Unset, nothing here renders anything. hack/validate-access-end-limit.py plants each case.
+osh.requireHeatWorks is independent of the limit: it refuses heat where Keystone's settings leave it unable to work.
+
+Unset, the limit renders nothing. hack/validate-access-end-limit.py plants each case.
 */ -}}
 
 {{- /* A whole number of seconds as digits, or "" for anything else. An order's number arrives as an int64, a values
@@ -39,7 +41,8 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- end -}}
 
 {{- /* (list <order's values> <chart's defaults> <dotted path>): {from: order|chart|none, value}. A value that is no map
-     where the path needs one hides the default, so it is reported as the value: nothing can be read from it. */ -}}
+     where the path needs one hides the default, so it is reported as the value, with `broken`: nothing can be read from
+     it. */ -}}
 {{- define "osh.accessEnd.get" -}}
 {{- $path := splitList "." (index . 2) -}}
 {{- $out := dict "from" "none" -}}
@@ -60,10 +63,65 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- if eq $state "found" -}}
 {{- $out = dict "from" (index $side 0) "value" $node -}}
 {{- else if eq $state "broken" -}}
-{{- $out = dict "from" (index $side 0) "value" "no map above it" -}}
+{{- $out = dict "from" (index $side 0) "value" "no map above it" "broken" true -}}
 {{- end -}}
 {{- end -}}
 {{- toJson $out -}}
+{{- end -}}
+
+{{- /* (list $): files/access-end.json as it is in the chart, or the render is refused. */ -}}
+{{- define "osh.accessEnd.known" -}}
+{{- $text := (index . 0).Files.Get "files/access-end.json" -}}
+{{- $known := $text | fromJson -}}
+{{- if not (and $known.charts $known.programs $known.memberRules) -}}
+{{- fail "files/access-end.json is missing from the chart or cannot be read: what the order lets Keystone do cannot be checked." -}}
+{{- end -}}
+{{- $text -}}
+{{- end -}}
+
+{{- /* (list <keystone's values in the order> <its chart's defaults> <Keystone's own methods>): conf.keystone.auth.methods as
+     {set, valid, names}. A text with commas or a list, as the chart writes both. Null, and a section that is no map, count as
+     not set: the chart writes neither to keystone.conf, so Keystone's own methods apply. */ -}}
+{{- define "osh.keystone.authMethods" -}}
+{{- $m := include "osh.accessEnd.get" (list (index . 0) (index . 1) "conf.keystone.auth.methods") | fromJson -}}
+{{- $set := not (or (eq $m.from "none") $m.broken (kindIs "invalid" $m.value)) -}}
+{{- $listed := ternary $m.value (index . 2) $set -}}
+{{- if kindIs "string" $listed -}}{{- $listed = splitList "," $listed -}}{{- end -}}
+{{- $names := list -}}
+{{- $valid := kindIs "slice" $listed -}}
+{{- if $valid -}}
+{{- range $listed -}}{{- $names = append $names (toString . | trim) -}}{{- end -}}
+{{- end -}}
+{{- dict "set" $set "valid" $valid "names" $names | toJson -}}
+{{- end -}}
+
+{{- /* (list <keystone's values in the order> <its chart's defaults>): "true" when conf.policy refuses trusts to everybody.
+     Only conf.policy can: oidc.memberLastingCredentials false writes no rule for trusts. */ -}}
+{{- define "osh.keystone.trustsRefused" -}}
+{{- $trust := include "osh.accessEnd.get" (list (index . 0) (index . 1) "conf.policy.identity:create_trust") | fromJson -}}
+{{- if eq (toString $trust.value | trim) "!" -}}true{{- end -}}
+{{- end -}}
+
+{{- /* (list $ <selected components>): refuses an order that selects heat where Heat cannot work. heat counts as selected
+     however it got there: by profile, by `enabled`, or as a dependency. With accessEndLimitSeconds set osh.accessEnd refuses
+     heat itself, so this leaves the message to it: which template Helm renders first is not fixed.
+       - Trusts refused: heat/engine/stack.py makes one when it stores a stack (deferred_auth_method, default trusts; the
+         other value, password, does not work with Keystone v3).
+       - ec2credential left out of the methods: keystone/api/_shared/EC2_S3_Resource.py answers 503 to every EC2 signature, and
+         with one Heat signs the addresses that alarms, scaling policies and machines call. */ -}}
+{{- define "osh.requireHeatWorks" -}}
+{{- $top := index . 0 -}}
+{{- if and (has "heat" (index . 1)) (not (hasKey $top.Values "accessEndLimitSeconds")) -}}
+{{- $known := include "osh.accessEnd.known" (list $top) | fromJson -}}
+{{- $ko := get ($top.Values.componentValues | default dict) "keystone" | default dict -}}
+{{- if include "osh.keystone.trustsRefused" (list $ko $known.charts.keystone) -}}
+{{- fail "\n\nThe order selects heat, but conf.policy of keystone sets identity:create_trust to \"!\". Heat makes a trust in the person's own name for every stack, so it cannot work here. Leave heat out.\n" -}}
+{{- end -}}
+{{- $methods := include "osh.keystone.authMethods" (list $ko $known.charts.keystone $known.programs.authMethods) | fromJson -}}
+{{- if and $methods.valid (not (has "ec2credential" $methods.names)) -}}
+{{- fail "\n\nThe order selects heat, but conf.keystone.auth.methods of keystone leaves out ec2credential. OpenStack 2026.2 then refuses the signed addresses that alarms and machines use to report to a stack. Add ec2credential, or leave heat out.\n" -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{- /* The Apache texts of keystone (list of {field, value}): {oidc: bool, seconds: digits, from, problems}. `seconds` is the
@@ -158,10 +216,7 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- if or (eq $limit "") (eq $limit "0") -}}
 {{- fail (printf "accessEndLimitSeconds is %v: set a whole number of seconds, 1 or more, or leave it out for no limit." $top.Values.accessEndLimitSeconds) -}}
 {{- end -}}
-{{- $known := $top.Files.Get "files/access-end.json" | fromJson -}}
-{{- if not (and $known.charts $known.programs $known.memberRules) -}}
-{{- fail "files/access-end.json is missing from the chart or cannot be read: accessEndLimitSeconds cannot be checked." -}}
-{{- end -}}
+{{- $known := include "osh.accessEnd.known" (list $top) | fromJson -}}
 {{- $sel := splitList " " (include "osh.selected" (list $top)) -}}
 {{- $cv := $top.Values.componentValues | default dict -}}
 {{- $problems := list -}}
@@ -191,25 +246,20 @@ Unset, nothing here renders anything. hack/validate-access-end-limit.py plants e
 {{- $session := include "osh.accessEnd.session" (list $texts $oidc (toString $known.programs.oidcSessionMaxDuration)) | fromJson -}}
 {{- $problems = concat $problems $session.problems -}}
 
-{{- $methods := include "osh.accessEnd.get" (list $ko $kd "conf.keystone.auth.methods") | fromJson -}}
-{{- $names := list -}}
-{{- $listed := $methods.value -}}
-{{- if eq $methods.from "none" -}}{{- $listed = $known.programs.authMethods -}}{{- end -}}
-{{- if kindIs "string" $listed -}}{{- $listed = splitList "," $listed -}}{{- end -}}
-{{- if kindIs "slice" $listed -}}
-{{- range $listed -}}{{- $names = append $names (toString . | trim) -}}{{- end -}}
+{{- $methods := include "osh.keystone.authMethods" (list $ko $kd $known.programs.authMethods) | fromJson -}}
+{{- $names := $methods.names -}}
+{{- if $methods.valid -}}
 {{- if has "oauth1" $names -}}
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods must be set without oauth1, whose access tokens give new tokens after a sign-in is ended" $kp) -}}
 {{- end -}}
-{{- if and (ne $methods.from "none") (not $session.oidc) (or (has "openid" $names) (has "mapped" $names) (has "saml2" $names) (has "x509" $names)) -}}
+{{- if and $methods.set (not $session.oidc) (or (has "openid" $names) (has "mapped" $names) (has "saml2" $names) (has "x509" $names)) -}}
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods names a federated sign-in, but conf.wsgi_keystone holds no OIDC configuration to read its session from" $kp) -}}
 {{- end -}}
 {{- else -}}
 {{- $problems = append $problems (printf "%sconf.keystone.auth.methods is no list of names" $kp) -}}
 {{- end -}}
 
-{{- $trust := include "osh.accessEnd.get" (list $ko $kd "conf.policy.identity:create_trust") | fromJson -}}
-{{- if ne (toString $trust.value | trim) "!" -}}
+{{- if not (include "osh.keystone.trustsRefused" (list $ko $kd)) -}}
 {{- $problems = append $problems (printf "%sconf.policy must set identity:create_trust to \"!\", with or without oidc.memberLastingCredentials, since a trust gives access after a sign-in is ended and does not end by itself; Heat makes one for every stack, so this limit and Heat exclude each other" $kp) -}}
 {{- end -}}
 {{- if has "heat" $sel -}}

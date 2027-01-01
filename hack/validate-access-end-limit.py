@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""accessEndLimitSeconds: how long access can last after a sign-in is ended, held to a stated limit.
+"""accessEndLimitSeconds: how long access can last after a sign-in is ended, held to a stated limit. And, with or without a
+limit, heat refused where Keystone's settings leave it unable to work: both read the same settings.
 
     hack/validate-access-end-limit.py [repo-root]
 
@@ -22,6 +23,11 @@
      that setting's rules and "!" for trusts, also from a chart without the setting, and the ConfigMap names
      administrators' own credentials as not counted.
   6. Wrong versions of the template must each fail a case of 3 or 4.
+  7. Heat. Refused when it is selected and trusts are refused by "!", or the sign-in methods are set without ec2credential:
+     listed in `enabled`, brought in by a profile, or a dependency of a listed component. Accepted with Keystone's default
+     methods, with ec2credential in a text or a list, and every order without heat, whatever these two settings are. With
+     both faults, or with a limit as well, one message. Wrong versions of the check must each fail a case. Magnum is the one
+     component that brings heat, and no order may list it, so this part runs on a copy without `withheld`.
 
 Requires: pyyaml, helm.
 """
@@ -218,6 +224,7 @@ def refusals():
            "federated sign-in") for m in ("openid", "mapped", "saml2", "x509")],
         ("oauth1 allowed", order(BIG, (KS + ["auth", "methods"], "password, oauth1,openid")), "oauth1"),
         ("the methods left out: Keystone's own allow oauth1", order(BIG, (KS + ["auth"], {})), "oauth1"),
+        ("the methods' section null: Keystone's own allow oauth1", order(BIG, (KS + ["auth"], None)), "oauth1"),
         ("another policy file", order(BIG, (KS + ["oslo_policy"], {"policy_file": "/x"})), "policy files"),
         ("another policy directory", order(BIG, (KS + ["oslo_policy"], {"policy_dirs": "/x"})), "policy files"),
         ("keystone given files beside its configuration", order(BIG, (["componentValues", "keystone", "pod", "etcSources"], {
@@ -278,6 +285,73 @@ def run_cases(chart, quiet=False):
                 (rc != 0 and "token_ttl" in err) or bool(cm) and cm["longestSeconds"] == str(SESSION + TOKEN + 600), err or cm)
         else:
             one(f"4 {label}: refused", rc != 0 and "cannot be held to it" in err and text in err, err)
+    return failed
+
+
+NO_TRUSTS = ('The order selects heat, but conf.policy of keystone sets identity:create_trust to "!". Heat makes a trust in the '
+             "person's own name for every stack, so it cannot work here. Leave heat out.")
+NO_EC2 = ("The order selects heat, but conf.keystone.auth.methods of keystone leaves out ec2credential. OpenStack 2026.2 then "
+          "refuses the signed addresses that alarms and machines use to report to a stack. Add ec2credential, or leave heat out.")
+
+
+def heat_cases():
+    """[(label, order, the one message expected, or None when the order is accepted)]"""
+    def ks(policy=None, **keystone):
+        v = {}
+        if policy is not None:
+            v.setdefault("conf", {})["policy"] = {"identity:create_trust": policy}
+        if "auth" in keystone:
+            v.setdefault("conf", {})["keystone"] = {"auth": keystone["auth"]}
+        if "member" in keystone:
+            v["oidc"] = {"memberLastingCredentials": keystone["member"]}
+        return {"componentValues": {"keystone": v}} if v else {}
+
+    heat = {"enabled": ["heat"]}
+    without = {"methods": "password,token"}
+    with_it = "password, token , ec2credential"
+    limit = "cannot be held to it"
+    return [
+        ("heat, nothing set", {**heat}, None),
+        ("heat, the methods in a text with spaces", {**heat, **ks(auth={"methods": with_it})}, None),
+        ("heat, the methods in a list", {**heat, **ks(auth={"methods": ["password", "token", "ec2credential"]})}, None),
+        ("heat, the methods null", {**heat, **ks(auth={"methods": None})}, None),
+        ("heat, the methods' section null", {**heat, **ks(auth=None)}, None),
+        ("heat, trusts left to a role", {**heat, **ks("role:member")}, None),
+        ("heat, members' lasting credentials off", {**heat, **ks(member=False)}, None),
+        ("profile full-strict, nothing set", {"profile": "full-strict"}, None),
+        ("magnum, nothing set", {"enabled": ["magnum"]}, None),
+        ("profile identity, both settings", {"profile": "identity", **ks("!", auth=without)}, None),
+        ("profile full-strict but `enabled` without heat, both settings",
+         {"profile": "full-strict", "enabled": ["keystone", "horizon"], **ks("!", auth=without)}, None),
+        ("heat, trusts refused", {**heat, **ks("!")}, NO_TRUSTS),
+        ("heat, trusts refused by \" ! \"", {**heat, **ks(" ! ")}, NO_TRUSTS),
+        ("heat added to others, trusts refused", {"enabled": ["keystone", "horizon", "heat"], **ks("!")}, NO_TRUSTS),
+        ("heat, trusts refused, ec2credential in the methods", {**heat, **ks("!", auth={"methods": with_it})}, NO_TRUSTS),
+        ("profile full-strict, trusts refused", {"profile": "full-strict", **ks("!")}, NO_TRUSTS),
+        ("magnum, trusts refused", {"enabled": ["magnum"], **ks("!")}, NO_TRUSTS),
+        ("heat, no ec2credential", {**heat, **ks(auth=without)}, NO_EC2),
+        ("heat, no ec2credential in a list", {**heat, **ks(auth={"methods": ["password", "token"]})}, NO_EC2),
+        ("heat, a method with a longer name", {**heat, **ks(auth={"methods": "password,ec2credentials"})}, NO_EC2),
+        ("profile full-strict, no ec2credential", {"profile": "full-strict", **ks(auth=without)}, NO_EC2),
+        ("magnum, no ec2credential", {"enabled": ["magnum"], **ks(auth=without)}, NO_EC2),
+        ("heat, both settings", {**heat, **ks("!", auth=without)}, NO_TRUSTS),
+        ("heat, both settings and a limit", {**heat, KEY: BIG, **ks("!", auth=without)}, limit),
+    ]
+
+
+def run_heat(chart, quiet=False):
+    """The labels of the cases of 7 that fail against `chart`; with quiet, no output and only the first one."""
+    failed = []
+    for label, values, want in heat_cases():
+        rc, _, err = helm(chart, values)
+        said = [m for m in (NO_TRUSTS, NO_EC2, "cannot be held to it") if m in err]
+        ok = rc == 0 if want is None else rc != 0 and said == [want]
+        if not ok:
+            failed.append(label)
+            if quiet:
+                return failed
+        if not quiet:
+            check(f"7 {label}: {'accepted' if want is None else 'refused'}", ok, err or "rendered")
     return failed
 
 
@@ -408,8 +482,8 @@ try:
         "an unset session time counts as none": ("{{- if gt (int64 $default) $max -}}", "{{- if false -}}"),
         "problems are dropped": ("{{- if $problems -}}", "{{- if false -}}"),
         "the rules are not read": ("{{- if $open -}}", "{{- if false -}}"),
-        "the setting covers trusts": ('{{- if ne (toString $trust.value | trim) "!" -}}',
-                                      '{{- if and (ne (toString $trust.value | trim) "!") (include "osh.accessEnd.get" '
+        "the setting covers trusts": ('{{- if not (include "osh.keystone.trustsRefused" (list $ko $kd)) -}}',
+                                      '{{- if and (not (include "osh.keystone.trustsRefused" (list $ko $kd))) (include "osh.accessEnd.get" '
                                       '(list $ko $kd "oidc.memberLastingCredentials") | fromJson).value -}}'),
         "the setting is taken as false": ('and (kindIs "bool" $setting.value) (not $setting.value)', "true"),
         "the setting is not read": ('and (kindIs "bool" $setting.value) (not $setting.value)', "false"),
@@ -423,6 +497,41 @@ try:
         (m / "templates/_access-end.tpl").write_text(tpl.replace(old, new))
         made = tpl.count(old) == 1
         check(f"6 {label}: a case fails", made and bool(run_cases(m, quiet=True)), "the text to change is not there once"
+              if not made else "every case passed")
+
+    print("heat:")
+    hm = tmp / "orderable"
+    shutil.copytree(um, hm)
+    umbrella_spec.orderable_copy(str(hm))
+    run_heat(hm)
+    print("wrong checks of heat:")
+    mutants = {
+        "the check is not called": ("compositions.yaml", '{{- include "osh.requireHeatWorks" (list $ $sel) -}}', ""),
+        "refused trusts pass": ("_access-end.tpl",
+                                '{{- if include "osh.keystone.trustsRefused" (list $ko $known.charts.keystone) -}}', "{{- if false -}}"),
+        "missing ec2credential passes": ("_access-end.tpl", '{{- if and $methods.valid (not (has "ec2credential" $methods.names)) -}}',
+                                         "{{- if false -}}"),
+        "orders without heat are refused too": ("_access-end.tpl", '{{- if and (has "heat" (index . 1)) (not', "{{- if and true (not"),
+        "only a listed heat counts": ("_access-end.tpl", '{{- if and (has "heat" (index . 1)) (not',
+                                      '{{- if and (has "heat" ($top.Values.enabled | default list)) (not'),
+        "only a profile's heat counts": ("_access-end.tpl", '{{- if and (has "heat" (index . 1)) (not',
+                                         '{{- if and (has "heat" (index . 1)) (not $top.Values.enabled) (not'),
+        "the setting refuses trusts": ("_access-end.tpl", '{{- if eq (toString $trust.value | trim) "!" -}}',
+                                       '{{- if or (eq (toString $trust.value | trim) "!") (not (include "osh.accessEnd.get" '
+                                       '(list (index . 0) (index . 1) "oidc.memberLastingCredentials") | fromJson).value) -}}'),
+        "methods left out count as none": ("_access-end.tpl", "ternary $m.value (index . 2) $set", 'ternary $m.value "" $set'),
+        "a null section is read as a text": ("_access-end.tpl", '(eq $m.from "none") $m.broken ', '(eq $m.from "none") '),
+        "a list is not read": ("_access-end.tpl", '{{- $valid := kindIs "slice" $listed -}}',
+                               '{{- $valid := and (kindIs "slice" $listed) (not (kindIs "slice" $m.value)) -}}'),
+        "spaces are kept": ("_access-end.tpl", "append $names (toString . | trim)", "append $names (toString .)"),
+    }
+    for label, (file, old, new) in mutants.items():
+        m = tmp / ("h-" + re.sub(r"\W+", "-", label))
+        shutil.copytree(hm, m)
+        text = (m / "templates" / file).read_text()
+        (m / "templates" / file).write_text(text.replace(old, new))
+        made = text.count(old) == 1
+        check(f"7 {label}: a case fails", made and bool(run_heat(m, quiet=True)), "the text to change is not there once"
               if not made else "every case passed")
 finally:
     shutil.rmtree(tmp, ignore_errors=True)

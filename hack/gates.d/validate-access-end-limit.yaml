@@ -1,7 +1,8 @@
 # accessEndLimitSeconds: the umbrella refuses an order whose times let access last longer than the stated limit after a
 # sign-in is ended, by one second as well as by hours, and one whose times cannot be read. The charts' defaults it
-# calculates with are the charts' own (hack/gen-access-end.py --check). Unset, the render is unchanged.
-name: "An order's access times stay within the stated limit"
+# calculates with are the charts' own (hack/gen-access-end.py --check). Unset, the render is unchanged. With or without a
+# limit, heat is refused when keystone's settings refuse trusts or leave ec2credential out of the sign-in methods.
+name: "An order's access times stay within the stated limit, and heat is refused where Keystone's settings stop it"
 job: capability-roles
 order: 138
 run: |

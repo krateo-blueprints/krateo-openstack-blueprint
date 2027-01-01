@@ -80,6 +80,8 @@
 {{- include "osh.requireNodeLabels" (list $ $sel $nodes) -}}
 {{- include "osh.requireStorageNotOverridden" (list $) -}}
 {{- include "osh.requireCephReadGrant" (list $) -}}
+{{- /* heat with Keystone settings it cannot work under (_access-end.tpl). */ -}}
+{{- include "osh.requireHeatWorks" (list $ $sel) -}}
 {{- /* ha.enabled needs haTopology.minNodes nodes carrying the control-plane label (#309), refused here for the same
        reasons and with the same unmeasured case as the labels above. */ -}}
 {{- include "osh.requireHaNodes" (list $ $nodes) -}}
