@@ -374,7 +374,7 @@ PLANTED = [
     ("keys of a failed attempt stay on disk", "            os.remove(FERNET_DIR + name)\n", "            pass\n"),
     ("an unfinished round is not finished first", "    if MIGRATE_PENDING in annotations:\n", "    if False:\n"),
     ("no migration before the rotation", "        execute_command('credential_migrate')\n        secret['data']", "        secret['data']"),
-    ("no migration after the rotation", "    execute_command('credential_migrate')\n    annotations = secret", "    (secret"),
+    ("no migration after the rotation", "    execute_command('credential_migrate')\n    annotations = secret", "    annotations = secret"),
     ("no wait for the API pods", "    time.sleep(migrate_wait)\n", ""),
     ("the keys are not read again after the wait", "    write_to_files(secret['data'])\n    execute_command('credential_migrate')\n    annotations = secret",
      "    execute_command('credential_migrate')\n    annotations = secret"),
