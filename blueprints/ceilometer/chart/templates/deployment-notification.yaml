@@ -76,7 +76,10 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.notification | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
             - /tmp/ceilometer-notification.sh
+          env:
+{{ include "helm-toolkit.snippets.python_fork_env" . | indent 12 }}
           volumeMounts:
+{{ tuple "ceilometer-bin" | include "helm-toolkit.snippets.python_fork_mount" | indent 12 }}
             - name: ceilometer-bin
               mountPath: /tmp/worker-health-probe.py
               subPath: worker-health-probe.py

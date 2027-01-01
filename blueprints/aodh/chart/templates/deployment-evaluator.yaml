@@ -73,7 +73,10 @@ spec:
             - aodh-evaluator
             - --config-file=/etc/aodh/aodh.conf
             - --config-dir=/etc/aodh/aodh.conf.d
+          env:
+{{ include "helm-toolkit.snippets.python_fork_env" . | indent 12 }}
           volumeMounts:
+{{ tuple "aodh-bin" | include "helm-toolkit.snippets.python_fork_mount" | indent 12 }}
             - name: pod-tmp
               mountPath: /tmp
             - name: oslo-lock-path

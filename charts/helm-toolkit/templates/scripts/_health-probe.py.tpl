@@ -71,6 +71,10 @@ import os
 import signal
 import socket
 import sys
+import warnings
+
+# The pod's event shows only the first lines of stderr: they are for the reason, not for a library's deprecation notice.
+warnings.filterwarnings("ignore")
 
 # Exit before the kubelet's timeoutSeconds, so a probe stuck on a dead broker never piles up behind
 # the next one (OpenStack-Helm's scripts keep a pidfile for the same reason).

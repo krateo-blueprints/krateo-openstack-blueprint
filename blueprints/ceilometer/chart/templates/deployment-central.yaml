@@ -71,7 +71,10 @@ spec:
             - /etc/ceilometer/ceilometer.conf
             - --config-dir
             - /etc/ceilometer/ceilometer.conf.d
+          env:
+{{ include "helm-toolkit.snippets.python_fork_env" . | indent 12 }}
           volumeMounts:
+{{ tuple "ceilometer-bin" | include "helm-toolkit.snippets.python_fork_mount" | indent 12 }}
             - name: pod-tmp
               mountPath: /tmp
             - name: oslo-lock-path

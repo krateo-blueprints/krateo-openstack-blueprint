@@ -1471,6 +1471,9 @@ components:
       - keystone
       - rabbitmq
       - mariadb
+      # cloudkitty rates what gnocchi holds (collect.collector and fetcher.backend), and its processor waits for the
+      # gnocchi-api Service. Without this an order of cloudkitty alone had nothing to rate.
+      - gnocchi
     tier: compute
   - name: masakari
     kind: Masakari
@@ -1523,6 +1526,9 @@ components:
       - keystone
       - rabbitmq
       - mariadb
+      # Every audit starts from watcher's model of the hypervisors and machines, which it reads from nova. Without nova
+      # each audit ends as FAILED (ClusterStateNotDefined), the dummy strategy's too.
+      - nova
     tier: compute
   - name: tacker
     kind: Tacker
@@ -2532,7 +2538,7 @@ blueprintContract:
           'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
           'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
           'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
-          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
           has(object.spec.profile) && object.spec.profile != 'identity')) ||
           (has(object.metadata.annotations) &&
           'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||

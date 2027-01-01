@@ -121,7 +121,7 @@ blueprintContract:
           'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
           'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
           'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
-          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
           has(object.spec.profile) && object.spec.profile != 'identity')) ||
           (has(object.metadata.annotations) &&
           'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||

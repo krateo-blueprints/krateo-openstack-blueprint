@@ -76,6 +76,21 @@ endpoints:
       api:
         default: 8089
         public: 80
+  metric:
+    name: gnocchi
+    hosts:
+      default: gnocchi-api
+      public: gnocchi
+    host_fqdn_override:
+      default: null
+    path:
+      default: null
+    scheme:
+      default: "http"
+    port:
+      api:
+        default: 8041
+        public: 80
   oslo_db:
     auth:
       admin:
@@ -236,6 +251,10 @@ dependencies:
       services:
       - endpoint: internal
         service: identity
+      # The processor asks Gnocchi for its projects as soon as it starts, and ends when nobody answers. Left out of the
+      # pod when neither collect.collector nor fetcher.backend is gnocchi.
+      - endpoint: internal
+        service: metric
     db_init:
       services:
       - endpoint: internal

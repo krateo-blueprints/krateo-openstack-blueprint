@@ -72,7 +72,10 @@ spec:
 {{ dict "envAll" $envAll "application" "aodh" "container" "aodh_listener" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
             - /tmp/aodh-listener.sh
+          env:
+{{ include "helm-toolkit.snippets.python_fork_env" . | indent 12 }}
           volumeMounts:
+{{ tuple "aodh-bin" | include "helm-toolkit.snippets.python_fork_mount" | indent 12 }}
             - name: aodh-bin
               mountPath: /tmp/worker-health-probe.py
               subPath: worker-health-probe.py
