@@ -1,21 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for manila.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -48,28 +30,22 @@ jobs:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    manila_db_sync: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    manila_api: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    manila_data: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    manila_scheduler: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    manila_share: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    manila_db_purge: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    manila_db_sync: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    manila_api: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
+    manila_data: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
+    manila_scheduler: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
+    manila_share: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
+    manila_db_purge: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    test: docker.io/xrally/xrally-openstack:2.0.0
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 pod:
   probes:
     scheduler:
@@ -99,6 +75,14 @@ pod:
             periodSeconds: 60
             timeoutSeconds: 50
             failureThreshold: 3
+    api:
+      manila-api:
+        liveness:
+          enabled: false
+          params: {}
+        readiness:
+          enabled: true
+          params: {}
   security_context:
     manila:
       pod:
@@ -116,6 +100,9 @@ pod:
         manila_share:
           readOnlyRootFilesystem: true
           privileged: true
+        ceph_keyring_placement:
+          readOnlyRootFilesystem: true
+          runAsUser: 0
     db_purge:
       pod:
         runAsUser: 42424
@@ -128,6 +115,9 @@ pod:
         runAsUser: 42424
       container:
         manila_test:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        manila_test_ks_user:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
   use_fqdn:
@@ -154,49 +144,49 @@ pod:
     manila:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
+        - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
   mounts:
     manila_api:
       init_container: null
       manila_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_scheduler:
       init_container: null
       manila_scheduler:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_data:
       init_container: null
       manila_data:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_share:
       init_container: null
       manila_share:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_bootstrap:
       init_container: null
       manila_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_tests:
       init_container: null
       manila_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_db_sync:
       manila_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     manila_db_purge:
       init_container: null
       manila_db_purge:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/manila/manila.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -220,6 +210,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -227,6 +220,9 @@ pod:
         min_available: 0
       share:
         min_available: 0
+    termination_grace_period:
+      api:
+        timeout: 30
   # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
   # ResourceQuota admits it, and capacity is visible to the scheduler. No CPU limit by default: throttling an API worker
   # shows up as latency and probe timeouts. The figures are OpenStack-Helm's own per-container ones unless named below;
@@ -327,33 +323,24 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
         memory: 32Mi
       limits:
         memory: 128Mi
+  # One StatefulSet for each name in conf.manila.DEFAULT.enabled_share_backends, each with only its own section.
+  split_share_backends: false
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30486
+  share:
+    # Mounts the node's /run/openvswitch, which must exist. Only backends that plug ports themselves need it.
+    openvswitch: true
 
 network_policy:
   manila:
@@ -390,14 +377,6 @@ ceph_client:
   configmap: ceph-etc
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - manila-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     # Krateo (#299): the bootstrap's script calls keystone (the openstack client's token), glance (image list/create),
     # nova (flavor show/create) and manila itself (share type, share group type). It declared nothing, so on a fresh
@@ -495,10 +474,6 @@ dependencies:
           service: oslo_db
         - endpoint: internal
           service: identity
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
     ks_endpoints:
       jobs:
         - manila-ks-service
@@ -560,213 +535,14 @@ conf:
     app:healthcheck:
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
       backends: disable_by_file
-      disable_by_file_path: /etc/manila/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
   policy: {}
   manila_sudoers: |
     # This sudoers file supports rootwrap for both Kolla and LOCI Images.
     Defaults !requiretty
     Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/var/lib/openstack/bin:/var/lib/kolla/venv/bin"
     manila ALL = (root) NOPASSWD: /var/lib/kolla/venv/bin/manila-rootwrap /etc/manila/rootwrap.conf *, /var/lib/openstack/bin/manila-rootwrap /etc/manila/rootwrap.conf *
-  rootwrap_filters:
-    share:
-      pods:
-        - share
-      content: |
-        # manila-rootwrap command filters for share nodes
-        # This file should be owned by (and only-writeable by) the root user
-
-        [Filters]
-        # manila/utils.py : 'chown', '%s', '%s'
-        chown: CommandFilter, chown, root
-        # manila/utils.py : 'cat', '%s'
-        cat: CommandFilter, cat, root
-
-        # manila/share/drivers/lvm.py: 'mkfs.ext4', '/dev/mapper/%s'
-        mkfs.ext4: CommandFilter, mkfs.ext4, root
-
-        # manila/share/drivers/lvm.py: 'mkfs.ext3', '/dev/mapper/%s'
-        mkfs.ext3: CommandFilter, mkfs.ext3, root
-
-        # manila/share/drivers/lvm.py: 'smbd', '-s', '%s', '-D'
-        smbd: CommandFilter, smbd, root
-        smb: CommandFilter, smb, root
-
-        # manila/share/drivers/lvm.py: 'rmdir', '%s'
-        rmdir: CommandFilter, rmdir, root
-
-        # manila/share/drivers/lvm.py: 'dd' 'count=0', 'if=%s' % srcstr, 'of=%s'
-        dd: CommandFilter, dd, root
-
-        # manila/share/drivers/lvm.py: 'fsck', '-pf', %s
-        fsck: CommandFilter, fsck, root
-
-        # manila/share/drivers/lvm.py: 'resize2fs', %s
-        resize2fs: CommandFilter, resize2fs, root
-
-        # manila/share/drivers/helpers.py: 'smbcontrol', 'all', 'close-share', '%s'
-        smbcontrol: CommandFilter, smbcontrol, root
-
-        # manila/share/drivers/helpers.py: 'net', 'conf', 'addshare', '%s', '%s', 'writeable=y', 'guest_ok=y
-        # manila/share/drivers/helpers.py: 'net', 'conf', 'delshare', '%s'
-        # manila/share/drivers/helpers.py: 'net', 'conf', 'setparm', '%s', '%s', '%s'
-        # manila/share/drivers/helpers.py: 'net', 'conf', 'getparm', '%s', 'hosts allow'
-        net: CommandFilter, net, root
-
-        # manila/share/drivers/helpers.py: 'cp', '%s', '%s'
-        cp: CommandFilter, cp, root
-
-        # manila/share/drivers/helpers.py: 'service', '%s', '%s'
-        service: CommandFilter, service, root
-
-        # manila/share/drivers/lvm.py: 'lvremove', '-f', "%s/%s
-        lvremove: CommandFilter, lvremove, root
-
-        # manila/share/drivers/lvm.py: 'lvextend', '-L', '%sG''-n', %s
-        lvextend: CommandFilter, lvextend, root
-
-        # manila/share/drivers/lvm.py: 'lvcreate', '-L', %s, '-n', %s
-        lvcreate: CommandFilter, lvcreate, root
-
-        # manila/share/drivers/lvm.py: 'vgs', '--noheadings', '-o', 'name'
-        # manila/share/drivers/lvm.py: 'vgs', %s, '--rows', '--units', 'g'
-        vgs: CommandFilter, vgs, root
-
-        # manila/share/drivers/lvm.py: 'tune2fs', '-U', 'random', '%volume-snapshot%'
-        tune2fs: CommandFilter, tune2fs, root
-
-        # manila/share/drivers/generic.py: 'sed', '-i', '\'/%s/d\'', '%s'
-        sed: CommandFilter, sed, root
-
-        # manila/share/drivers/glusterfs.py: 'mkdir', '%s'
-        # manila/share/drivers/ganesha/manager.py: 'mkdir', '-p', '%s'
-        mkdir: CommandFilter, mkdir, root
-
-        # manila/share/drivers/glusterfs.py: 'rm', '-rf', '%s'
-        rm: CommandFilter, rm, root
-
-        # manila/share/drivers/glusterfs.py: 'mount', '-t', 'glusterfs', '%s', '%s'
-        # manila/share/drivers/glusterfs/glusterfs_native.py: 'mount', '-t', 'glusterfs', '%s', '%s'
-        mount: CommandFilter, mount, root
-
-        # manila/share/drivers/glusterfs.py: 'gluster', '--xml', 'volume', 'info', '%s'
-        # manila/share/drivers/glusterfs.py: 'gluster', 'volume', 'set', '%s', 'nfs.export-dir', '%s'
-        gluster: CommandFilter, gluster, root
-
-        # manila/network/linux/ip_lib.py: 'ip', 'netns', 'exec', '%s', '%s'
-        ip: CommandFilter, ip, root
-
-        # manila/network/linux/interface.py: 'ovs-vsctl', 'add-port', '%s', '%s'
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-        # manila/share/drivers/glusterfs/glusterfs_native.py: 'find', '%s', '-mindepth', '1', '!', '-path', '%s', '!', '-path', '%s', '-delete'
-        # manila/share/drivers/glusterfs/glusterfs_native.py: 'find', '%s', '-mindepth', '1', '-delete'
-        find: CommandFilter, find, root
-
-        # manila/share/drivers/glusterfs/glusterfs_native.py: 'umount', '%s'
-        umount: CommandFilter, umount, root
-
-        # GPFS commands
-        # manila/share/drivers/ibm/gpfs.py: 'mmgetstate', '-Y'
-        mmgetstate: CommandFilter, mmgetstate, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmlsattr', '%s'
-        mmlsattr: CommandFilter, mmlsattr, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmcrfileset', '%s', '%s', '--inode-space', 'new'
-        mmcrfileset: CommandFilter, mmcrfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmlinkfileset', '%s', '%s', '-J', '%s'
-        mmlinkfileset: CommandFilter, mmlinkfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmsetquota', '-j', '%s', '-h', '%s', '%s'
-        mmsetquota: CommandFilter, mmsetquota, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmunlinkfileset', '%s', '%s', '-f'
-        mmunlinkfileset: CommandFilter, mmunlinkfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmdelfileset', '%s', '%s', '-f'
-        mmdelfileset: CommandFilter, mmdelfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmcrsnapshot', '%s', '%s', '-j', '%s'
-        mmcrsnapshot: CommandFilter, mmcrsnapshot, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmdelsnapshot', '%s', '%s', '-j', '%s'
-        mmdelsnapshot: CommandFilter, mmdelsnapshot, root
-        # manila/share/drivers/ibm/gpfs.py: 'rsync', '-rp', '%s', '%s'
-        rsync: CommandFilter, rsync, root
-        # manila/share/drivers/ibm/gpfs.py: 'exportfs'
-        exportfs: CommandFilter, exportfs, root
-        # manila/share/drivers/ibm/gpfs.py: 'stat', '--format=%F', '%s'
-        stat: CommandFilter, stat, root
-        # manila/share/drivers/ibm/gpfs.py: 'df', '-P', '-B', '1', '%s'
-        df: CommandFilter, df, root
-        # manila/share/drivers/ibm/gpfs.py: 'chmod', '777', '%s'
-        chmod: CommandFilter, chmod, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmnfs', 'export', '%s', '%s'
-        mmnfs: CommandFilter, mmnfs, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmlsfileset', '%s', '-J', '%s', '-L'
-        mmlsfileset: CommandFilter, mmlsfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmchfileset', '%s', '-J', '%s', '-j', '%s'
-        mmchfileset: CommandFilter, mmchfileset, root
-        # manila/share/drivers/ibm/gpfs.py: 'mmlsquota', '-j', '-J', '%s', '%s'
-        mmlsquota: CommandFilter, mmlsquota, root
-
-        # manila/share/drivers/ganesha/manager.py: 'mv', '%s', '%s'
-        mv: CommandFilter, mv, root
-
-        # manila/share/drivers/ganesha/manager.py: 'mktemp', '-p', '%s', '-t', '%s'
-        mktemp: CommandFilter, mktemp, root
-
-        # manila/share/drivers/ganesha/manager.py:
-        shcat: RegExpFilter, sh, root, sh, -c, echo '((.|\n)*)' > /.*
-
-        # manila/share/drivers/ganesha/manager.py:
-        dbus-addexport: RegExpFilter, dbus-send, root, dbus-send, --print-reply, --system, --dest=org\.ganesha\.nfsd, /org/ganesha/nfsd/ExportMgr, org\.ganesha\.nfsd\.exportmgr\.(Add|Remove)Export, .*, .*
-
-        # manila/share/drivers/ganesha/manager.py:
-        dbus-removeexport: RegExpFilter, dbus-send, root, dbus-send, --print-reply, --system, --dest=org\.ganesha\.nfsd, /org/ganesha/nfsd/ExportMgr, org\.ganesha\.nfsd\.exportmgr\.(Add|Remove)Export, .*
-
-        # manila/share/drivers/ganesha/manager.py:
-        dbus-updateexport: RegExpFilter, dbus-send, root, dbus-send, --print-reply, --system, --dest=org\.ganesha\.nfsd, /org/ganesha/nfsd/ExportMgr, org\.ganesha\.nfsd\.exportmgr\.UpdateExport, .*, .*
-
-        # manila/share/drivers/ganesha/manager.py:
-        rmconf: RegExpFilter, sh, root, sh, -c, rm -f /.*/\*\.conf$
-
-        # ZFS commands
-        # manila/share/drivers/zfsonlinux/driver.py
-        # manila/share/drivers/zfsonlinux/utils.py
-        zpool: CommandFilter, zpool, root
-
-        # manila/share/drivers/zfsonlinux/driver.py
-        # manila/share/drivers/zfsonlinux/utils.py
-        zfs: CommandFilter, zfs, root
-
-        # manila/share/drivers/zfsonlinux/driver.py
-        kill: CommandFilter, kill, root
-
-        # manila/data/utils.py: 'ls', '-pA1', '--group-directories-first', '%s'
-        ls: CommandFilter, ls, root
-
-        # manila/data/utils.py: 'touch', '--reference=%s', '%s'
-        touch: CommandFilter, touch, root
-
-        # manila/share/drivers/container/container.py: docker <whatever>
-        docker: CommandFilter, docker, root
-
-        # manila/share/drivers/container/container.py: brctl <whatever>
-        brctl: CommandFilter, brctl, root
-
-        # manila/share/drivers/container/storage_helper.py: e2fsck <whatever>
-        # manila/share/drivers/generic.py: e2fsck <whatever>
-        # manila/share/drivers/lvm.py: e2fsck <whatever>
-        e2fsck: CommandFilter, e2fsck, root
-
-        # manila/share/drivers/lvm.py: lvconvert --merge %s
-        lvconvert: CommandFilter, lvconvert, root
-
-        # manila/data/utils.py: 'sha256sum', '%s'
-        sha256sum: CommandFilter, sha256sum, root
-
-        # manila/utils.py: 'tee', '%s'
-        tee: CommandFilter, tee, root
-
-        # manila/share/drivers/container/storage_helper.py: lvs -o lv_size --noheadings --nosuffix --units g <device>
-        lvs: CommandFilter, lvs, root
-
-        # manila/share/drivers/container/storage_helper.py: lvrename --autobackup n <old_name> <new_name>
-        lvrename: CommandFilter, lvrename, root
+  rootwrap_filters: {}
   rootwrap: |
     # Configuration for manila-rootwrap
     # This file should be owned by (and only-writeable by) the root user
@@ -774,7 +550,7 @@ conf:
     [DEFAULT]
     # List of directories to load filter definitions from (separated by ',').
     # These directories MUST all be only writeable by root !
-    filters_path=/etc/manila/rootwrap.d,/usr/share/manila/rootwrap
+    filters_path=/etc/manila/rootwrap.d,/usr/share/manila/rootwrap,/var/lib/openstack/etc/manila/rootwrap.d
 
     # List of directories to search executables in, in case filters do not
     # explicitly specify a full path (separated by ',')
@@ -820,7 +596,7 @@ conf:
       # because every pod would register under the same host name and compete
       # for the same RPC queue, periodic tasks, and (without a Tooz backend)
       # uncoordinated locks. To scale `manila-share` beyond one replica, set
-      # this to null/empty and enable `manifests.statefulset_share: true`;
+      # this to null/empty;
       # the StatefulSet gives each pod a stable, unique hostname
       # (manila-share-0, manila-share-1, ...) that is used as the host value.
       host: manila-share-worker
@@ -909,7 +685,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_manila:
       level: INFO
       handlers:
@@ -998,8 +775,13 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
       module: "manila.wsgi.api:application"
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      listen: 1024
+      need-app: true
+      # Requests one process serves at the same time.
+      threads: 4
 
 # Names of secrets used by bootstrap and environmental checks
 secrets:
@@ -1009,19 +791,17 @@ secrets:
     test: manila-keystone-test
   oslo_db:
     admin: manila-db-admin
-    manila: manila-db-user
   rbd: manila-keyring
   oslo_messaging:
     admin: manila-rabbitmq-admin
     manila: manila-rabbitmq-user
   tls:
-    oslo_db:
-      manila:
-        internal: manila-mariadb-client
     share:
       api:
         public: manila-tls-public
         internal: manila-tls-internal
+    client:
+      manila: manila-client
   oci_image_registry:
     manila: manila-oci-image-registry
 
@@ -1032,18 +812,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -1153,9 +921,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       manila:
         username: manila
         password: password
@@ -1173,9 +938,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       manila:
         username: manila
         password: password
@@ -1239,15 +1001,6 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 tls:
   identity: false
   oslo_messaging: false
@@ -1259,21 +1012,13 @@ manifests:
   configmap_etc: true
   cron_db_purge: false
   deployment_api: true
-  deployment_scheduler: true
-  deployment_data: true
-  deployment_share: true
-  # NOTE: When `statefulset_share` is enabled, the `deployment_share` manifest
-  # is automatically disabled. The StatefulSet gives each pod a stable, unique
-  # hostname (manila-share-0, manila-share-1, ...) which is required to scale
-  # `manila-share` beyond one replica. Also set `conf.manila.DEFAULT.host` to
-  # null/empty so each pod uses its own pod name as the host value.
-  statefulset_share: false
-  ingress_api: false
+  statefulset_data: true
+  statefulset_scheduler: true
+  statefulset_share: true
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_rabbit_init: true
   job_ks_endpoints: true
   job_ks_service: true
@@ -1282,11 +1027,9 @@ manifests:
   pod_rally_test: false
   secret_db: true
   network_policy: false
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
-  service_ingress_api: false
   service_api: true
 
 # -- Array of extra K8s manifests to deploy
@@ -1329,4 +1072,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
