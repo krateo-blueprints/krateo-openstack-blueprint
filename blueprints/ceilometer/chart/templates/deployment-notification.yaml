@@ -56,7 +56,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "ceilometer_notification" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -87,20 +87,16 @@ spec:
               mountPath: {{ .Values.conf.ceilometer.oslo_concurrency.lock_path }}
             - name: pod-etc-ceilometer
               mountPath: /etc/ceilometer
+            - name: ceilometer-bin
+              mountPath: /tmp/ceilometer-notification.sh
+              subPath: ceilometer-notification.sh
+              readOnly: true
             - name: ceilometer-etc
               mountPath: /etc/ceilometer/ceilometer.conf
               subPath: ceilometer.conf
               readOnly: true
             - name: ceilometer-etc-snippets
               mountPath: /etc/ceilometer/ceilometer.conf.d/
-              readOnly: true
-            - name: ceilometer-etc
-              mountPath: /etc/ceilometer/api_paste.ini
-              subPath: api_paste.ini
-              readOnly: true
-            - name: ceilometer-etc
-              mountPath: /etc/ceilometer/policy.yaml
-              subPath: policy.yaml
               readOnly: true
             - name: ceilometer-etc
               mountPath: /etc/ceilometer/event_definitions.yaml
@@ -123,10 +119,6 @@ spec:
             - name: ceilometer-etc
               mountPath: /etc/ceilometer/meters.d/meters.yaml
               subPath: meters.yaml
-              readOnly: true
-            - name: ceilometer-bin
-              mountPath: /tmp/ceilometer-notification.sh
-              subPath: ceilometer-notification.sh
               readOnly: true
 {{ if $mounts_ceilometer_notification.volumeMounts }}{{ toYaml $mounts_ceilometer_notification.volumeMounts | indent 12 }}{{ end }}
       volumes:

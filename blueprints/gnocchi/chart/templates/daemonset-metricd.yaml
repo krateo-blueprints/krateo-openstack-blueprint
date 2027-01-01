@@ -72,6 +72,10 @@ exec:
 
 {{- $mounts_gnocchi_metricd := .Values.pod.mounts.gnocchi_metricd.gnocchi_metricd }}
 {{- $mounts_gnocchi_metricd_init := .Values.pod.mounts.gnocchi_metricd.init_container }}
+{{- $etcSources := .Values.pod.etcSources.gnocchi_metricd }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "gnocchi-metricd" }}
 {{ tuple $envAll "metricd" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -94,7 +98,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "gnocchi_metricd" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
       nodeSelector:
@@ -108,6 +113,7 @@ spec:
 {{- if eq .Values.conf.gnocchi.storage.driver "ceph" }}
         - name: ceph-keyring-placement
 {{ tuple $envAll "gnocchi_api" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.metricd | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
             - /tmp/ceph-keyring.sh
           volumeMounts:
@@ -129,7 +135,11 @@ spec:
 {{ tuple $envAll "gnocchi_metricd" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.metricd | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
-            - /tmp/gnocchi-metricd.sh
+            - gnocchi-metricd
+            - --config-file
+            - /etc/gnocchi/gnocchi.conf
+            - --config-dir
+            - /etc/gnocchi/gnocchi.conf.d
 {{ dict "envAll" $envAll "component" "metricd" "container" "gnocchi-metricd" "type" "readiness" "probeTemplate" (include "metricdReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | trim | indent 10 }}
           volumeMounts:
             - name: pod-tmp
@@ -138,20 +148,16 @@ spec:
               mountPath: {{ .Values.conf.gnocchi.oslo_concurrency.lock_path }}
             - name: pod-etc-gnocchi
               mountPath: /etc/gnocchi
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/gnocchi.conf
               subPath: gnocchi.conf
               readOnly: true
+            - name: gnocchi-etc-snippets
+              mountPath: /etc/gnocchi/gnocchi.conf.d/
+              readOnly: true
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/policy.yaml
               subPath: policy.yaml
-              readOnly: true
-            - name: gnocchi-bin
-              mountPath: /tmp/gnocchi-metricd.sh
-              subPath: gnocchi-metricd.sh
               readOnly: true
             - name: gnocchi-bin
               mountPath: /tmp/gnocchi-probe.py
@@ -177,13 +183,18 @@ spec:
           emptyDir: {}
         - name: pod-etc-gnocchi
           emptyDir: {}
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
         - name: gnocchi-etc
           secret:
             secretName: gnocchi-etc
             defaultMode: 0444
+        - name: gnocchi-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: gnocchi-bin
           configMap:
             name: gnocchi-bin

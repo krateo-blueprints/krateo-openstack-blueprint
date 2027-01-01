@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack aodh",
-  "description": "Configuration for the OpenStack aodh service (OpenStack-Helm aodh, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack aodh service (OpenStack-Helm aodh, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -95,9 +95,6 @@
         "deployment_notifier": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -105,9 +102,6 @@
           "type": "boolean"
         },
         "job_db_init": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_rabbit_init": {
@@ -137,9 +131,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -150,9 +141,6 @@
           "type": "boolean"
         },
         "service_api": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         }
       },

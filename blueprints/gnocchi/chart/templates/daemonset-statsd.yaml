@@ -95,6 +95,10 @@ label set, and leave anything that selects on component unable to tell them apar
 
 {{- $mounts_gnocchi_statsd := .Values.pod.mounts.gnocchi_statsd.gnocchi_statsd }}
 {{- $mounts_gnocchi_statsd_init := .Values.pod.mounts.gnocchi_statsd.init_container }}
+{{- $etcSources := .Values.pod.etcSources.gnocchi_statsd }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "gnocchi-statsd" }}
 {{ tuple $envAll "statsd" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -109,6 +113,7 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "gnocchi" "statsd" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+{{ tuple $envAll "statsd" | include "helm-toolkit.snippets.kubernetes_upgrades_daemonset" | indent 2 }}
   template:
     metadata:
       labels:
@@ -116,7 +121,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "gnocchi_statsd" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
       nodeSelector:
@@ -130,6 +136,7 @@ spec:
 {{- if eq .Values.conf.gnocchi.storage.driver "ceph" }}
         - name: ceph-keyring-placement
 {{ tuple $envAll "gnocchi_api" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.statsd | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
             - /tmp/ceph-keyring.sh
           volumeMounts:
@@ -151,7 +158,11 @@ spec:
 {{ tuple $envAll "gnocchi_statsd" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.statsd | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
-            - /tmp/gnocchi-statsd.sh
+            - gnocchi-statsd
+            - --config-file
+            - /etc/gnocchi/gnocchi.conf
+            - --config-dir
+            - /etc/gnocchi/gnocchi.conf.d
 {{/*
 protocol: UDP here too. A ContainerPort's `protocol` defaults to TCP exactly as a ServicePort's
 does, so upstream declared a TCP containerPort in front of the create_datagram_endpoint socket
@@ -178,12 +189,12 @@ right, and a later named-targetPort refactor would then fail to resolve.
               mountPath: {{ .Values.conf.gnocchi.oslo_concurrency.lock_path }}
             - name: pod-etc-gnocchi
               mountPath: /etc/gnocchi
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/gnocchi.conf
               subPath: gnocchi.conf
+              readOnly: true
+            - name: gnocchi-etc-snippets
+              mountPath: /etc/gnocchi/gnocchi.conf.d/
               readOnly: true
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/api-paste.ini
@@ -192,10 +203,6 @@ right, and a later named-targetPort refactor would then fail to resolve.
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/policy.yaml
               subPath: policy.yaml
-              readOnly: true
-            - name: gnocchi-bin
-              mountPath: /tmp/gnocchi-statsd.sh
-              subPath: gnocchi-statsd.sh
               readOnly: true
             - name: gnocchi-bin
               mountPath: /tmp/gnocchi-probe.py
@@ -221,13 +228,18 @@ right, and a later named-targetPort refactor would then fail to resolve.
           emptyDir: {}
         - name: pod-etc-gnocchi
           emptyDir: {}
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
         - name: gnocchi-etc
           secret:
             secretName: gnocchi-etc
             defaultMode: 0444
+        - name: gnocchi-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: gnocchi-bin
           configMap:
             name: gnocchi-bin

@@ -14,6 +14,11 @@ limitations under the License.
 
 {{- if .Values.manifests.job_storage_init }}
 {{- $envAll := . }}
+{{- $etcSources := .Values.pod.etcSources.cloudkitty_storage_init }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "cloudkitty.transport_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "cloudkitty.identity_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "cloudkitty.db_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "cloudkitty-storage-init" }}
 {{ tuple $envAll "storage_init" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -67,12 +72,9 @@ spec:
             - name: cloudkitty-etc
               mountPath: /etc/cloudkitty/logging.conf
               subPath: logging.conf
-{{- /* Krateo (#228): every container that mounts cloudkitty.conf receives the chart's drop-ins. */}}
-{{- if include "cloudkitty.dropin_etc_sources" $envAll | fromJsonArray }}
-            - name: cloudkitty-conf-dir
-              mountPath: /etc/cloudkitty/cloudkitty.conf.d
+            - name: cloudkitty-etc-snippets
+              mountPath: /etc/cloudkitty/cloudkitty.conf.d/
               readOnly: true
-{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -86,10 +88,12 @@ spec:
           configMap:
             name: cloudkitty-bin
             defaultMode: 0555
-{{- with include "cloudkitty.dropin_etc_sources" $envAll | fromJsonArray }}
-        - name: cloudkitty-conf-dir
+        - name: cloudkitty-etc-snippets
+{{- if $etcSources }}
           projected:
             sources:
-{{ toYaml . | indent 14 }}
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
 {{- end }}
 {{- end }}

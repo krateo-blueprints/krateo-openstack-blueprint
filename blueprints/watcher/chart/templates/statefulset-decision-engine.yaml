@@ -17,6 +17,11 @@ limitations under the License.
 
 {{- $mounts_watcher_decision_engine := .Values.pod.mounts.watcher_decision_engine.watcher_decision_engine }}
 {{- $mounts_watcher_decision_engine_init := .Values.pod.mounts.watcher_decision_engine.init_container }}
+{{- $etcSources := .Values.pod.etcSources.watcher_decision_engine }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "watcher.transport_dropin_entries" . | fromJsonArray) "watcher") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "watcher") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "watcher.identity_dropin_entries" . | fromJsonArray) "watcher") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "watcher.db_dropin_entries" . | fromJsonArray) "watcher") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "watcher-decision-engine" }}
 {{ tuple $envAll "decision_engine" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -35,6 +40,7 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "watcher" "decision-engine" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
   template:
     metadata:
       labels:
@@ -42,7 +48,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "watcher_decision_engine" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -79,13 +85,12 @@ spec:
               mountPath: /tmp/watcher-decision-engine.sh
               subPath: watcher-decision-engine.sh
               readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "watcher") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "watcher.identity_dropin_entries" . | fromJsonArray) "watcher") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "watcher.db_dropin_entries" . | fromJsonArray) "watcher") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "watcher.transport_dropin_entries" . | fromJsonArray) "watcher") }}{{ . | nindent 12 }}{{- end }}
             - name: watcher-etc
               mountPath: /etc/watcher/watcher.conf
               subPath: watcher.conf
+              readOnly: true
+            - name: watcher-etc-snippets
+              mountPath: /etc/watcher/watcher.conf.d/
               readOnly: true
             - name: watcher-etc
               mountPath: {{ .Values.conf.watcher.DEFAULT.log_config_append }}
@@ -103,13 +108,17 @@ spec:
           configMap:
             name: watcher-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "watcher") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "watcher.identity_dropin_entries" . | fromJsonArray) "watcher") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "watcher.db_dropin_entries" . | fromJsonArray) "watcher") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "watcher.transport_dropin_entries" . | fromJsonArray) "watcher") }}{{ . | nindent 8 }}{{- end }}
         - name: watcher-etc
           secret:
             secretName: watcher-etc
             defaultMode: 0444
+        - name: watcher-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if $mounts_watcher_decision_engine.volumes }}{{ toYaml $mounts_watcher_decision_engine.volumes | indent 8 }}{{ end }}
 {{- end }}

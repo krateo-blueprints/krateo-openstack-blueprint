@@ -23,12 +23,11 @@ outage is NOT -- so the backend checks belong in readiness, below, where they ca
 a pod over something that lives in another pod.
 
 It must be an HTTP request and not a tcpSocket, which is what this container had. The API is
-served by `uwsgi --http`, and uwsgi's HTTP router is not a worker: the router accepts the TCP
-connection itself and only then hands it on. A tcpSocket probe on 8041 therefore succeeds
-while every worker is wedged -- the same mistake as pointing liveness at uwsgi's stats port
+served by uwsgi, and the kernel completes the TCP connection to its socket before any worker
+takes it. A tcpSocket probe on 8041 therefore succeeds while every worker is wedged -- the same mistake as pointing liveness at uwsgi's stats port
 1717, which reports on the master and answers 200 with every worker stuck.
 
-The port is looked up as "internal", matching what bin/_gnocchi-api.sh.tpl tells uwsgi to bind.
+The port is looked up as "internal", matching the port uwsgi binds (templates/secret-etc.yaml).
 The previous probe looked it up as "service", which resolves to the same number today only
 because endpoints.metric.port.api has no "service" key and falls back to default.
 */}}
@@ -81,6 +80,12 @@ exec:
 
 {{- $mounts_gnocchi_api := .Values.pod.mounts.gnocchi_api.gnocchi_api }}
 {{- $mounts_gnocchi_api_init := .Values.pod.mounts.gnocchi_api.init_container }}
+{{- /* gnocchi-api runs under uwsgi with no arguments, so oslo.config reads the
+default config directory of the gnocchi project, /etc/gnocchi/gnocchi.conf.d. */}}
+{{- $etcSources := .Values.pod.etcSources.gnocchi_api }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 
 {{- $serviceAccountName := "gnocchi-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -104,7 +109,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "gnocchi_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
       affinity:
@@ -127,6 +133,7 @@ ceph-keyring-placement on the GKE install (#115).
 {{- if eq .Values.conf.gnocchi.storage.driver "ceph" }}
         - name: ceph-keyring-placement
 {{ tuple $envAll "gnocchi_api" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
             - /tmp/ceph-keyring.sh
           volumeMounts:
@@ -148,14 +155,14 @@ ceph-keyring-placement on the GKE install (#115).
 {{ tuple $envAll "gnocchi_api" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
-            - /tmp/gnocchi-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/gnocchi-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/gnocchi/gnocchi-api-uwsgi.ini
+{{- if .Values.secrets.tls.ca }}
+          env:
+            - name: REQUESTS_CA_BUNDLE
+              value: "/etc/ssl/certs/openstack-helm.crt"
+{{- end }}
           ports:
             - name: gn-api
               containerPort: {{ tuple "metric" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
@@ -176,12 +183,16 @@ ceph-keyring-placement on the GKE install (#115).
               mountPath: {{ .Values.conf.gnocchi.oslo_concurrency.lock_path }}
             - name: pod-etc-gnocchi
               mountPath: /etc/gnocchi
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 12 }}
+            - name: gnocchi-etc
+              mountPath: /etc/gnocchi/gnocchi-api-uwsgi.ini
+              subPath: gnocchi-api-uwsgi.ini
+              readOnly: true
             - name: gnocchi-etc
               mountPath: /etc/gnocchi/gnocchi.conf
               subPath: gnocchi.conf
+              readOnly: true
+            - name: gnocchi-etc-snippets
+              mountPath: /etc/gnocchi/gnocchi.conf.d/
               readOnly: true
             {{- if .Values.conf.enable_paste }}
             - name: gnocchi-etc
@@ -206,14 +217,14 @@ ceph-keyring-placement on the GKE install (#115).
               readOnly: true
 {{- end }}
             - name: gnocchi-bin
-              mountPath: /tmp/gnocchi-api.sh
-              subPath: gnocchi-api.sh
-              readOnly: true
-            - name: gnocchi-bin
               mountPath: /tmp/gnocchi-probe.py
               subPath: gnocchi-probe.py
               readOnly: true
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_gnocchi_api.volumeMounts }}{{ toYaml $mounts_gnocchi_api.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.gnocchi_api }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -221,13 +232,18 @@ ceph-keyring-placement on the GKE install (#115).
           emptyDir: {}
         - name: pod-etc-gnocchi
           emptyDir: {}
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "gnocchi.identity_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "gnocchi.db_dropin_entries" . | fromJsonArray) "gnocchi") | nindent 8 }}
         - name: gnocchi-etc
           secret:
             secretName: gnocchi-etc
             defaultMode: 0444
+        - name: gnocchi-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: gnocchi-bin
           configMap:
             name: gnocchi-bin
@@ -242,5 +258,9 @@ ceph-keyring-placement on the GKE install (#115).
           secret:
             secretName: {{ .Values.secrets.rbd | quote }}
 {{- end }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_gnocchi_api.volumes }}{{ toYaml $mounts_gnocchi_api.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.gnocchi_api }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
 {{- end }}

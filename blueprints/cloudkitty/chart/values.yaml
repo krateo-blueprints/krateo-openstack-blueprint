@@ -1,38 +1,18 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
----
 images:
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    cloudkitty_api: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_db_sync: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_processor: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    cloudkitty_storage_init: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    cloudkitty_api: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_db_sync: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_processor: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    cloudkitty_storage_init: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
-    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 labels:
   cloudkitty:
     node_selector_key: openstack-control-plane
@@ -54,18 +34,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -101,9 +69,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       cloudkitty:
         username: cloudkitty
         password: password
@@ -134,14 +99,6 @@ endpoints:
         project_name: service
         user_domain_name: service
         project_domain_name: service
-      test:
-        role: admin
-        region_name: RegionOne
-        username: test
-        password: password
-        project_name: test
-        user_domain_name: service
-        project_domain_name: service
     hosts:
       default: keystone
       internal: keystone-api
@@ -160,9 +117,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       cloudkitty:
         username: cloudkitty
         password: password
@@ -226,20 +180,10 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 secrets:
   identity:
     admin: cloudkitty-keystone-admin
     cloudkitty: cloudkitty-keystone-user
-    test: cloudkitty-keystone-test
   oslo_db:
     admin: cloudkitty-db-admin
     cloudkitty: cloudkitty-db-user
@@ -249,6 +193,9 @@ secrets:
   oci_image_registry:
     cloudkitty: cloudkitty-oci-image-registry
 
+  tls:
+    client:
+      cloudkitty: cloudkitty-client
 bootstrap:
   enabled: false
   ks_user: cloudkitty
@@ -256,75 +203,61 @@ bootstrap:
     openstack token issue
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - cloudkitty-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
-
   static:
     cloudkitty_api:
       jobs:
-        - cloudkitty-db-sync
-        - cloudkitty-storage-init
-        - cloudkitty-ks-user
-        - cloudkitty-ks-endpoints
-        - cloudkitty-ks-service
+      - cloudkitty-db-sync
+      - cloudkitty-storage-init
+      - cloudkitty-ks-user
+      - cloudkitty-ks-endpoints
+      - cloudkitty-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     cloudkitty_processor:
       jobs:
-        - cloudkitty-db-sync
-        - cloudkitty-storage-init
-        - cloudkitty-ks-user
-        - cloudkitty-ks-endpoints
-        - cloudkitty-ks-service
+      - cloudkitty-db-sync
+      - cloudkitty-storage-init
+      - cloudkitty-ks-user
+      - cloudkitty-ks-endpoints
+      - cloudkitty-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - cloudkitty-db-init
+      - cloudkitty-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     storage_init:
       jobs:
-        - cloudkitty-db-sync
+      - cloudkitty-db-sync
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     ks_endpoints:
       jobs:
-        - cloudkitty-ks-service
+      - cloudkitty-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
-        - service: oslo_messaging
-          endpoint: internal
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
+      - service: oslo_messaging
+        endpoint: internal
 pod:
   security_context:
     cloudkitty:
@@ -343,13 +276,10 @@ pod:
           readOnlyRootFilesystem: false
           allowPrivilegeEscalation: false
           runAsUser: 42424
-    test:
-      pod:
-        runAsUser: 42424
-      container:
-        horizon_test:
-          readOnlyRootFilesystem: true
+        cloudkitty_storage_init:
           allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsUser: 42424
   probes:
     processor:
       default:
@@ -365,6 +295,7 @@ pod:
         liveness:
           enabled: true
           params: {}
+          port: 8089
         readiness:
           enabled: true
           params: {}
@@ -399,6 +330,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       cloudkitty_api:
         min_available: 1
@@ -413,9 +347,6 @@ pod:
     cloudkitty:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
@@ -423,29 +354,29 @@ pod:
     cloudkitty_api:
       init_container: null
       cloudkitty_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cloudkitty_processor:
       init_container: null
       cloudkitty_processor:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cloudkitty_db_sync:
       cloudkitty_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cloudkitty_db_init:
       cloudkitty_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cloudkitty_ks_users:
       cloudkitty_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     cloudkitty_ks_service:
       cloudkitty_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/cloudkitty/cloudkitty.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -453,6 +384,7 @@ pod:
     cloudkitty_api: []
     cloudkitty_processor: []
     cloudkitty_db_sync: []
+    cloudkitty_storage_init: []
   # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
   # ResourceQuota admits it, and capacity is visible to the scheduler. No CPU limit by default: throttling an API worker
   # shows up as latency and probe timeouts. The figures are OpenStack-Helm's own per-container ones unless named below;
@@ -535,12 +467,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -574,7 +500,7 @@ conf:
     app:healthcheck:
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
       backends: disable_by_file
-      disable_by_file_path: /etc/cloudkitty/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
     filter:http_proxy_to_wsgi:
       paste.filter_factory: oslo_middleware.http_proxy_to_wsgi:HTTPProxyToWSGI.factory
       oslo_config_project: cloudkitty
@@ -595,8 +521,15 @@ conf:
       worker-reload-mercy: 80
       module: cloudkitty.wsgi.api:application
       processes: 1
-      stats: 0.0.0.0:1717
+      listen: 1024
+      need-app: true
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
   cloudkitty:
     DEFAULT:
       # The worker readiness probe's RPC call gets NoSuchMethod, logged at DEBUG, rather than
@@ -645,25 +578,25 @@ conf:
   logging:
     loggers:
       keys:
-        - root
-        - cloudkitty
+      - root
+      - cloudkitty
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: DEBUG
       handlers:
-        - stdout
+      - stdout
     logger_cloudkitty:
       level: DEBUG
       handlers:
-        - stdout
+      - stdout
       qualname: cloudkitty
       propagate: 0
     logger_amqp:
@@ -707,12 +640,15 @@ conf:
   cloudkitty_sudoers: |
     Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin:/var/lib/openstack/bin"
     cloudkitty ALL=(ALL:ALL) NOPASSWD: /var/lib/openstack/bin/privsep-helper
+  # force_granularity must be a granularity of the metric's archive policy, which ceilometer creates with 5 minutes. Without it
+  # cloudkitty asks for one hour, gnocchi answers 400 and nothing at all is priced for that project.
   processor_metrics: |
     metrics:
       cpu:
         alt_name: instance
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance
         groupby:
           - id
@@ -727,6 +663,7 @@ conf:
       image.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: image
         factor: 1/1048576
         groupby:
@@ -740,6 +677,7 @@ conf:
       ip.floating:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: network
         groupby:
           - id
@@ -752,6 +690,7 @@ conf:
       network.incoming.bytes.rate:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance_network_interface
         factor: 3600/1000000
         groupby:
@@ -764,6 +703,7 @@ conf:
       network.outgoing.bytes.rate:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: instance_network_interface
         factor: 3600/1000000
         groupby:
@@ -776,6 +716,7 @@ conf:
       radosgw.objects.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: ceph_account
         factor: 1/1073741824
         groupby:
@@ -786,6 +727,7 @@ conf:
       volume.size:
         extra_args:
           aggregation_method: mean
+          force_granularity: 300
           resource_type: volume
         groupby:
           - id
@@ -797,14 +739,6 @@ conf:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     node_port:
       enabled: false
       port: 33053
@@ -812,31 +746,29 @@ network:
 network_policy:
   cloudkitty:
     ingress:
-      - from:
-        - podSelector:
-            matchLabels:
-              application: cloudkitty
-        - podSelector:
-            matchLabels:
-              application: horizon
-        - podSelector:
-            matchLabels:
-              application: ingress
-        - podSelector:
-            matchLabels:
-              application: gnocchi
-        ports:
-        - protocol: TCP
-          port: 80
-        - protocol: TCP
-          port: 8089
+    - from:
+      - podSelector:
+          matchLabels:
+            application: cloudkitty
+      - podSelector:
+          matchLabels:
+            application: horizon
+      - podSelector:
+          matchLabels:
+            application: ingress
+      - podSelector:
+          matchLabels:
+            application: gnocchi
+      ports:
+      - protocol: TCP
+        port: 80
+      - protocol: TCP
+        port: 8089
 
 manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  deployment_processor: true
-  ingress_api: false
   job_bootstrap: true
   job_ks_user: true
   job_db_sync: true
@@ -854,6 +786,7 @@ manifests:
   secret_registry: true
   service_api: true
   secret_ks_etc: true
+  statefulset_processor: true
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
 extraObjects: []
@@ -890,4 +823,5 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
+tls:
+  oslo_db: false

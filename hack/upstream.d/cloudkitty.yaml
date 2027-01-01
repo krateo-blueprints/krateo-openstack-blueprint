@@ -1,5 +1,44 @@
 chart: blueprints/cloudkitty/chart
 upstream: cloudkitty
-commit: fcf1cd19a7224c42d3d5095cd4137cda62f2b4f1
-date: "2026-05-27"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.cloudkitty_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: >-
+      Only the container itself reads the statistics.
+  - path: "conf.cloudkitty_api_uwsgi.uwsgi.stats-http"
+    value: true
+    why: >-
+      As above.
+  - path: "conf.cloudkitty_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: >-
+      With one thread a slow client holds up every other request and the probes.
+  - path: "conf.cloudkitty_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck the worker starts again before the pod is restarted.
+
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      Upstream waits on the identity controller's custom resources, which is not vendored; the ks jobs do that work.
+  - path: "pod.probes.cloudkitty.default.liveness.port"
+    value: 8089
+    why: >-
+      A probe must go through a worker, and the statistics port only answers the container itself.
+  - path: "conf.processor_metrics"
+    take: ours
+    why: >-
+      Every metric needs force_granularity, one of its archive policy's granularities. Upstream leaves it out, cloudkitty then asks
+      for one hour, and gnocchi refuses the query (hack/validate-metering-prices.py).
+  - path: "*.identity*.test*"
+    take: absent
+    why: >-
+      The chart has no test pod, so nothing reads the user, and its Secret would hold the published default password (#228).
+  - path: "pod.security_context.test.*"
+    take: absent
+    why: >-
+      As above.

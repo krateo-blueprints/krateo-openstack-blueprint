@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack gnocchi",
-  "description": "Configuration for the OpenStack gnocchi service (OpenStack-Helm gnocchi, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack gnocchi service (OpenStack-Helm gnocchi, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -71,9 +71,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -87,9 +84,6 @@
           "type": "boolean"
         },
         "job_db_init": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "secret_db_indexer": {
@@ -122,13 +116,7 @@
         "secret_keystone": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "service_api": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         },
         "service_statsd": {
