@@ -1,0 +1,23 @@
+component: swift
+issue: 648
+reason: >-
+  Upstream's proxies read the rings from /etc/swift of their own node, where only the builder's and the storage node have them, and
+  its builder Job writes the address of whatever node it runs on into the ring. With several nodes a proxy never started and every
+  request got 503. The proxies take the rings from the shared volume, the Job runs on the storage node, and a second storage node,
+  which the ring cannot hold, is refused instead of being left without data.
+assertions:
+  - file: templates/deployment-proxy.yaml
+    present: 'claimName: {{ .Values.ring.shared_storage.name }}'
+    why: Without it a proxy on a node without the rings waits for them for ever.
+  - file: templates/job-ring-builder.yaml
+    present: '.Values.labels.storage.node_selector_key'
+    why: The Job's node address is the one the ring names, so the Job must run where the data is.
+  - file: templates/job-ring-builder.yaml
+    absent: '.Values.labels.job.node_selector_key'
+    why: A re-vendor brings back the Job on any node.
+  - file: templates/bin/_ring-builder.sh.tpl
+    present: 'names the storage node'
+    why: Without the refusal a Job on another node makes a second ring, and the objects stored before answer 404.
+  - file: templates/bin/_ring-copy.sh.tpl
+    present: 'names the storage node'
+    why: Without the refusal a second storage node looks healthy and never gets any data.

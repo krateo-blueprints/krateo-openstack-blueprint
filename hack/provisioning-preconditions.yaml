@@ -88,6 +88,7 @@ preconditions:
       ring.shared_storage.storageClassName. The chart has no default for it and refuses to render
       without it. Upstream's default, nfs-provisioner, is a class this repo does not ship, and GKE's
       standard class is ReadWriteOnce only.
+      swift also needs labels.storage to match exactly one node, the one with its devices (README).
     symptom: >-
       With no class named, the Composition reports the refusal. With a class that does not exist or
       cannot do ReadWriteMany, swift-ring-builder and the swift-storage pods stay Pending and swift-proxy stays in Init.

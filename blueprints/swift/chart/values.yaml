@@ -17,6 +17,8 @@ labels:
   api:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
+  # Krateo: must match exactly ONE node, the one with the devices of `ring.devices`. The rings hold the address of one storage
+  # node, and a storage pod on any other node refuses to start. On a cluster with several nodes give that node a label of its own.
   storage:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
@@ -230,7 +232,9 @@ bootstrap:
 # partition_power: 2^N partitions (10=1024, 14=16384)
 # replicas: number of data copies (production=3, minimum for HA)
 # min_part_hours: minimum hours between partition moves (production=24)
-# devices: list of storage devices used by Swift
+# These three count when the ring is made; the ring then keeps its own values, whatever is set here later.
+# devices: list of storage devices used by Swift, all of them on the one storage node (labels.storage).
+#          A device that is added here joins the ring at the next upgrade. One that is taken out stays in the ring.
 #   - name: device name (must match mountpoint under /srv/node/)
 #   - weight: relative capacity weight (100 = standard, higher = more data)
 #
@@ -707,6 +711,7 @@ manifests:
   network_policy: false
   pod_test: false
   certificates: false
+  # Krateo: false means no shared volume for the rings. Then the proxies run on the storage node too (labels.storage).
   pvc: true
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates

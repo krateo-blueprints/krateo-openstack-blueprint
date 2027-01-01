@@ -83,11 +83,16 @@ spec:
               mountPath: /srv/node
             - name: swift-data
               mountPath: /var/lib/swift
-{{- if .Values.manifests.pvc }}
+        {{- /* Krateo: also without the shared volume, because it refuses a node that is not in the ring. */}}
         - name: ring-copy
 {{ tuple $envAll "swift_storage_init" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.storage | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "swift" "container" "swift_ring_copy" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          env:
+            - name: SWIFT_STORAGE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
           command:
             - /bin/bash
             - -c
@@ -107,6 +112,7 @@ spec:
               mountPath: /var/lib/swift
             - name: swift-rings-host
               mountPath: /etc/swift
+{{- if .Values.manifests.pvc }}
             - name: swift-rings
               mountPath: {{ .Values.ring.shared_storage.mount_path }}
 {{- end }}

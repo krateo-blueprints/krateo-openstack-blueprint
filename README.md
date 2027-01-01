@@ -506,7 +506,7 @@ It needs all four node labels, like `profile: full`: neutron's L3, DHCP and meta
 | `ironic` | an interface named `ironic-pxe` on each conductor node — the bare-metal provisioning NIC | `ironic-conductor-init` exits 1 with `Could not find IP for pxe to bind to`; the pod sits in `Init:CrashLoopBackOff` |
 | `manila` | `shared-filesystem`: a share backend that runs on the airshipit image. None is provided yet (CephFS comes with #308); `componentValues.manila.krateo.shareBackend: unmanaged` with your own backend under `conf.manila` | its Composition reports the render error *manila needs a share backend, and none is configured (#426)*. Before the fix: `manila-share` stayed `Running` with its service thread dead on `FileNotFoundError: 'ip'`, and from 0.3.74 its probe reported *no ESTABLISHED connection to RabbitMQ* |
 | `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>`. That is enough to start, not for a load balancer that carries traffic: see "Octavia: what a load balancer needs" | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
-| `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
+| `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it. And a label that matches exactly one storage node: see "swift needs exactly one storage node" | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
 
 **Why the choice is yours and not ours.** Measured on a 4-node GKE install of `profile: full`:
 six pods at 14 restarts in `Init` plus four `Pending`, none of which could ever become `Ready` on
@@ -716,6 +716,34 @@ its current release and reports the refusal.
 swift looked attractive — it is a component this blueprint provides — and moved to redis once the
 PVC proved unprovisionable here. If you select swift, you select it because you want object
 storage.
+
+### swift needs exactly one storage node
+
+All of swift's data is on the devices of one node. By default `labels.storage` is `openstack-control-plane=enabled`, which
+matches every control-plane node, so on a cluster with several of them give the node with the devices a label of its own:
+
+```bash
+kubectl label node <node> swift-storage=enabled
+```
+
+```yaml
+spec:
+  componentValues:
+    swift:
+      labels:
+        storage:
+          node_selector_key: swift-storage
+          node_selector_value: enabled
+```
+
+- **A storage pod on any other node does not start**, and swift does not become Ready. The pod's init containers say why:
+  `storage-init` when the node has no device, `ring-copy` when the rings name another node.
+- **Several copies of an object** (`ring.replicas`) need as many devices in `ring.devices`. They are all on this node, so they protect
+  against a broken disk and not against a broken node.
+- **The node's address is in the rings.** The storage cannot move to another node, and the node must keep its address: otherwise
+  `swift-ring-builder` refuses, and the rings stay as they are.
+- **A device added to `ring.devices`** joins at the next upgrade. A device taken out of the list stays in the rings.
+- `swift-proxy` runs on any node with `labels.api` and reads the rings from the shared volume.
 
 ### swift's hash path secrets
 

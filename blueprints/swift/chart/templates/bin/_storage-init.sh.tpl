@@ -109,6 +109,7 @@ if [ $ERRORS -gt 0 ]; then
     echo "=========================================="
     echo ""
     echo "Swift requires pre-mounted storage devices."
+    echo "Swift runs with one storage node here: labels.storage must match that node and no other."
     echo "Please prepare your storage before deploying:"
     echo ""
     echo "For production (real disks):"
