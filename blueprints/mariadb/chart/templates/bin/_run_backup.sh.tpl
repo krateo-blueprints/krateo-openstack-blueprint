@@ -4,9 +4,9 @@
 #   run_backup.sh scheduled    the CronJob mariadb-backup
 #   run_backup.sh first        the Job mariadb-first-backup; does nothing when this database has a checked backup already
 #
-# backup_mariadb.sh exits 0 when a dump fails, and also when the check of the new archive fails and the archive goes to
-# quarantine. So its exit code says nothing. A run is good only if it made a new archive and that archive has its
-# .passed file, which is written after the archive was restored into the verification server. Everything else exits 1.
+# The exit code of backup_mariadb.sh is not enough (upstream's shared script ended with 0 on a failed dump and on a failed
+# check). A run is good only if it made a new archive and that archive has its .passed file, which is written after the
+# archive was restored into the verification server. Everything else exits 1.
 #
 # A run that is cut off leaves an archive that nobody has checked. Retries must not fill the volume with them, so a run
 # first removes what earlier failed runs left, except the newest whole archive: it may be the only backup there is, and the
@@ -141,8 +141,8 @@ done
 code=$?
 
 new="$(LC_ALL=C comm -13 <(printf '%s\n' "${before}") <(archives))"
-[ "${code}" = 0 ] || failed "backup_mariadb.sh ended with ${code}"
 [ -n "${new}" ] || failed "this run left no archive in ${ARCHIVE_PATH}. Either the dump failed, or the archive did not pass its check and is in ${ARCHIVE_PATH}/quarantine: $(ls -1t "${ARCHIVE_PATH}/quarantine" 2>/dev/null | head -n 3 | tr '\n' ' ')"
+[ "${code}" = 0 ] || failed "backup_mariadb.sh ended with ${code}"
 for archive in ${new}; do
   [ -f "${archive}.passed" ] || failed "${archive} was written but not checked"
 done
