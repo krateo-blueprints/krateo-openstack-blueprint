@@ -224,8 +224,8 @@ the component chart's default, which the umbrella takes from the charts (`files/
 
 - users can make a trust. `componentValues.keystone.conf.policy` must set `identity:create_trust` to `"!"` (nobody), always:
   a trust does not end by itself. **The limit and Heat exclude each other**: Heat makes a trust for every stack, so an order
-  that selects heat is refused. Mistral (a trigger) and Aodh (a `trust+` action) cannot make theirs
-  either;
+  that selects heat is refused. Some functions of other services stop too: see "Heat and trusts: what they need from
+  Keystone" below;
 - members can make other credentials that outlive a sign-in. Either `componentValues.keystone.oidc.memberLastingCredentials` is
   `false` (administrators still can, and the ConfigMap below then says so), or `conf.policy` sets
   `identity:create_application_credential`, `identity:ec2_create_credential` and `identity:create_credential` to `"!"`. A rule
@@ -275,6 +275,29 @@ A component held at an earlier version (an update not approved yet) gets the tim
 
 Only the platform may set, change or remove the field where `openstack-capabilities` is installed. An order placed without
 it has no limit, so set it when the order is created.
+
+## Heat and trusts: what they need from Keystone
+
+An order that selects heat, also through a profile, is refused when Keystone's settings in
+`componentValues.keystone.conf` leave Heat unable to work:
+
+- `policy` sets `identity:create_trust` to `"!"` (nobody). Heat makes a trust in the person's own name for every stack, so no
+  stack could be created. Leave heat out, or leave trusts allowed.
+- `keystone.auth.methods` is set and leaves out `ec2credential`. Keystone 2026.2 then answers 503 to every address that is
+  signed with an EC2 key, and alarms and machines use such addresses to report to a stack. Add `ec2credential`, or leave
+  heat out. Without `methods` Keystone uses its own list, which has it.
+
+`oidc.memberLastingCredentials: false` alone does not refuse trusts, so heat can be selected with it.
+
+Other services use trusts for some functions only. They are not refused; with trusts refused, these functions do not work:
+
+| Service | What does not work when trusts are refused |
+| --- | --- |
+| Aodh | An alarm with an action that starts with `trust+`, for example one that calls Heat. Other actions work. |
+| Mistral | Creating a cron trigger or an event trigger. Workflows a person starts work. |
+| Zaqar | A subscription whose subscriber starts with `trust+`. Other subscriptions work. |
+| Freezer | Creating a job for a client that is registered as central. Jobs of other clients work. |
+| Glance | Finishing an upload that runs longer than the person's token. Shorter uploads work. |
 
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
@@ -373,7 +396,7 @@ Notable per-component fields:
     rotation was completed, and nothing has to be done. Do not change a stored credential
     while the Job runs: Keystone reads all of them and writes them back, so a change made in between can be lost.
     An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
-    without it Keystone answers 503 to EC2 and S3 token requests.
+    without it Keystone answers 503 to EC2 and S3 token requests, and an order that also selects heat is refused.
     Free-form subtrees (`federation`, `wsgi_keystone`) carry preserve-unknown-fields because
     the upstream OSH conf tree does not round-trip cleanly through crdgen.
   - `oidc.clientSecretRef.{name,key}` and `oidc.cryptoPassphraseRef.{name,key}` — the Secrets
@@ -533,9 +556,9 @@ Notable per-component fields:
 
     **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
     trust. Heat creates one in the person's name for every stack: with trusts refused, creating a stack
-    failed with HTTP 500 (tested on kind). In the upstream source Mistral (a trigger)
-    and Aodh (an alarm with a `trust+` action) create trusts too, and so does Magnum (a cluster), which is not part of this release. An install without these services can set
-    `"identity:create_trust": "!"` in `conf.policy`, which refuses trusts to everybody. `accessEndLimitSeconds` requires
+    failed with HTTP 500 (tested on kind). An install without Heat can set `"identity:create_trust": "!"` in
+    `conf.policy`, which refuses trusts to everybody; an order with heat is then refused. "Heat and trusts: what they
+    need from Keystone" lists what other services lose. `accessEndLimitSeconds` requires
     that, and accepts `false` here in place of `"!"` for the other rules.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.

@@ -5,7 +5,8 @@
     python3 hack/gen-access-end.py [root] --check   exit 1 if it differs; write nothing
 
 templates/_access-end.tpl calculates how long access can last after a sign-in is ended from the values an order sets and,
-where it sets none, the component charts' own defaults. The umbrella does not hold those defaults, so this copies them:
+where it sets none, the component charts' own defaults; its check of heat reads keystone's the same way. The umbrella does
+not hold those defaults, so this copies them:
 
   charts     keystone's and nova's default values at the paths below, as the charts have them. A path a chart does not
              set is left out.
