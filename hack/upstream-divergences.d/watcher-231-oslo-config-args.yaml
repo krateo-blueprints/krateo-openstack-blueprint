@@ -13,7 +13,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "watcher.config_args.applier"'
     why: >-
       The start script's exec line renders watcher.config_args.applier; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-applier.yaml
+  - file: templates/statefulset-applier.yaml
     present: '"config" (include "watcher.config_args.applier" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
