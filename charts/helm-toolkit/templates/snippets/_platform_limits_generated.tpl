@@ -290,8 +290,6 @@
     "jobs.volume_usage_audit.history.success",
     "jobs.volume_usage_audit.starting_deadline",
     "kog_credentials.cloud_name",
-    "labels.novncproxy.node_selector_key",
-    "labels.novncproxy.node_selector_value",
     "mysqld_exporter.port",
     "network.api.node_port.port",
     "network.api.target_port",

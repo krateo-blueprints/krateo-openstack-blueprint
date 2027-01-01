@@ -2,16 +2,16 @@
   "generatedBy": "hack/gen-privileged-fields.py",
   "insertions": {
     "scripts": {
-      "safe": 79,
+      "safe": 81,
       "text": 331
     },
     "manifests": {
-      "helper": 1320,
-      "safe": 1282,
+      "helper": 1323,
+      "safe": 1284,
       "template": 110,
-      "text": 880
+      "text": 878
     },
-    "unscanned": 564
+    "unscanned": 566
   },
   "fields": [
     "backup.external_ceph_rbd.admin_keyring",

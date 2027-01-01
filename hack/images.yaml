@@ -142,10 +142,10 @@ images:
     - linux/riscv64
     - linux/s390x
     digest: sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
-- image: docker.io/otel/opentelemetry-collector-k8s:0.165.0
+- image: docker.io/otel/opentelemetry-collector-k8s:0.167.0
   registry: docker.io
   repository: otel/opentelemetry-collector-k8s
-  tag: 0.165.0
+  tag: 0.167.0
   tag_form: version
   used_by:
   - chart: openstack-monitoring
@@ -153,7 +153,7 @@ images:
     keys:
     - otel_collector
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -162,7 +162,7 @@ images:
     - linux/ppc64le
     - linux/riscv64
     - linux/s390x
-    digest: sha256:ce55d0a38923c83120e4ba613fbdf446786652d2ce9f29d1cd7879e5d869829f
+    digest: sha256:53f16a8cca602d54c74f5f54da68911ee3a18c04a7ad3be7ef8ec5877c50fa51
 - image: docker.io/powerdns/pdns-auth-51:5.1.8
   registry: docker.io
   repository: powerdns/pdns-auth-51
@@ -181,10 +181,32 @@ images:
     - linux/amd64
     - linux/arm64
     digest: sha256:4818a2084b014ac8c2e137a2c16a05ee7e42dc7af062f833ee9d253009bea758
-- image: docker.io/rabbitmq:3.13.7-management
+- image: docker.io/rabbitmq:4.3.9
   registry: docker.io
   repository: library/rabbitmq
-  tag: 3.13.7-management
+  tag: 4.3.9
+  tag_form: version
+  used_by:
+  - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - rabbitmq
+  registry_facts:
+    observed: '2027-01-01'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/amd64
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    - linux/riscv64
+    - linux/s390x
+    digest: sha256:c753a7f0ff877ef3239894284932331d120dc09845b02c452408dd3ce49c2a17
+- image: docker.io/rabbitmq:4.3.9-management
+  registry: docker.io
+  repository: library/rabbitmq
+  tag: 4.3.9-management
   tag_form: version
   used_by:
   - chart: aodh
@@ -227,8 +249,16 @@ images:
     rendered: defaults
     keys:
     - rabbit_init
+  - chart: ironic
+    rendered: defaults
+    keys:
+    - rabbit_init
   - chart: keystone
     rendered: every-manifest-on
+    keys:
+    - rabbit_init
+  - chart: magnum
+    rendered: defaults
     keys:
     - rabbit_init
   - chart: manila
@@ -251,45 +281,23 @@ images:
     rendered: defaults
     keys:
     - rabbit_init
-  - chart: watcher
-    rendered: defaults
-    keys:
-    - rabbit_init
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    - linux/arm/v7
-    - linux/arm64/v8
-    - linux/ppc64le
-    - linux/riscv64
-    - linux/s390x
-    digest: sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
-- image: docker.io/rabbitmq:4.3.9-management
-  registry: docker.io
-  repository: library/rabbitmq
-  tag: 4.3.9-management
-  tag_form: version
-  used_by:
-  - chart: ironic
-    rendered: defaults
-    keys:
-    - rabbit_init
-  - chart: magnum
-    rendered: defaults
-    keys:
-    - rabbit_init
   - chart: octavia
     rendered: defaults
     keys:
     - rabbit_init
+  - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - scripted_test
   - chart: tacker
     rendered: defaults
     keys:
     - rabbit_init
   - chart: trove
+    rendered: defaults
+    keys:
+    - rabbit_init
+  - chart: watcher
     rendered: defaults
     keys:
     - rabbit_init
@@ -599,10 +607,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:d4f7745017ed10b44495699b9b39510d15070195eef1c5bce1bd73a80eec8685
-- image: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+- image: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
   registry: quay.io
   repository: airshipit/ceph-config-helper
-  tag: ubuntu_jammy_20.2.4-1-20260828
+  tag: ubuntu_noble_20.2.4-1-20261228
   tag_form: dated
   used_by:
   - chart: cinder
@@ -618,29 +626,16 @@ images:
     rendered: declared-only
     keys:
     - gnocchi_storage_init
+  - chart: libvirt
+    rendered: declared-only
+    keys:
+    - ceph_config_helper
   - chart: nova
     rendered: defaults
     keys:
     - nova_service_cleaner
     - nova_storage_init
     - nova_wait_for_computes_init
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:94296fae5de981a844da637564fa51faf9b5251995c88daebbfe5e3a8b5e0dab
-- image: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
-  registry: quay.io
-  repository: airshipit/ceph-config-helper
-  tag: ubuntu_noble_20.2.4-1-20261228
-  tag_form: dated
-  used_by:
-  - chart: libvirt
-    rendered: declared-only
-    keys:
-    - ceph_config_helper
   registry_facts:
     observed: '2027-01-01'
     anonymous_pull: true
@@ -877,35 +872,6 @@ images:
   tag: a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   tag_form: commit
   used_by:
-  - chart: libvirt
-    rendered: defaults
-    keys:
-    - dep_check
-  - chart: mariadb
-    rendered: defaults
-    keys:
-    - dep_check
-  - chart: openvswitch
-    rendered: defaults
-    keys:
-    - dep_check
-  - chart: redis
-    rendered: defaults
-    keys:
-    - dep_check
-  registry_facts:
-    observed: '2027-01-01'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:61d73974f5533e6d0c8c21428a9a789e72153229cb86cea8ae61699af171304f
-- image: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-  registry: quay.io
-  repository: airshipit/kubernetes-entrypoint
-  tag: c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-  tag_form: commit
-  used_by:
   - chart: aodh
     rendered: defaults
     keys:
@@ -966,11 +932,19 @@ images:
     rendered: defaults
     keys:
     - dep_check
+  - chart: libvirt
+    rendered: defaults
+    keys:
+    - dep_check
   - chart: magnum
     rendered: defaults
     keys:
     - dep_check
   - chart: manila
+    rendered: defaults
+    keys:
+    - dep_check
+  - chart: mariadb
     rendered: defaults
     keys:
     - dep_check
@@ -1002,6 +976,10 @@ images:
     rendered: defaults
     keys:
     - dep_check
+  - chart: openvswitch
+    rendered: defaults
+    keys:
+    - dep_check
   - chart: placement
     rendered: defaults
     keys:
@@ -1011,6 +989,10 @@ images:
     keys:
     - dep_check
   - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - dep_check
+  - chart: redis
     rendered: defaults
     keys:
     - dep_check
@@ -1039,12 +1021,12 @@ images:
     keys:
     - dep_check
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:8bb1ee400c0cb6f7ca09a1db6561caab1b287554783123d756af24c15d380411
+    digest: sha256:61d73974f5533e6d0c8c21428a9a789e72153229cb86cea8ae61699af171304f
 - image: quay.io/airshipit/libvirt:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/libvirt
@@ -1259,24 +1241,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:beed42b954d34824f1edc138fc61268d9d0a8ed4cd3ab8540bb0ed9c81e5a7d8
-- image: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-  registry: quay.io
-  repository: airshipit/openstack-client
-  tag: 2026.1-ubuntu_noble-20261228
-  tag_form: dated
-  used_by:
-  - chart: rabbitmq
-    rendered: defaults
-    keys:
-    - prometheus_rabbitmq_exporter_helm_tests
-    - rabbitmq_init
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:c9b71b8aad76bdae829d4faad2b0def75c57a3ec1dec2fc1751bb24982b026c3
 - image: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/openstack-client
@@ -1496,6 +1460,12 @@ images:
     keys:
     - db_drop
     - db_init
+  - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - prometheus_rabbitmq_exporter_helm_tests
+    - rabbitmq_init
+    - rabbitmq_test
   - chart: skyline
     rendered: defaults
     keys:
@@ -1613,40 +1583,6 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:647fb5bbc018059c5cca10706cc483e4277c96802bb8bf704a5ffa090c913d46
-- image: quay.io/airshipit/rabbitmq:3.10.18
-  registry: quay.io
-  repository: airshipit/rabbitmq
-  tag: 3.10.18
-  tag_form: version
-  used_by:
-  - chart: rabbitmq
-    rendered: defaults
-    keys:
-    - rabbitmq
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:6920027be467c36b314ef6f808bba3d299df4b33a454fd3664f5461e57267654
-- image: quay.io/airshipit/rabbitmq:3.10.18-management
-  registry: quay.io
-  repository: airshipit/rabbitmq
-  tag: 3.10.18-management
-  tag_form: version
-  used_by:
-  - chart: rabbitmq
-    rendered: defaults
-    keys:
-    - scripted_test
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:fad0e93362eba8b3d7c8978ff3c4ab2c1c94ef6b635e59b11d1de78d71138203
 - image: quay.io/airshipit/skyline:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/skyline

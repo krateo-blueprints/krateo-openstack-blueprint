@@ -135,7 +135,6 @@ horizon:
 - horizon-int
 ironic:
 - ironic-api
-- ironic-conductor
 keystone:
 - keystone-api
 libvirt: []
@@ -146,7 +145,6 @@ manila:
 - manila-api
 - manila-data
 - manila-scheduler
-- manila-share
 mariadb:
 - mariadb
 - mariadb-discovery
