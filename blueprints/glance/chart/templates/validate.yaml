@@ -32,5 +32,22 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 
 {{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the database without TLS, unsaid. */}}
 {{- if .Values.manifests.certificates }}
-{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and tls.oslo_messaging for RabbitMQ (the client certificate is in the Secret secrets.tls.client.glance), and remove manifests.certificates." }}
+{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and tls.oslo_messaging for RabbitMQ, with endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef and, for RabbitMQ, endpoints.oslo_messaging.port.https (the client certificate is in the Secret secrets.tls.client.glance), and remove manifests.certificates." }}
+{{- end }}
+
+{{- /* Krateo: both switches mount one client certificate, whose request reads its issuer from the database endpoint. Without
+       these values the chart stops with an index error that names neither. */}}
+{{- if and (or .Values.tls.oslo_db .Values.tls.oslo_messaging) .Values.secrets.tls.client.glance }}
+{{- $override := ((.Values.endpoints.oslo_db).host_fqdn_override).default }}
+{{- $issuer := "" }}
+{{- if kindIs "map" $override }}{{- $issuer = (($override.tls).issuerRef).name }}{{- end }}
+{{- if not $issuer }}
+{{- fail "tls.oslo_db and tls.oslo_messaging need a client certificate from cert-manager: set endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef.name and .kind to your Issuer or ClusterIssuer (also when only tls.oslo_messaging is on)." }}
+{{- end }}
+{{- end }}
+{{- if and .Values.tls.oslo_messaging .Values.manifests.secret_rabbitmq }}
+{{- $https := (.Values.endpoints.oslo_messaging.port).https | default dict }}
+{{- if not (or $https.internal $https.default) }}
+{{- fail "tls.oslo_messaging needs the port of RabbitMQ's management API with TLS: set endpoints.oslo_messaging.port.https.default (RabbitMQ's own default is 15671)." }}
+{{- end }}
 {{- end }}

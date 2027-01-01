@@ -12,8 +12,16 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   - Glance and Cinder refuse `manifests.certificates`: `tls.oslo_db` and `tls.oslo_messaging` switch TLS on per connection, with the
     client certificate in the Secret `secrets.tls.client.<service>`.
   - The Ingress objects and the image sync are gone. Use `publicEndpoints`.
-  - `tls.oslo_db` also needs `endpoints.oslo_db.host_fqdn_override.default.tls`. With Manila it now puts the TLS options into the
-    database URL: before, the certificate was mounted and the connection stayed without TLS. TLS is not tested on a cluster.
+  - Both TLS switches also need a cert-manager issuer for the client certificate, in
+    `endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef` (`name` and `kind`), even if only `tls.oslo_messaging` is on.
+    `tls.oslo_messaging` needs `endpoints.oslo_messaging.port.https.default` too. The three charts now name what is missing.
+    `tls.oslo_messaging` alone does not encrypt the messages: it mounts the certificate and is for the setup job. Also set
+    `ssl: true` and the `ssl_ca_file`, `ssl_cert_file` and `ssl_key_file` under `conf.<service>.oslo_messaging_rabbit`, and the
+    TLS port in `endpoints.oslo_messaging.port.amqp.default`.
+  - With Manila `tls.oslo_db` now puts the TLS options into the database URL: before, the certificate was mounted and the
+    connection stayed without TLS. TLS is not tested on a cluster.
+  - Manila's test pod (`manifests.pod_rally_test`, off by default) needs `endpoints.identity.auth.test.passwordFrom`: its user has
+    the role `admin` and would get the published default password.
   - Each `manila-share` backend can have its own StatefulSet: `pod.split_share_backends`.
 - **Who may do what in Cinder:** OpenStack 2026.2 uses the new default roles. Creating, changing and attaching volumes needs the role
   `member` in the project, looking at them needs `reader`; an administrator may do both. A user who has only a role of your own
