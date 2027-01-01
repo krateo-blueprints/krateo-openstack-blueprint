@@ -138,10 +138,10 @@ def helm_template(chart, release, values):
 def op_specs(tmp):
     comp = open(os.path.join(UMBRELLA, "templates", "compositions.yaml")).read()
     start = comp.find("{{- $ov := ")
-    op = comp.find('include "osh.messagingOperatorValues"', start)
+    op = comp.find('include "osh.messagingValues"', start)
     end = comp.find("{{- end }}", op) if op >= 0 else -1
     if start < 0 or end < 0:
-        fail("1: compositions.yaml builds no spec through osh.messagingOperatorValues")
+        fail("1: compositions.yaml builds no spec through osh.messagingValues")
         return None
     u = stage(UMBRELLA, tmp, "umbrella")
     open(os.path.join(u, "templates", "zz-gate-topology-probe.yaml"), "w").write(

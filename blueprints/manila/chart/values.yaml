@@ -61,7 +61,7 @@ images:
     manila_scheduler: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
     manila_share: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
     manila_db_purge: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
   local_registry:

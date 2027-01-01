@@ -1,0 +1,8 @@
+# RabbitMQ 3.10 to 4.x (#618): a running 3.10 broker is replaced only on messaging.replaceBroker, refused by the umbrella
+# before any component moves and by the rabbitmq chart on its own; 4.x never shares a name, a Service selector or a volume
+# with 3.10; a volume left by an earlier attempt is refused; rabbit-init does not work against the previous broker.
+name: "RabbitMQ 4.x never replaces a running 3.10 broker without agreement, and never opens its data"
+job: capability-roles
+order: 153
+run: |
+  python3 hack/validate-messaging-replacement.py .

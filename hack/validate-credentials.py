@@ -641,11 +641,11 @@ def no_guest_user(tmp):
 def cookie_rotation_cases(tmp, refs):
     """9. Render the rabbitmq chart with its one StatefulSet lookup (rabbitmq.erlang_cookie_live) replaced by
     stand-in live objects, and check what each case renders: refused, hold, rotate or normal."""
-    lookup = 'lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-rabbitmq" .deployment_name)'
-    src = os.path.join(BP, "rabbitmq", "chart", "templates", "_erlang_cookie.tpl")
+    lookup = 'lookup "apps/v1" "StatefulSet" .Release.Namespace (include "rabbitmq.broker_name" .)'
+    src = os.path.join(BP, "rabbitmq", "chart", "templates", "_broker.tpl")
     text = open(src).read()
     if text.count(lookup) != 1:
-        fail("rabbitmq: _erlang_cookie.tpl no longer looks up the live StatefulSet exactly once (%s), so the cookie "
+        fail("rabbitmq: _broker.tpl no longer looks up the live StatefulSet exactly once (%s), so the cookie "
              "rotation cannot know how many nodes run" % lookup)
         return
     old, new = "rabbitmq-erlang-cookie", "rabbitmq-erlang-cookie-generated"
@@ -668,7 +668,7 @@ def cookie_rotation_cases(tmp, refs):
             obj = ('(dict "spec" (dict "replicas" %d "template" (dict "spec" (dict "volumes" (list (dict "name" '
                    '"rabbitmq-erlang-cookie" "secret" (dict "secretName" "%s")))))) "status" (dict "replicas" %d))'
                    % (live[0], live[2], live[1]))
-        open(os.path.join(chart, "templates", "_erlang_cookie.tpl"), "w").write(text.replace(lookup, obj))
+        open(os.path.join(chart, "templates", "_broker.tpl"), "w").write(text.replace(lookup, obj))
         values = json.loads(json.dumps(refs))
         deep_merge(values, {"pod": {"replicas": {"server": wanted}}})
         rc, out, err = helm_template(chart, "rabbitmq-gate1234", values)
@@ -681,8 +681,8 @@ def cookie_rotation_cases(tmp, refs):
             continue
         docs = [d for d in yaml.safe_load_all(out) if d]
         sts = [d for d in docs if d.get("kind") == "StatefulSet"]
-        if [d["metadata"]["name"] for d in sts] != ["rabbitmq-rabbitmq"]:
-            fail("rabbitmq: the StatefulSet is %s, but the lookup reads <deployment>-rabbitmq (rabbitmq-rabbitmq)"
+        if [d["metadata"]["name"] for d in sts] != ["openstack-rabbitmq"]:
+            fail("rabbitmq: the StatefulSet is %s, but the lookup reads broker.name (openstack-rabbitmq)"
                  % [d["metadata"]["name"] for d in sts])
             continue
         spec = sts[0]["spec"]

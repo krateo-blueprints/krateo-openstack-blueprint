@@ -35,6 +35,9 @@ rendered at its defaults and with every workload manifest it ships turned on (ea
   4. EVERY MULTI-REPLICA WORKLOAD SPREADS. Its pod template carries pod anti-affinity or a topology spread constraint
      over kubernetes.io/hostname and over topology.kubernetes.io/zone, selecting its own pods. A preferred term is
      enough: on a single node, or nodes with no zone label, it schedules anyway.
+     A Deployment that keeps every pod through a rollout (maxUnavailable 0) must not REQUIRE a node of its own per
+     pod: with as many replicas as nodes, the pod a rollout adds fits nowhere, no old pod goes, and the change never
+     arrives. Seen on three control nodes with cyborg-conductor (3 replicas), which stayed on the old RabbitMQ hosts.
   5. THE SCHEMA AGREES WITH THE CHART, AND THE CHART READS ITS OWN KEY. Every Deployment and StatefulSet renders an
      integer replica count: `replicas: null` means its template reads a pod.replicas key values.yaml does not define
      (watcher's decision engine read pod.replicas.engine, while values.yaml and the schema offer decision_engine), so
@@ -289,6 +292,12 @@ def check_render(chart, label, docs, single=False):
                     fail("1: %s is selected by a Service and rolls with %s maxUnavailable %s maxSurge %s; want "
                          "RollingUpdate, maxUnavailable 0, maxSurge >= 1" % (where, stype, mu, ms), chart, "surge",
                          ident)
+            own = [r.get("topologyKey") for r in ((pod.get("affinity") or {}).get("podAntiAffinity") or {}).get(
+                       "requiredDuringSchedulingIgnoredDuringExecution") or [] if selects(r.get("labelSelector") or {}, labels)]
+            if own and stype == "RollingUpdate" and mu_n < 1:
+                fail("4: %s requires a separate %s for each of its pods and rolls with maxUnavailable %s: with as many "
+                     "replicas as nodes, the new pod fits nowhere and the rollout never ends. Prefer it instead "
+                     "(pod.affinity.anti.type)" % (where, ", ".join(map(str, own)), mu), chart)
         if replicas > 1:
             MULTI[(chart, ident)] = replicas
             ok = False

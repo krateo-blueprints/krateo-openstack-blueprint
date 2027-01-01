@@ -225,7 +225,7 @@ def parse_inventory(text, prefix):
 
 
 def prepare(kube, component, entry, storage_class, size):
-    name, volume = entry["statefulset"], entry["volume"]
+    name, volume = entry.get("migratesStatefulset", entry["statefulset"]), entry["volume"]
     claim = f"{volume}-{name}-0"
     marker = MARKERS[component]
 
@@ -342,7 +342,7 @@ def prepare(kube, component, entry, storage_class, size):
 
 
 def finish(kube, component, entry):
-    name, volume = entry["statefulset"], entry["volume"]
+    name, volume = entry.get("migratesStatefulset", entry["statefulset"]), entry["volume"]
     claim = f"{volume}-{name}-0"
     comp = composition(kube, component)
     if kube.get("pvc", claim) is None:
@@ -372,6 +372,10 @@ def finish(kube, component, entry):
                       "umbrella CompositionDefinition and wait for this one to follow: 0.3.36 and "
                       "0.3.37 never move a component (#179). See the README section \"Components "
                       "follow the umbrella's version\".")
+    last = entry.get("migratesUpTo")
+    if last and semver_at_least(have, last) and have != last:
+        raise Refusal(f"CompositionDefinition {component} renders chart {have}, which no longer runs {name}; the last one "
+                      f"that does is {last}. Apply the {last} umbrella CompositionDefinition, run finish, and go on from there.")
 
     if paused(comp):
         kube.change(f"unpause Composition {comp['metadata']['name']}",

@@ -8,7 +8,8 @@ The umbrella's ha switch and haTopology (blueprints/openstack/chart/values.yaml,
   - RabbitMQ: every component that builds an oslo.messaging transport URL lists one host per server replica
     (helm-toolkit authenticated_transport_endpoint_uri_lookup over endpoints.oslo_messaging.statefulset). 22 charts held
     `replicas: 1` each, and nothing propagated the server's count, so a 3-node RabbitMQ would still be reached through
-    pod 0 alone. The count's one source is componentValues.rabbitmq.pod.replicas.server.
+    pod 0 alone. The count's one source is componentValues.rabbitmq.pod.replicas.server. The umbrella passes the list in
+    osh.messagingValues, for every count (#618); hack/validate-messaging-operator.py checks what it passes.
   - memcached: with ha.enabled, 3 replicas behind a headless Service, and every component that builds a memcache server
     list names each replica, so every client hashes a key to the same one. Before, one ClusterIP with ClientIP affinity
     pinned each client to one replica, so the replicas would have held disagreeing caches.
@@ -16,12 +17,11 @@ The umbrella's ha switch and haTopology (blueprints/openstack/chart/values.yaml,
 Parts:
   1. THE LISTS ARE THE CHARTS'. haTopology.messaging is exactly the charts whose templates build a transport URL, and
      haTopology.cache exactly the charts (memcached aside) whose templates or values build an oslo_cache server list.
-     Every messaging chart's own default lists the one host it would list at replicas 1 (so passing nothing at 1 is
-     right), and haTopology.messagingStatefulset is the StatefulSet name the rabbitmq chart renders.
+     haTopology.messagingStatefulset and messagingService are the StatefulSet and the Service the rabbitmq chart
+     renders at its defaults.
   2. THE UMBRELLA SPECS. The lines of compositions.yaml that build a component's spec are rendered for every component:
        a. ha off, one RabbitMQ replica: every spec equals the spec built without the ha block (nothing is passed);
-       b. RabbitMQ at 3: each messaging component gains exactly endpoints.oslo_messaging.statefulset {name, replicas 3};
-          every other component is unchanged;
+       b. RabbitMQ at 3: osh.haValues passes nothing for it (one place builds the RabbitMQ list, osh.messagingValues);
        c. ha.enabled: memcached gains pod.replicas.server 3 and manifests.service_discovery; each cache component gains
           exactly endpoints.oslo_cache {hosts.default: discovery, statefulset: {name, replicas 3}}; nothing else moves;
        d. refused: memcached at 3 without ha; a component overriding the RabbitMQ count; a component setting an
@@ -208,18 +208,17 @@ def part1(uv, tmp):
             fail("1: haTopology.%s names %s, which is not a component" % (label, ", ".join(sorted(have - names))))
     counts["1"] = (len(mq), len(cache))
     sts = topo.get("messagingStatefulset")
-    for c in sorted(mq):
-        v = yaml.safe_load(open(os.path.join(BP, c, "chart", "values.yaml")))
-        s = ((v.get("endpoints") or {}).get("oslo_messaging") or {}).get("statefulset")
-        if s is not None and (s.get("name") != sts or int(s.get("replicas") or 0) != 1):
-            fail("1: %s's own endpoints.oslo_messaging.statefulset is %s, not {name: %s, replicas: 1}: at one RabbitMQ "
-                 "replica the umbrella passes nothing, so the chart default must list the one host" % (c, s, sts))
     w = stage(os.path.join(BP, "rabbitmq", "chart"), tmp, "rabbitmq")
     rc, out, err = helm_template(w, "rabbitmq-gate1234", {})
     if rc != 0:
         fail("1: the rabbitmq chart does not render: %s" % err.strip()[:200])
         return
-    rendered = [d["metadata"]["name"] for d in yaml.safe_load_all(out) if d and d.get("kind") == "StatefulSet"]
+    docs = [d for d in yaml.safe_load_all(out) if d]
+    rendered = [d["metadata"]["name"] for d in docs if d.get("kind") == "StatefulSet"]
+    headless = [d["metadata"]["name"] for d in docs if d.get("kind") == "Service" and d["spec"].get("clusterIP") == "None"]
+    if headless != [topo.get("messagingService")]:
+        fail("1: the rabbitmq chart renders headless Service(s) %s; haTopology.messagingService is %s"
+             % (headless, topo.get("messagingService")))
     if rendered != [sts]:
         fail("1: the rabbitmq chart renders StatefulSet(s) %s; haTopology.messagingStatefulset is %s" % (rendered, sts))
 
@@ -232,18 +231,20 @@ def spans():
     base_end = comp.find("{{- end }}", kog) if kog >= 0 else -1
     ha = comp.find('include "osh.haValues"', start)
     ha_end = comp.find("{{- end }}", ha) if ha >= 0 else -1
-    if start < 0 or base_end < 0 or ha < 0 or ha_end < 0 or ha < base_end:
-        return None, None
-    return comp[start:base_end + len("{{- end }}")], comp[start:ha_end + len("{{- end }}")]
+    mq = comp.find('include "osh.messagingValues"', start)
+    mq_end = comp.find("{{- end }}", mq) if mq >= 0 else -1
+    if start < 0 or base_end < 0 or ha < 0 or ha_end < 0 or ha < base_end or mq < ha_end or mq_end < 0:
+        return None, None, None
+    return tuple(comp[start:e + len("{{- end }}")] for e in (base_end, ha_end, mq_end))
 
 
 def probe_specs(u, vals):
     rc, out, err = helm_template(u, "openstack-gate", vals)
     if rc != 0:
         return None, err
-    specs = {"HA": {}, "BASE": {}}
+    specs = {"HA": {}, "BASE": {}, "ALL": {}}
     for line in out.splitlines():
-        m = re.match(r"^# (HA|BASE)SPEC (\S+) (.*)$", line)
+        m = re.match(r"^# (HA|BASE|ALL)SPEC (\S+) (.*)$", line)
         if m:
             specs[m.group(1)][m.group(2)] = json.loads(m.group(3))
     return specs, ""
@@ -265,10 +266,10 @@ def merged(base, add):
 def part2(uv, tmp):
     topo = uv["haTopology"]
     names = [c["name"] for c in uv["components"]]
-    base_span, ha_span = spans()
+    base_span, ha_span, all_span = spans()
     if base_span is None:
-        fail("2: compositions.yaml builds no spec through osh.haValues after the kogCredentials merge, so nothing "
-             "carries the host lists")
+        fail("2: compositions.yaml builds no spec through osh.haValues and then osh.messagingValues after the "
+             "kogCredentials merge, so nothing carries the host lists")
         return None, None
     u = stage(UMBRELLA, tmp, "umbrella")
     open(os.path.join(u, "templates", "zz-gate-ha-probe.yaml"), "w").write(
@@ -276,6 +277,8 @@ def part2(uv, tmp):
         '{{- $dr := include "osh.deregistration" (list $ (splitList " " (include "osh.selected" (list $))) (list)) | fromYaml }}\n{{- range $c := .Values.components }}\n' + base_span + '\n# BASESPEC {{ $c.name }} {{ $ov | toJson }}\n'
         '{{- end }}\n'
         '{{- $dr := include "osh.deregistration" (list $ (splitList " " (include "osh.selected" (list $))) (list)) | fromYaml }}\n{{- range $c := .Values.components }}\n' + ha_span + '\n# HASPEC {{ $c.name }} {{ $ov | toJson }}\n'
+        '{{- end }}\n'
+        '{{- $dr := include "osh.deregistration" (list $ (splitList " " (include "osh.selected" (list $))) (list)) | fromYaml }}\n{{- range $c := .Values.components }}\n' + all_span + '\n# ALLSPEC {{ $c.name }} {{ $ov | toJson }}\n'
         '{{- end }}\n')
     mq3 = {"componentValues": {"rabbitmq": {"pod": {"replicas": {"server": 3}}}}}
     # profile full, so that every component's spec is complete (ceilometer's notification vhosts follow the selection).
@@ -295,8 +298,7 @@ def part2(uv, tmp):
             specs[k] = s
     if len(specs) != len(cases):
         return None, None
-    mqset, cacheset = set(topo["messaging"]), set(topo["cache"])
-    mq_add = {"endpoints": {"oslo_messaging": {"statefulset": {"name": topo["messagingStatefulset"], "replicas": 3}}}}
+    cacheset = set(topo["cache"])
     cache_add = {"endpoints": {"oslo_cache": {"hosts": {"default": topo["cacheDiscovery"]},
                                               "statefulset": {"name": topo["cacheStatefulset"], "replicas": 3}}}}
     mc_add = {"pod": {"replicas": {"server": 3}}, "manifests": {"service_discovery": True}}
@@ -306,8 +308,6 @@ def part2(uv, tmp):
                 fail("2a: with ha %s and one RabbitMQ replica, %s's spec changes: %s, want %s" % (
                     k, n, json.dumps(specs[k]["HA"].get(n))[:200], json.dumps(specs[k]["BASE"].get(n))[:200]))
         want = specs["mq3"]["BASE"].get(n) or {}
-        if n in mqset:
-            want = merged(want, mq_add)
         if (specs["mq3"]["HA"].get(n) or {}) != want:
             fail("2b: with RabbitMQ at 3, %s's spec is %s, want %s" % (n, json.dumps(specs["mq3"]["HA"].get(n))[:200],
                                                                        json.dumps(want)[:200]))
@@ -324,7 +324,7 @@ def part2(uv, tmp):
         ("memcached at 3 without ha", {"componentValues": {"memcached": {"pod": {"replicas": {"server": 3}}}}},
          "ha.enabled is false"),
         ("a component overriding the RabbitMQ count",
-         dict(mq3, componentValues={"rabbitmq": {"pod": {"replicas": {"server": 3}}},
+         dict(mq3, profile="full", componentValues={"rabbitmq": {"pod": {"replicas": {"server": 3}}},
                                     "nova": {"endpoints": {"oslo_messaging": {"statefulset": {
                                         "name": topo["messagingStatefulset"], "replicas": 1}}}}}),
          "the one source"),
@@ -343,7 +343,7 @@ def part2(uv, tmp):
         rc, _, _ = helm_template(u, "openstack-gate", vals)
         if rc == 0:
             fail("2d: %s renders; the schema must refuse it" % label)
-    return specs["ha+mq3"]["HA"], u
+    return specs["ha+mq3"]["ALL"], u
 
 
 # --- 3. the charts with those specs ----------------------------------------------------------------------------------
@@ -393,7 +393,7 @@ def part3(uv, ha_specs, tmp):
                 or [d["spec"]["serviceName"] for d in docs if d.get("kind") == "StatefulSet"] != ["memcached"]:
             fail("3: at its defaults memcached must render as before: one Service with ClientIP, no PDB, the StatefulSet "
                  "governed by memcached")
-    want_mq = sorted("%s-%d.rabbitmq.%s:5672" % (topo["messagingStatefulset"], i, SUFFIX) for i in range(3))
+    want_mq = sorted("%s-%d.%s.%s:5672" % (topo["messagingStatefulset"], i, topo["messagingService"], SUFFIX) for i in range(3))
     want_mc = sorted("%s-%d.%s.%s:11211" % (topo["cacheStatefulset"], i, topo["cacheDiscovery"], SUFFIX) for i in range(3))
     checked = {}
     for chart in sorted(set(topo["messaging"]) | set(topo["cache"])):

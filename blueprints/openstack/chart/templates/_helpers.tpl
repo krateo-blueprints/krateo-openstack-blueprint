@@ -2000,7 +2000,7 @@ spec:
 {{- end -}}
 
 {{- /* osh.mqReplicas ($): the RabbitMQ server replica count, from its ONE source: componentValues.rabbitmq.pod.replicas.server,
-       the rabbitmq chart's own value (default 1). Every transport URL lists this many hosts (osh.haValues). #309. */ -}}
+       the rabbitmq chart's own value (default 1). Every transport URL lists this many hosts (osh.messagingValues). #309. */ -}}
 {{- define "osh.mqReplicas" -}}
 {{- $cv := (index ($.Values.componentValues | default dict) "rabbitmq") | default dict -}}
 {{- (((($cv.pod | default dict).replicas | default dict).server) | default 1) | int -}}
@@ -2024,16 +2024,13 @@ spec:
 
 {{- /* osh.haValues (list $ $c): what high availability passes component $c (#309), as a YAML dict merged UNDER its
        componentValues.
-         messaging: a component in haTopology.messaging gets endpoints.oslo_messaging.statefulset
-           {name: haTopology.messagingStatefulset, replicas: osh.mqReplicas} when the count is above 1, so its transport
-           URL lists every RabbitMQ node. At 1 nothing is passed: each chart's own default lists the one host.
          cache: with ha.enabled, memcached gets 3 replicas (osh.cacheReplicas) and manifests.service_discovery (a headless
            Service and the StatefulSet haTopology.cacheStatefulset), and a component in haTopology.cache gets
            endpoints.oslo_cache {hosts.default: haTopology.cacheDiscovery, statefulset: {name, replicas}}, so its memcache
            server list names every replica.
        Refused, because the merge would otherwise let it win silently: a component whose componentValues set
-       endpoints.oslo_messaging.statefulset or endpoints.oslo_cache.statefulset to a replica count other than the one
-       source. hack/validate-ha-propagation.py renders this span for every component. */ -}}
+       endpoints.oslo_cache.statefulset to a replica count other than the one source. The RabbitMQ host list is
+       osh.messagingValues'. hack/validate-ha-propagation.py renders both spans for every component. */ -}}
 {{- define "osh.haValues" -}}
 {{- $top := index . 0 -}}{{- $c := index . 1 -}}
 {{- $topo := $top.Values.haTopology | default dict -}}
@@ -2041,18 +2038,6 @@ spec:
 {{- $cv := (index ($top.Values.componentValues | default dict) $c.name) | default dict -}}
 {{- $ep := $cv.endpoints | default dict -}}
 {{- $out := dict -}}
-{{- $mq := include "osh.mqReplicas" $top | int -}}
-{{- /* With messaging.backend operator the RabbitMQ host list is osh.messagingOperatorValues', not this. */ -}}
-{{- if and (has $c.name ($topo.messaging | default list)) (ne (include "osh.messagingBackend" $top) "operator") -}}
-{{- with (($ep.oslo_messaging | default dict).statefulset) -}}
-{{- if ne (int (.replicas | default 0)) $mq -}}
-{{- fail (printf "componentValues.%s.endpoints.oslo_messaging.statefulset.replicas is %v, but RabbitMQ runs %d server replica(s) (componentValues.rabbitmq.pod.replicas.server, the one source).\n\nA transport URL that lists fewer hosts than the cluster has cannot fail over to the nodes it omits. Remove the override: the umbrella passes the count to every component that builds a transport URL. #309." $c.name .replicas $mq) -}}
-{{- end -}}
-{{- end -}}
-{{- if gt $mq 1 -}}
-{{- $_ := set $out "endpoints" (dict "oslo_messaging" (dict "statefulset" (dict "name" $topo.messagingStatefulset "replicas" $mq))) -}}
-{{- end -}}
-{{- end -}}
 {{- $cache := include "osh.cacheReplicas" $top | int -}}
 {{- if has $c.name ($topo.cache | default list) -}}
 {{- with (($ep.oslo_cache | default dict).statefulset) -}}
@@ -2105,58 +2090,107 @@ spec:
 {{- ($.Values.messaging | default dict).backend | default "chart" -}}
 {{- end -}}
 
-{{- /* osh.messagingOperatorValues (list $ $c): what messaging.backend operator passes component $c (#309 H2b), as a YAML
-       dict merged UNDER its componentValues. Nothing in chart mode.
-         rabbitmq: operator {enabled, name}, so it renders the RabbitmqCluster haTopology.messagingOperator.name.
-         a component in haTopology.messaging (it holds endpoints.oslo_messaging.statefulset): hosts.default
-           <name>-nodes and statefulset {name: <name>-server, replicas: osh.mqReplicas}, always, because the chart's
-           own default names the chart-mode broker.
-         a component in haTopology.messagingByService: hosts.default <name>-nodes.
+{{- /* osh.messagingValues (list $ $c $sel): what RabbitMQ 4.x needs of component $c (#309 H2b, #618), as a YAML dict merged
+       UNDER its componentValues. The same for both backends, because both run RabbitMQ 4.x; only the names differ:
+                     Service ($svc)                    StatefulSet, whose pods the URLs list ($sts)
+         chart       haTopology.messagingService       haTopology.messagingStatefulset
+         operator    <messagingOperator.name>-nodes    <messagingOperator.name>-server
+         rabbitmq: operator mode, operator {enabled, name}. Chart mode, nothing (its own defaults are these names), and
+           with messaging.replaceBroker, broker.replaceExisting.
+         a component in haTopology.messaging (it holds endpoints.oslo_messaging.statefulset): hosts.default $svc and
+           statefulset {name: $sts, replicas: osh.mqReplicas}, always: the service charts' own defaults name the broker
+           that ran before #618.
+         a component in haTopology.messagingByService or messagingScrape: hosts.default $svc.
          a component in haTopology.messagingQuorum: endpoints.oslo_messaging.quorum_queues (its rabbit-init drops ha-*
-           policy keys) and conf.<component>.oslo_messaging_rabbit = haTopology.messagingQuorumConf.
+           policy keys) and conf.<component>.oslo_messaging_rabbit = haTopology.messagingQuorumConf; in chart mode also
+           secret_suffix, <$sts>-<replicas>: the Secret that carries the transport URL is named after the hosts it lists,
+           so a pod of the new release waits for its own instead of starting on the previous hosts.
+       Chart mode without the rabbitmq component selected (an identity-only install) passes nothing: no spec changes, so
+       nothing restarts.
        Refused: a component whose componentValues set conf.<component>.oslo_messaging_rabbit.rabbit_ha_queues true,
-       which oslo.messaging rejects together with rabbit_quorum_queue, and a statefulset override (the count is the
-       one source's). hack/validate-messaging-operator.py renders this span for every component. */ -}}
-{{- define "osh.messagingOperatorValues" -}}
-{{- $top := index . 0 -}}{{- $c := index . 1 -}}
-{{- if eq (include "osh.messagingBackend" $top) "operator" -}}
+       which oslo.messaging rejects together with rabbit_quorum_queue, and a statefulset override that names another
+       broker or count (the count is the one source's). hack/validate-messaging-operator.py renders this span for every
+       component. */ -}}
+{{- define "osh.messagingValues" -}}
+{{- $top := index . 0 -}}{{- $c := index . 1 -}}{{- $sel := index . 2 -}}
 {{- $topo := $top.Values.haTopology | default dict -}}
-{{- $name := $topo.messagingOperator.name -}}
+{{- $operator := eq (include "osh.messagingBackend" $top) "operator" -}}
+{{- if or $operator (has "rabbitmq" $sel) -}}
+{{- $svc := $topo.messagingService -}}
+{{- $sts := $topo.messagingStatefulset -}}
+{{- if $operator -}}
+{{- $svc = printf "%s-nodes" $topo.messagingOperator.name -}}
+{{- $sts = printf "%s-server" $topo.messagingOperator.name -}}
+{{- end -}}
 {{- $cv := (index ($top.Values.componentValues | default dict) $c.name) | default dict -}}
 {{- $mq := include "osh.mqReplicas" $top | int -}}
 {{- $out := dict -}}
 {{- $om := dict -}}
 {{- if eq $c.name "rabbitmq" -}}
-{{- $_ := set $out "operator" (dict "enabled" true "name" $name) -}}
+{{- if $operator -}}
+{{- $_ := set $out "operator" (dict "enabled" true "name" $topo.messagingOperator.name) -}}
+{{- else if ($top.Values.messaging | default dict).replaceBroker -}}
+{{- $_ := set $out "broker" (dict "replaceExisting" true) -}}
+{{- end -}}
 {{- end -}}
 {{- if has $c.name ($topo.messaging | default list) -}}
 {{- with ((($cv.endpoints | default dict).oslo_messaging | default dict).statefulset) -}}
-{{- fail (printf "componentValues.%s.endpoints.oslo_messaging.statefulset is set, but with messaging.backend operator the RabbitMQ host list is the umbrella's: %s-server-0..%d behind %s-nodes (componentValues.rabbitmq.pod.replicas.server, the one source). Remove the override. #309." $c.name $name (sub $mq 1) $name) -}}
+{{- if or $operator (ne (toString .name) $sts) (ne (int (.replicas | default 0)) $mq) -}}
+{{- fail (printf "componentValues.%s.endpoints.oslo_messaging.statefulset is set (name %v, replicas %v), but the RabbitMQ host list is the umbrella's: %s-0..%d behind %s (componentValues.rabbitmq.pod.replicas.server, the one source).\n\nA transport URL that names another broker, or fewer hosts than the cluster has, cannot reach or fail over to the ones it omits. Remove the override: the umbrella passes the list to every component that builds a transport URL. #309, #618." $c.name .name .replicas $sts (sub $mq 1) $svc) -}}
 {{- end -}}
-{{- $_ := set $om "hosts" (dict "default" (printf "%s-nodes" $name)) -}}
-{{- $_ := set $om "statefulset" (dict "name" (printf "%s-server" $name) "replicas" $mq) -}}
 {{- end -}}
-{{- if has $c.name ($topo.messagingByService | default list) -}}
-{{- $_ := set $om "hosts" (dict "default" (printf "%s-nodes" $name)) -}}
+{{- $_ := set $om "hosts" (dict "default" $svc) -}}
+{{- $_ := set $om "statefulset" (dict "name" $sts "replicas" $mq) -}}
+{{- end -}}
+{{- if or (has $c.name ($topo.messagingByService | default list)) (has $c.name ($topo.messagingScrape | default list)) -}}
+{{- $_ := set $om "hosts" (dict "default" $svc) -}}
 {{- end -}}
 {{- if has $c.name ($topo.messagingQuorum | default list) -}}
 {{- $own := ((index (($cv.conf | default dict)) $c.name | default dict).oslo_messaging_rabbit | default dict) -}}
 {{- if eq (toString $own.rabbit_ha_queues) "true" -}}
-{{- fail (printf "componentValues.%s.conf.%s.oslo_messaging_rabbit.rabbit_ha_queues is true, but messaging.backend operator runs quorum queues: oslo.messaging raises RuntimeError when both are enabled, and RabbitMQ 4.x has no queue mirroring. Remove it. #309." $c.name $c.name) -}}
+{{- fail (printf "componentValues.%s.conf.%s.oslo_messaging_rabbit.rabbit_ha_queues is true, but RabbitMQ 4.x runs quorum queues: oslo.messaging raises RuntimeError when both are enabled, and RabbitMQ 4.x has no queue mirroring. Remove it. #309, #618." $c.name $c.name) -}}
 {{- end -}}
 {{- $_ := set $om "quorum_queues" true -}}
+{{- if $operator -}}
 {{- /* Its rabbit-init becomes messaging-topology-operator resources on this cluster
        (helm-toolkit.manifests.rabbitmq_topology), and its pods wait on them. */ -}}
-{{- $_ := set $om "operator" (dict "cluster" $name) -}}
+{{- $_ := set $om "operator" (dict "cluster" $topo.messagingOperator.name) -}}
 {{- /* Its user projection is the umbrella's (osh.messagingProjection): the chart imports this name and renders none. */ -}}
 {{- with (include "osh.messagingProjection" (list $top $c) | fromJson).secret -}}{{- $_ := set $om.operator "userSecret" . -}}{{- end -}}
 {{- /* Its service user (#309 C2): its entrypoint waits name ITS User and Permission (of the active generation), and only
        the vhost and the administrator's permission of any other service's rabbit-init it waits on, whose generation it
        cannot know (helm-toolkit.utils.rabbitmq_topology_waits). */ -}}
 {{- $_ := set $om.operator "serviceUser" ($c.name | replace "_" "-") -}}
+{{- else -}}
+{{- $_ := set $om "secret_suffix" (printf "%s-%d" $sts $mq) -}}
+{{- end -}}
 {{- $_ := set $out "conf" (dict $c.name (dict "oslo_messaging_rabbit" (deepCopy $topo.messagingQuorumConf))) -}}
 {{- end -}}
 {{- if $om -}}{{- $_ := set $out "endpoints" (dict "oslo_messaging" $om) -}}{{- end -}}
 {{- if $out -}}{{- toYaml $out -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- /* osh.requireBrokerReplacement (list $ $sel $old $new $claim): RabbitMQ 3.10 cannot become 4.x in place (#618), so 4.x is a NEW
+       broker under a new name, and the old one goes away with the messages in it. Refused here, by the umbrella and before
+       any component is emitted, while the old one runs and nobody has agreed: the rabbitmq chart refusing alone would
+       leave every other component moving to a broker that does not exist. $old and $new are the live StatefulSets
+       haTopology.messagingLegacyStatefulset and messagingStatefulset ({} when absent). $claim is the new broker's first
+       volume claim: with the old broker running and the new one absent, it was left by an earlier update that was taken
+       back, and its queues hold requests of that time, which the services would now carry out late. A pure function of its arguments,
+       so hack/validate-messaging-replacement.py calls it with synthetic ones. Under helm template nothing is live and
+       nothing is refused. */ -}}
+{{- define "osh.requireBrokerReplacement" -}}
+{{- $top := index . 0 -}}{{- $sel := index . 1 -}}{{- $old := index . 2 | default dict -}}{{- $new := index . 3 | default dict -}}{{- $claim := index . 4 | default dict -}}
+{{- $topo := $top.Values.haTopology -}}
+{{- $m := $top.Values.messaging | default dict -}}
+{{- if has "rabbitmq" $sel -}}
+{{- if and (eq (include "osh.messagingBackend" $top) "operator") (or $old $new) -}}
+{{- fail (printf "\n\nmessaging.backend operator is for new installs: this install runs the broker of messaging.backend chart (StatefulSet %s). Nothing has been changed. Set messaging.backend: chart. #309.\n" ((ternary $old $new (not (empty $old))).metadata).name) -}}
+{{- else if and $old (not $m.replaceBroker) -}}
+{{- fail (printf "\n\nThis release runs RabbitMQ 4.x, and this install still runs RabbitMQ 3.10 (StatefulSet %s). Nothing has been changed.\n\nRabbitMQ 3.10 cannot be updated to 4.x in place. The update starts a new, empty broker (%s) and removes the old one:\n  - requests between OpenStack services that are under way at that moment are lost. A server, volume or network being created or deleted then can stay unfinished and must be repeated. What is already running, and the database, are not touched;\n  - creating and changing things fails for some minutes, until every service has restarted;\n  - the old broker's volume (rabbitmq-data-%s-0) stays, so the previous version can be set again.\n\nChoose a time when nothing is being created, then set:\n\n    messaging:\n      replaceBroker: true\n\nREADME, \"RabbitMQ 3.10 to 4.x\". #618.\n" $topo.messagingLegacyStatefulset $topo.messagingStatefulset $topo.messagingLegacyStatefulset) -}}
+{{- else if and $old (not $new) $claim -}}
+{{- fail (printf "\n\nThe volume of an earlier RabbitMQ 4.x broker is still here (PersistentVolumeClaim %s), left when the previous version was set again. Nothing has been changed. Its queues can hold requests from that time, which the services would carry out now. Delete the claims rabbitmq-data-%s-*, and the update goes on by itself. README, \"RabbitMQ 3.10 to 4.x\". #618.\n" ($claim.metadata).name $topo.messagingStatefulset) -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}

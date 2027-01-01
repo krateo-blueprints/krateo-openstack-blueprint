@@ -733,7 +733,7 @@ images:
     keystone_fernet_rotate: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
     keystone_fernet_setup: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
     ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:
   credential_rotate:

@@ -1,0 +1,37 @@
+component: rabbitmq
+issue: 618
+reason: >-
+  RabbitMQ 3.10 cannot be updated to 4.x in place, so 4.x is a new broker with a name, a Service and a volume of its own,
+  and a running 3.10 broker is replaced only when broker.replaceExisting agrees. Upstream keeps one name and lets 4.x
+  open the 3.10 volume.
+assertions:
+  - file: templates/statefulset.yaml
+    present: include "rabbitmq.broker_name" $envAll
+    why: >-
+      The StatefulSet's own name. Named like the 3.10 one, it would take over that volume, which 4.x cannot read, and
+      clients of both releases would reach whichever broker answers while an update is under way.
+  - file: templates/statefulset.yaml
+    present: include "rabbitmq.require_replacement" $envAll
+    why: The refusal while a RabbitMQ 3.10 broker runs. hack/validate-messaging-replacement.py checks both sides of it.
+  - file: templates/bin/_rabbitmq-start.sh.tpl
+    present: rabbitmq-diagnostics check_running -n
+    why: >-
+      Upstream asks node_health_check, a no-op on 4.x that always succeeds: a joining node would not wait for the first
+      one to be up.
+  - file: templates/service.yaml
+    present: include "rabbitmq.broker_label" $envAll
+    why: Without its own label in the selector the new Service would list the 3.10 pod too while both exist.
+  - file: templates/bin/_rabbitmq-start.sh.tpl
+    present: forget_this_node "$(get_node_name 0)"
+    why: >-
+      A pod that comes back without its volume must be forgotten before it joins under its old name. Without it the
+      stream coordinator keeps a member nobody runs, and the second broker lost that way takes every stream, so every
+      fanout, down for good (measured on 4.3.9).
+  - file: templates/bin/_rabbitmq-start.sh.tpl
+    present: forget_this_node "${PEER_NODE}"
+    why: The same for pod 0, which joins through whichever other pod runs.
+  - file: templates/bin/_rabbitmq-start.sh.tpl
+    present: rabbit_stream_queue:add_replica(
+    why: >-
+      Streams never grow by themselves, and a node without a copy refuses their consumers. Upstream leaves them on the
+      nodes that existed when they were declared.
