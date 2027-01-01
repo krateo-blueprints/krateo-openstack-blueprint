@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack barbican",
-  "description": "Configuration for the Barbican key-manager service (OpenStack-Helm barbican, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. The simple_crypto KEK defaults to a well-known value in the chart - override conf.barbican.simple_crypto_plugin.kek with a real 32-byte base64 key for production (the KEK must never change after secrets are stored, or they become undecryptable).",
+  "description": "Configuration for the Barbican key-manager service (OpenStack-Helm barbican, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. The key that protects the stored secrets (the KEK of the simple_crypto plugin) is generated once per install when Barbican is installed through the Openstack order: leave conf.barbican.simple_crypto_plugin.kek unset. The key must never change or get lost after a secret is stored, or every secret stored before becomes unreadable. The chart on its own has no key and stores nothing until one is set.",
   "properties": {
     "images": {
       "type": "object",
@@ -65,9 +65,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -78,9 +75,6 @@
           "type": "boolean"
         },
         "job_db_drop": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_rabbit_init": {
@@ -107,9 +101,6 @@
         "network_policy": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -119,10 +110,10 @@
         "secret_registry": {
           "type": "boolean"
         },
-        "service_ingress_api": {
+        "service_api": {
           "type": "boolean"
         },
-        "service_api": {
+        "cron_db_purge": {
           "type": "boolean"
         }
       },

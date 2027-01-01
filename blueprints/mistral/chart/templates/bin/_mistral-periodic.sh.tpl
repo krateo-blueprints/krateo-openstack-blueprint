@@ -1,3 +1,5 @@
+#!/bin/bash
+
 {{/*
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -12,13 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- define "metadata.annotations.job.repo_sync" }}
-{{- end }}
-
-{{- if and .Values.manifests.job_image_repo_sync .Values.images.local_registry.active }}
-{{- $imageRepoSyncJob := dict "envAll" . "serviceName" "mistral" "jobAnnotations" (include "metadata.annotations.job.repo_sync" . | fromYaml) -}}
-{{- if .Values.pod.tolerations.mistral.enabled -}}
-{{- $_ := set $imageRepoSyncJob "tolerationsEnabled" true -}}
-{{- end -}}
-{{ $imageRepoSyncJob | include "helm-toolkit.manifests.job_image_repo_sync" }}
-{{- end }}
+set -ex
+exec mistral-server \
+      --server periodic \
+{{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "mistral.config_args.server" . | fromYamlArray) "format" "shell" "indent" 6) }}
