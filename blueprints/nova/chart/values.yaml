@@ -2198,7 +2198,7 @@ images:
     bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     image_repo_sync: docker.io/docker:29.10.2-cli
     ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
     ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
@@ -2216,11 +2216,11 @@ images:
     nova_novncproxy_assets: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
     nova_scheduler: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
     nova_serialproxy: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_service_cleaner: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    nova_service_cleaner: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     nova_spiceproxy: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
     nova_spiceproxy_assets: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
+    nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:

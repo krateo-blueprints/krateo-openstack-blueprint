@@ -301,11 +301,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "mariadb.exporter_secret_name" $envAll }}
                   key: EXPORTER_PASSWORD
-            - name: DATA_SOURCE_NAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mariadb.exporter_secret_name" $envAll }}
-                  key: DATA_SOURCE_NAME
             - name: POD_IP
               valueFrom:
                 fieldRef:
