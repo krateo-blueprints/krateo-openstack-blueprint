@@ -1,5 +1,5 @@
 chart: blueprints/openvswitch/chart
 upstream: openvswitch
-commit: 002f4f6e9f602c69ce0d8e39e8dc1eabfdb5d9bf
-date: "2026-02-24"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
