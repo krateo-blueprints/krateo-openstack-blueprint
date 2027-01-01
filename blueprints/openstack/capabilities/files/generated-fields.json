@@ -3,13 +3,13 @@
   "insertions": {
     "scripts": {
       "safe": 82,
-      "text": 332
+      "text": 334
     },
     "manifests": {
-      "helper": 1325,
-      "safe": 1284,
+      "helper": 1326,
+      "safe": 1286,
       "template": 110,
-      "text": 879
+      "text": 880
     },
     "unscanned": 566
   },
@@ -142,6 +142,7 @@
     "ring.devices",
     "ring.min_part_hours",
     "ring.partition_power",
-    "ring.replicas"
+    "ring.replicas",
+    "ring.shared_storage.mount_path"
   ]
 }

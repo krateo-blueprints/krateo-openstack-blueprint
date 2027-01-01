@@ -1684,6 +1684,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `ring.min_part_hours` | platform |
 | `ring.partition_power` | platform |
 | `ring.replicas` | platform |
+| `ring.shared_storage.mount_path` | platform |
 | `volume.use_local_path` | platform |
 | `volume.use_local_path_for_single_pod_cluster` | platform |
 <!-- end of the fields table -->

@@ -525,7 +525,8 @@
     "ring.devices",
     "ring.min_part_hours",
     "ring.partition_power",
-    "ring.replicas"
+    "ring.replicas",
+    "ring.shared_storage.mount_path"
   ],
   "multiLine": [
     "bootstrap.script",
