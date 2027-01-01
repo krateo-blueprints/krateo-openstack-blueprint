@@ -9,6 +9,7 @@
      cannot read (stats as a socket file, stats-http off, `cheaper`) is refused with the name of the field.
   3. helper_command of both privsep contexts, completed as oslo.privsep does it, matches FILTERS. Those two lines are copied
      from etc/cinder/rootwrap.d/volume.filters of Cinder 2026.2; the image carries that file, and this gate cannot see it.
+  4. Two pods of cinder-volume or manila-share are refused, by the form and by the chart itself, because all have one host name.
 
 --self-test plants a fault in a copy of the chart, one at a time, and requires a finding for each.
 """
@@ -172,6 +173,27 @@ def judge_overrides(chart):
     return bad
 
 
+def judge_replicas(chart, key):
+    """The form refuses 2, and so does the chart when the form is not asked."""
+    bad = []
+    two = "pod:\n  replicas:\n    %s: 2\n" % key
+    docs, err = render(chart, two)
+    if docs or "maximum" not in err and "less than or equal to 1" not in err:
+        bad.append("the schema does not refuse pod.replicas.%s: 2: %s" % (key, err))
+    schema = os.path.join(chart, "values.schema.json")
+    os.rename(schema, schema + ".off")
+    try:
+        docs, err = render(chart, two)
+        one, err1 = render(chart)
+    finally:
+        os.rename(schema + ".off", schema)
+    if docs or "pod.replicas.%s is 2" % key not in err:
+        bad.append("the chart does not refuse pod.replicas.%s: 2: %s" % (key, err))
+    if not one:
+        bad.append("one pod does not render either: %s" % err1)
+    return bad
+
+
 def judge(chart):
     docs, err = render(chart)
     if not docs:
@@ -179,11 +201,11 @@ def judge(chart):
     conf, command, timeout, script = read(docs)
     if conf is None:
         return ["no cinder.conf in the render, so nothing was checked"]
-    return judge_helper(conf) + judge_probe(command, timeout, script) + judge_overrides(chart)
+    return judge_helper(conf) + judge_probe(command, timeout, script) + judge_overrides(chart) + judge_replicas(chart, "volume")
 
 
-def copy_chart(dst):
-    shutil.copytree(os.path.join(ROOT, "blueprints", "cinder", "chart"), dst)
+def copy_chart(dst, name="cinder"):
+    shutil.copytree(os.path.join(ROOT, "blueprints", name, "chart"), dst)
     shutil.copytree(os.path.join(ROOT, "charts", "helm-toolkit"), os.path.join(dst, "charts", "helm-toolkit"), dirs_exist_ok=True)
     path = os.path.join(dst, "Chart.yaml")
     with open(path) as f:
@@ -194,6 +216,7 @@ def copy_chart(dst):
 
 VALUES, DEPLOY, LIVE = "values.yaml", "templates/deployment-api.yaml", "templates/bin/_cinder-live.py.tpl"
 COMMAND = "      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf\n"
+SCHEMA = 'change the same volumes at the same time.",\n              "minimum": 1,\n              '
 # name, file, text, its replacement, words of the finding
 FAULTS = [
     ("no helper_command for Cinder", VALUES, "    cinder_sys_admin:\n" + COMMAND, "", "[cinder_sys_admin]"),
@@ -206,6 +229,8 @@ FAULTS = [
     ("one look only", LIVE, "for _ in range(2):", "for _ in range(1):", "busy at the second"),
     ("a fixed limit", DEPLOY, "mul 3 (.Values.conf.cinder.DEFAULT.rpc_response_timeout | default 60 | int)", "print 180", "does not make the limit 360"),
     ("cheaper is not checked", DEPLOY, 'if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false"))', "if false", "cheaper: 1"),
+    ("the chart allows two cinder-volume", "templates/validate.yaml", "if gt (int64 .Values.pod.replicas.volume) 1", "if false", "the chart does not refuse"),
+    ("the form allows two cinder-volume", "values.schema.json", SCHEMA + '"maximum": 1', SCHEMA + '"maximum": 5', "the schema does not refuse"),
 ]
 
 
@@ -242,10 +267,13 @@ def main():
         chart = os.path.join(tmp, "chart")
         copy_chart(chart)
         bad = judge(chart)
+        manila = os.path.join(tmp, "manila")
+        copy_chart(manila, "manila")
+        bad += judge_replicas(manila, "share")
     for b in bad:
         print("FAIL: " + b)
     if not bad:
-        print("OK: cinder-api's liveness passed %d cases, and both helper commands pass the filter" % len(CASES))
+        print("OK: cinder-api's liveness passed %d cases, and both helper commands pass the filter; a second cinder-volume or manila-share is refused" % len(CASES))
     return 1 if bad else 0
 
 

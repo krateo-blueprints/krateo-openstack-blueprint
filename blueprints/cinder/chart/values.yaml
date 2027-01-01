@@ -621,14 +621,10 @@ conf:
       osapi_volume_workers: 1
       glance_api_version: 2
       os_region_name: RegionOne
-      # NOTE: A static `host` value pins the cinder-volume service identity so
-      # it survives pod restarts. It is only safe with `pod.replicas.volume: 1`,
-      # because every pod would register under the same host name and compete
-      # for the same RPC queue, periodic tasks, and (without a Tooz coordination
-      # backend plus `[DEFAULT] cluster`) uncoordinated locks. To scale
-      # `cinder-volume` beyond one replica, set this to null/empty; the StatefulSet gives each pod a
-      # stable, unique hostname (cinder-volume-0, cinder-volume-1, ...) that is
-      # used as the host value.
+      # NOTE: A static `host` value pins the cinder-volume service identity so it survives pod restarts. Every pod would
+      # register under this name and compete for the same RPC queue and periodic tasks, with locks that hold inside one pod
+      # only. Krateo: so the chart refuses `pod.replicas.volume` above 1. Do not change or empty this value later: what exists
+      # belongs to the service of this name.
       host: cinder-volume-worker
       # NOTE(portdirect): the bind port should not be defined, and is manipulated
       # via the endpoints section.

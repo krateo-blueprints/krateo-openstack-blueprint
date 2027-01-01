@@ -26,6 +26,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Who may do what in Cinder:** OpenStack 2026.2 uses the new default roles. Creating, changing and attaching volumes needs the role
   `member` in the project, looking at them needs `reader`; an administrator may do both. A user who has only a role of your own
   gets a 403: add `member` or `reader`, or write your rule in `conf.policy`.
+- **One `cinder-volume`, one `manila-share`:** `pod.replicas.volume` and `pod.replicas.share` above 1 are refused. All pods have the
+  same fixed host name, so two would change the same volumes or shares at the same time. Before, the form allowed up to 5.
 - **When a node dies:** Kubernetes does not replace the pod of a StatefulSet by itself, because it cannot know whether the old one
   still runs. Machines keep their disks and mounted shares; new volumes, attachments, snapshots and shares wait. Two
   `cinder-volume` or two `manila-share` pods with the same host name must never run at the same time: both would change the same

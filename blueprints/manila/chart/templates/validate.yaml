@@ -54,3 +54,9 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if and .Values.manifests.pod_rally_test (not .Values.endpoints.identity.auth.test.passwordFrom) }}
 {{- fail "manifests.pod_rally_test creates the Keystone user manila-test with the role admin: set endpoints.identity.auth.test.passwordFrom (store, secret, key) so that its password comes from a Secret." }}
 {{- end }}
+
+{{- /* Krateo: every pod of the StatefulSet takes the same service name from conf.manila.DEFAULT.host, so a second one would work on
+       the same shares from the same queue, with locks that only hold inside one pod. */}}
+{{- if gt (int64 .Values.pod.replicas.share) 1 }}
+{{- fail (printf "pod.replicas.share is %v, but only one manila-share may run: all its pods have the same fixed host name (conf.manila.DEFAULT.host), so two would change the same shares at the same time. Set pod.replicas.share to 1." .Values.pod.replicas.share) }}
+{{- end }}

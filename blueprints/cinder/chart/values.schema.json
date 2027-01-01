@@ -46,8 +46,9 @@
             "volume": {
               "type": "integer",
               "title": "Cinder volume replicas",
+              "description": "Always 1: every cinder-volume pod has the same fixed host name, so two would change the same volumes at the same time.",
               "minimum": 1,
-              "maximum": 5,
+              "maximum": 1,
               "default": 1
             },
             "backup": {

@@ -56,3 +56,9 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- fail "tls.oslo_messaging needs the port of RabbitMQ's management API with TLS: set endpoints.oslo_messaging.port.https.default (RabbitMQ's own default is 15671)." }}
 {{- end }}
 {{- end }}
+
+{{- /* Krateo: every pod of the StatefulSet takes the same service name from conf.cinder.DEFAULT.host, so a second one would work on
+       the same volumes from the same queue, with locks that only hold inside one pod. */}}
+{{- if gt (int64 .Values.pod.replicas.volume) 1 }}
+{{- fail (printf "pod.replicas.volume is %v, but only one cinder-volume may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), so two would change the same volumes at the same time. Set pod.replicas.volume to 1." .Values.pod.replicas.volume) }}
+{{- end }}
