@@ -1,5 +1,33 @@
 chart: blueprints/neutron/chart
 upstream: neutron
-commit: 827dd9e1f77384d7c60e8e0f62948cbc72b77721
-date: "2026-05-28"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.neutron_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.neutron_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: >-
+      With one thread a slow client holds up every other request and the probes. No harakiri, a request that changes many ports
+      may take minutes; with all threads stuck the liveness probe restarts the container.
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      They wait for the custom resources of Keystone's identity controller, which is not part of this platform: the pods would
+      never start. The ks jobs do the work.
+  - path: "pod.resources.rpc_server.*"
+    take: ours
+    why: The process starts four RPC workers; upstream sizes it for one.
+  - path: "pod.probes.ironic_agent.ironic_agent.*"
+    take: absent
+    why: >-
+      A container has one readiness probe, and ours (#231) asks for the agent's own connection to RabbitMQ. Upstream's asks the
+      Neutron server instead, so an agent that lost RabbitMQ would be Ready.
+  - path: "pod.probes.server.server.liveness.port"
+    take: absent
+    why: It only ever selected uWSGI's statistics port, which answers with every worker stuck (#110).
+  - path: "pod.probes.server.server.liveness.params.*"
+    take: ours
+    why: Liveness restarts the container, so it waits much longer than readiness (#110).

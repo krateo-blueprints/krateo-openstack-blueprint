@@ -1,3 +1,5 @@
+#!/bin/bash
+
 {{/*
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -12,6 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- if .Values.manifests.secret_ingress_tls }}
-{{- include "helm-toolkit.manifests.secret_ingress_tls" ( dict "envAll" . "backendService" "server" "backendServiceType" "network" ) }}
-{{- end }}
+set -ex
+COMMAND="${@:-start}"
+
+function start () {
+  exec neutron-ovn-maintenance-worker \
+{{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "neutron.config_args.ovn_maintenance_worker" . | fromYamlArray) "format" "shell" "indent" 8) }}
+}
+
+function stop () {
+  kill -TERM 1
+}
+
+$COMMAND

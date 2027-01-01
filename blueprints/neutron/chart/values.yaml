@@ -131,7 +131,8 @@ conf:
       qualname: neutron_taas
       propagate: 0
     logger_root:
-      handlers: stderr
+      handlers:
+      - stdout
       level: WARNING
     logger_sqlalchemy:
       handlers: stderr
@@ -191,7 +192,7 @@ conf:
     ironic:
       auth_type: password
       auth_version: v3
-      endpoint_type: internal
+      valid_interfaces: internal
     keystone_authtoken:
       auth_type: password
       auth_version: v3
@@ -235,11 +236,17 @@ conf:
       module: neutron.wsgi.api:application
       procname-prefix-spaced: 'neutron-api:'
       route-user-agent: '^kube-probe.* donotlog:'
+      # The unix time at which uWSGI started. ML2/OVN needs it from every API worker to clean its hash ring.
       start-time: '%t'
-      stats: 0.0.0.0:1717
+      # Only the container itself may read the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # With one thread a slow client holds up every other request and the probes.
+      threads: 4
       thunder-lock: true
       worker-reload-mercy: 80
+      listen: 1024
+      need-app: true
   neutron_sudoers: '# This sudoers file supports rootwrap for both Kolla and LOCI
     Images.
 
@@ -310,6 +317,7 @@ conf:
       /: neutronversions_composite
       /v2.0: neutronapi_v2_0
       use: egg:Paste#urlmap
+      /healthcheck: healthcheck
     composite:neutronapi_v2_0:
       keystone: cors http_proxy_to_wsgi request_id catch_errors authtoken audit keystonecontext
         extensions neutronapiapp_v2_0
@@ -339,11 +347,13 @@ conf:
       paste.filter_factory: osprofiler.web:WsgiMiddleware.factory
     filter:request_id:
       paste.filter_factory: oslo_middleware:RequestId.factory
+    app:healthcheck:
+      backends: disable_by_file
+      disable_by_file_path: /tmp/healthcheck_disable
+      paste.app_factory: oslo_middleware:Healthcheck.app_factory
   plugins:
     macvtap_agent: null
     ml2_conf:
-      agent:
-        extensions: ''
       ml2:
         extension_drivers: port_security
         mechanism_drivers: openvswitch,l2population
@@ -712,460 +722,6 @@ conf:
 
     '
   rootwrap_filters:
-    debug:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # This is needed because we should ping
-
-        # from inside a namespace which requires root
-
-        # _alt variants allow to match -c and -w in any order
-
-        #   (used by NeutronDebugAgent.ping_all)
-
-        ping: RegExpFilter, ping, root, ping, -w, \d+, -c, \d+, [0-9\.]+
-
-        ping_alt: RegExpFilter, ping, root, ping, -c, \d+, -w, \d+, [0-9\.]+
-
-        ping6: RegExpFilter, ping6, root, ping6, -w, \d+, -c, \d+, [0-9A-Fa-f:]+
-
-        ping6_alt: RegExpFilter, ping6, root, ping6, -c, \d+, -w, \d+, [0-9A-Fa-f:]+
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    dhcp:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # dhcp-agent
-
-        dnsmasq: CommandFilter, dnsmasq, root
-
-        # dhcp-agent uses kill as well, that''s handled by the generic KillFilter
-
-        # it looks like these are the only signals needed, per
-
-        # neutron/agent/linux/dhcp.py
-
-        kill_dnsmasq: KillFilter, root, /sbin/dnsmasq, -9, -HUP, -15
-
-        kill_dnsmasq_usr: KillFilter, root, /usr/sbin/dnsmasq, -9, -HUP, -15
-
-
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-        ivs-ctl: CommandFilter, ivs-ctl, root
-
-        mm-ctl: CommandFilter, mm-ctl, root
-
-        dhcp_release: CommandFilter, dhcp_release, root
-
-        dhcp_release6: CommandFilter, dhcp_release6, root
-
-
-        # metadata proxy
-
-        metadata_proxy: CommandFilter, neutron-ns-metadata-proxy, root
-
-        # RHEL invocation of the metadata proxy will report /usr/bin/python
-
-        kill_metadata: KillFilter, root, python, -9
-
-        kill_metadata2: KillFilter, root, python2, -9
-
-        kill_metadata7: KillFilter, root, python2.7, -9
-
-        kill_metadata3: KillFilter, root, python3, -9
-
-        kill_metadata35: KillFilter, root, python3.5, -9
-
-        kill_metadata36: KillFilter, root, python3.6, -9
-
-        kill_metadata37: KillFilter, root, python3.7, -9
-
-
-        # ip_lib
-
-        ip: IpFilter, ip, root
-
-        find: RegExpFilter, find, root, find, /sys/class/net, -maxdepth, 1, -type,
-        l, -printf, %.*
-
-        ip_exec: IpNetnsExecFilter, ip, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-      - netns_cleanup_cron
-    dibbler:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # Filters for the dibbler-based reference implementation of the pluggable
-
-        # Prefix Delegation driver. Other implementations using an alternative agent
-
-        # should include a similar filter in this folder.
-
-
-        # prefix_delegation_agent
-
-        dibbler-client: CommandFilter, dibbler-client, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    ebtables:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        ebtables: CommandFilter, ebtables, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    ipset_firewall:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-        # neutron/agent/linux/iptables_firewall.py
-
-        #   "ipset", "-A", ...
-
-        ipset: CommandFilter, ipset, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    iptables_firewall:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # neutron/agent/linux/iptables_firewall.py
-
-        #   "iptables-save", ...
-
-        iptables-save: CommandFilter, iptables-save, root
-
-        iptables-restore: CommandFilter, iptables-restore, root
-
-        ip6tables-save: CommandFilter, ip6tables-save, root
-
-        ip6tables-restore: CommandFilter, ip6tables-restore, root
-
-
-        # neutron/agent/linux/iptables_firewall.py
-
-        #   "iptables", "-A", ...
-
-        iptables: CommandFilter, iptables, root
-
-        ip6tables: CommandFilter, ip6tables, root
-
-
-        # neutron/agent/linux/iptables_firewall.py
-
-        sysctl: CommandFilter, sysctl, root
-
-
-        # neutron/agent/linux/ip_conntrack.py
-
-        conntrack: CommandFilter, conntrack, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    l3:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # arping
-
-        arping: CommandFilter, arping, root
-
-
-        # l3_agent
-
-        sysctl: CommandFilter, sysctl, root
-
-        route: CommandFilter, route, root
-
-        radvd: CommandFilter, radvd, root
-
-
-        # haproxy
-
-        haproxy: RegExpFilter, haproxy, root, haproxy, -f, .*
-
-        kill_haproxy: KillFilter, root, haproxy, -15, -9, -HUP
-
-
-        # metadata proxy
-
-        metadata_proxy: CommandFilter, neutron-ns-metadata-proxy, root
-
-        # RHEL invocation of the metadata proxy will report /usr/bin/python
-
-        kill_metadata: KillFilter, root, python, -15, -9
-
-        kill_metadata2: KillFilter, root, python2, -15, -9
-
-        kill_metadata7: KillFilter, root, python2.7, -15, -9
-
-        kill_metadata3: KillFilter, root, python3, -15, -9
-
-        kill_metadata35: KillFilter, root, python3.5, -15, -9
-
-        kill_metadata36: KillFilter, root, python3.6, -15, -9
-
-        kill_metadata37: KillFilter, root, python3.7, -15, -9
-
-        kill_radvd_usr: KillFilter, root, /usr/sbin/radvd, -15, -9, -HUP
-
-        kill_radvd: KillFilter, root, /sbin/radvd, -15, -9, -HUP
-
-
-        # ip_lib
-
-        ip: IpFilter, ip, root
-
-        find: RegExpFilter, find, root, find, /sys/class/net, -maxdepth, 1, -type,
-        l, -printf, %.*
-
-        ip_exec: IpNetnsExecFilter, ip, root
-
-
-        # l3_tc_lib
-
-        l3_tc_show_qdisc: RegExpFilter, tc, root, tc, qdisc, show, dev, .+
-
-        l3_tc_add_qdisc_ingress: RegExpFilter, tc, root, tc, qdisc, add, dev, .+,
-        ingress
-
-        l3_tc_add_qdisc_egress: RegExpFilter, tc, root, tc, qdisc, add, dev, .+, root,
-        handle, 1:, htb
-
-        l3_tc_show_filters: RegExpFilter, tc, root, tc, -p, -s, -d, filter, show,
-        dev, .+, parent, .+, prio, 1
-
-        l3_tc_delete_filters: RegExpFilter, tc, root, tc, filter, del, dev, .+, parent,
-        .+, prio, 1, handle, .+, u32
-
-        l3_tc_add_filter_ingress: RegExpFilter, tc, root, tc, filter, add, dev, .+,
-        parent, .+, protocol, ip, prio, 1, u32, match, ip, dst, .+, police, rate,
-        .+, burst, .+, drop, flowid, :1
-
-        l3_tc_add_filter_egress:  RegExpFilter, tc, root, tc, filter, add, dev, .+,
-        parent, .+, protocol, ip, prio, 1, u32, match, ip, src, .+, police, rate,
-        .+, burst, .+, drop, flowid, :1
-
-
-        # For ip monitor
-
-        kill_ip_monitor: KillFilter, root, ip, -9
-
-
-        # ovs_lib (if OVSInterfaceDriver is used)
-
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-
-        # iptables_manager
-
-        iptables-save: CommandFilter, iptables-save, root
-
-        iptables-restore: CommandFilter, iptables-restore, root
-
-        ip6tables-save: CommandFilter, ip6tables-save, root
-
-        ip6tables-restore: CommandFilter, ip6tables-restore, root
-
-
-        # Keepalived
-
-        keepalived: CommandFilter, keepalived, root
-
-        kill_keepalived: KillFilter, root, keepalived, -HUP, -15, -9
-
-
-        # l3 agent to delete floatingip''s conntrack state
-
-        conntrack: CommandFilter, conntrack, root
-
-
-        # keepalived state change monitor
-
-        keepalived_state_change: CommandFilter, neutron-keepalived-state-change, root
-
-        # The following filters are used to kill the keepalived state change monitor.
-
-        # Since the monitor runs as a Python script, the system reports that the
-
-        # command of the process to be killed is python.
-
-        # TODO(mlavalle) These kill filters will be updated once we come up with a
-
-        # mechanism to kill using the name of the script being executed by Python
-
-        kill_keepalived_monitor_py: KillFilter, root, python, -15
-
-        kill_keepalived_monitor_py27: KillFilter, root, python2.7, -15
-
-        kill_keepalived_monitor_py3: KillFilter, root, python3, -15
-
-        kill_keepalived_monitor_py35: KillFilter, root, python3.5, -15
-
-        kill_keepalived_monitor_py36: KillFilter, root, python3.6, -15
-
-        kill_keepalived_monitor_py37: KillFilter, root, python3.7, -15
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
     linux_vxlan:
       content: '# bagpipe-bgp-rootwrap command filters for nodes on which bagpipe-bgp
         is
@@ -1251,139 +807,11 @@ conf:
         '
       pods:
       - bagpipe_bgp
-    netns_cleanup:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # netns-cleanup
-
-        netstat: CommandFilter, netstat, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-      - netns_cleanup_cron
-    openvswitch_plugin:
-      content: '# neutron-rootwrap command filters for nodes on which neutron is
-
-        # expected to control network
-
-        #
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        # format seems to be
-
-        # cmd-name: filter-name, raw-command, user, args
-
-
-        [Filters]
-
-
-        # openvswitch-agent
-
-        # unclear whether both variants are necessary, but I''m transliterating
-
-        # from the old mechanism
-
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-        # NOTE(yamamoto): of_interface=native doesn''t use ovs-ofctl
-
-        ovs-ofctl: CommandFilter, ovs-ofctl, root
-
-        ovs-appctl: CommandFilter, ovs-appctl, root
-
-        kill_ovsdb_client: KillFilter, root, /usr/bin/ovsdb-client, -9
-
-        ovsdb-client: CommandFilter, ovsdb-client, root
-
-        xe: CommandFilter, xe, root
-
-
-        # ip_lib
-
-        ip: IpFilter, ip, root
-
-        find: RegExpFilter, find, root, find, /sys/class/net, -maxdepth, 1, -type,
-        l, -printf, %.*
-
-        ip_exec: IpNetnsExecFilter, ip, root
-
-
-        # needed for FDB extension
-
-        bridge: CommandFilter, bridge, root
-
-        '
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-    privsep:
-      content: "# Command filters to allow privsep daemon to be started via rootwrap.\n\
-        #\n# This file should be owned by (and only-writeable by) the root user\n\n\
-        [Filters]\n\n# By installing the following, the local admin is asserting that:\n\
-        #\n# 1. The python module load path used by privsep-helper\n#    command as\
-        \ root (as started by sudo/rootwrap) is trusted.\n# 2. Any oslo.config files\
-        \ matching the --config-file\n#    arguments below are trusted.\n# 3. Users\
-        \ allowed to run sudo/rootwrap with this configuration(*) are\n#    also allowed\
-        \ to invoke python \"entrypoint\" functions from\n#    --privsep_context with\
-        \ the additional (possibly root) privileges\n#    configured for that context.\n\
-        #\n# (*) ie: the user is allowed by /etc/sudoers to run rootwrap as root\n\
-        #\n# In particular, the oslo.config and python module path must not\n# be\
-        \ writeable by the unprivileged user.\n\n# oslo.privsep default neutron context\n\
-        privsep: PathFilter, privsep-helper, root,\n --config-file, /etc,\n --privsep_context,\
-        \ neutron.privileged.default,\n --privsep_sock_path, /\n\n# NOTE: A second\
-        \ `--config-file` arg can also be added above. Since\n# many neutron components\
-        \ are installed like that (eg: by devstack).\n# Adjust to suit local requirements.\n"
-      pods:
-      - dhcp_agent
-      - l3_agent
-      - metadata_agent
-      - ovn_agent
-      - ovn_metadata_agent
-      - ovn_vpn_agent
-      - ovs_agent
-      - sriov_agent
-      - netns_cleanup_cron
   sriov_init:
   - null
+  neutron_fwaas: null
 dependencies:
   dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - neutron-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
     targeted:
       bagpipe_bgp: {}
       bgp_dragent: {}
@@ -1414,10 +842,10 @@ dependencies:
   static:
     ovn_db_sync:
       jobs:
-        - neutron-db-sync
+      - neutron-db-sync
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     bootstrap:
       services:
       - endpoint: internal
@@ -1449,10 +877,6 @@ dependencies:
         service: network
       - endpoint: internal
         service: compute
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     ironic_agent:
       jobs:
       - neutron-db-sync
@@ -1590,6 +1014,32 @@ dependencies:
         service: network
       - endpoint: internal
         service: compute
+    ovn_maintenance_worker:
+      jobs:
+      - neutron-db-sync
+      - neutron-rabbit-init
+      services:
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: identity
+    periodic_worker:
+      jobs:
+      - neutron-db-sync
+      - neutron-rabbit-init
+      services:
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: identity
 endpoints:
   baremetal:
     host_fqdn_override:
@@ -1740,14 +1190,6 @@ endpoints:
         internal: 5000
     scheme:
       default: http
-  ingress:
-    hosts:
-      default: ingress
-    name: ingress
-    namespace: null
-    port:
-      ingress:
-        default: 80
   kube_dns:
     host_fqdn_override:
       default: null
@@ -1777,18 +1219,6 @@ endpoints:
         public: 80
     scheme:
       default: http
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   network:
     host_fqdn_override:
       default: null
@@ -1798,6 +1228,7 @@ endpoints:
     name: neutron
     path:
       default: null
+      healthcheck: /healthcheck
     port:
       api:
         default: 9696
@@ -1835,9 +1266,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         username: root
       neutron:
         password: password
@@ -1855,9 +1283,6 @@ endpoints:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
         username: rabbitmq
       neutron:
         password: password
@@ -1876,6 +1301,26 @@ endpoints:
     statefulset:
       name: rabbitmq-rabbitmq
       replicas: 1
+  ovn_ovsdb_nb:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: ovn-ovsdb-nb
+    namespace: null
+    port:
+      ovsdb:
+        default: 6641
+    statefulset: null
+  ovn_ovsdb_sb:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: ovn-ovsdb-sb
+    namespace: null
+    port:
+      ovsdb:
+        default: 6642
+    statefulset: null
 extraObjects: []
 health_probe:
   logging:
@@ -1885,43 +1330,39 @@ identity:
     exclude_vars: []
     extra_vars: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     netoffload: ghcr.io/vexxhost/netoffload:v1.0.1
-    neutron_bagpipe_bgp: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_bgp_dragent: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_db_sync: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_dhcp: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ironic_agent: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ironic_agent_init: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_l2gw: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_l3: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_metadata: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_netns_cleanup_cron: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_openvswitch_agent: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ovn_agent: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ovn_db_sync: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ovn_metadata: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_ovn_vpn: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_rpc_server: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_server: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_sriov_agent: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
-    neutron_sriov_agent_init: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
+    neutron_bagpipe_bgp: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_bgp_dragent: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_db_sync: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_dhcp: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ironic_agent: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ironic_agent_init: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_l2gw: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_l3: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_metadata: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_netns_cleanup_cron: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_openvswitch_agent: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ovn_agent: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ovn_db_sync: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ovn_metadata: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_ovn_vpn: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_rpc_server: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_server: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_sriov_agent: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_sriov_agent_init: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
     rabbit_init: docker.io/rabbitmq:3.13.7-management
     test: docker.io/xrally/xrally-openstack:2.0.0
+    neutron_ovn_maintenance_worker: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
+    neutron_periodic_worker: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
 jobs:
   ovn_db_sync:
     cron: '*/5 * * * *'
@@ -1976,10 +1417,15 @@ labels:
   test:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
+  ovn_maintenance_worker:
+    node_selector_key: openstack-control-plane
+    node_selector_value: enabled
+  periodic_worker:
+    node_selector_key: openstack-control-plane
+    node_selector_value: enabled
 manifests:
   # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
   # publicEndpoints (Gateway API) is how the APIs are exposed. Switched on, they need host_fqdn_override.public as well.
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   cron_job_ovn_db_sync: false
@@ -1995,15 +1441,11 @@ manifests:
   daemonset_ovn_vpn_agent: false
   daemonset_ovs_agent: true
   daemonset_sriov_agent: true
-  deployment_ironic_agent: false
-  deployment_rpc_server: true
   deployment_server: true
-  ingress_server: false
   job_bootstrap: true
   job_db_drop: false
   job_db_init: true
   job_db_sync: true
-  job_image_repo_sync: true
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -2012,13 +1454,15 @@ manifests:
   pdb_server: true
   pod_rally_test: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_ks_etc: true
   secret_rabbitmq: true
   secret_registry: true
-  service_ingress_server: false
   service_server: true
+  deployment_ovn_maintenance_worker: true
+  deployment_periodic_worker: true
+  statefulset_ironic_agent: false
+  statefulset_rpc_server: true
 network:
   backend:
   - openvswitch
@@ -2030,17 +1474,10 @@ network:
     tunnel_network_cidr: 0/0
   server:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30096
+    target_port: null
   share_namespaces: true
 network_policy:
   neutron:
@@ -2081,6 +1518,8 @@ pod:
     neutron_sriov_agent: []
     neutron_tests: []
     ovn_vpn_agent: []
+    neutron_ovn_maintenance_worker: []
+    neutron_periodic_worker: []
   lifecycle:
     disruption_budget:
       server:
@@ -2091,6 +1530,10 @@ pod:
       rpc_server:
         timeout: 30
       server:
+        timeout: 30
+      ovn_maintenance_worker:
+        timeout: 30
+      periodic_worker:
         timeout: 30
     upgrades:
       daemonsets:
@@ -2131,12 +1574,28 @@ pod:
           enabled: true
           max_unavailable: 1
           min_ready_seconds: 0
+        bagpipe_bgp:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
+        bgp_dragent:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
+        l2gw_agent:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
+        revision_history: 3
       deployments:
         pod_replacement_strategy: RollingUpdate
         revision_history: 3
         rolling_update:
           max_surge: 1
           max_unavailable: 0
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
   mounts:
     bagpipe_bgp:
       bagpipe_bgp:
@@ -2234,6 +1693,16 @@ pod:
     ovn_vpn_agent:
       init_container: null
       ovn_vpn_agent:
+        volumeMounts: null
+        volumes: null
+    neutron_ovn_maintenance_worker:
+      init_container: null
+      neutron_ovn_maintenance_worker:
+        volumeMounts: null
+        volumes: null
+    neutron_periodic_worker:
+      init_container: null
+      neutron_periodic_worker:
         volumeMounts: null
         volumes: null
   probes:
@@ -2399,6 +1868,17 @@ pod:
             periodSeconds: 60
             timeoutSeconds: 50
             failureThreshold: 3
+    # worker-health-probe.py (#231): the process holds a connection to RabbitMQ while the L3 plugin runs in it, which
+    # the service plugin `router` means. With another plugin the template renders no probe.
+    periodic_worker:
+      periodic_worker:
+        readiness:
+          enabled: true
+          params:
+            initialDelaySeconds: 20
+            periodSeconds: 60
+            timeoutSeconds: 50
+            failureThreshold: 3
     rpc_timeout: 60
     server:
       server:
@@ -2434,6 +1914,9 @@ pod:
             timeoutSeconds: 185
   replicas:
     ironic_agent: 1
+    # One each: a second one would repeat the same periodic tasks.
+    ovn_maintenance_worker: 1
+    periodic_worker: 1
     rpc_server: 1
     server: 2
   # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
@@ -2442,7 +1925,7 @@ pod:
   # no per-container usage has been measured yet (README, "Cluster size"). Override any of them, or set enabled: false,
   # with componentValues.neutron.pod.resources.
   # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
-  # server: neutron-server forks api_workers plus 4 rpc_workers.
+  # rpc_server: 4 rpc_workers and the process that starts them, not upstream's 1Gi for one.
   resources:
     enabled: true
     agent:
@@ -2550,12 +2033,6 @@ pod:
           memory: 128Mi
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
       ks_endpoints:
         requests:
           cpu: 100m
@@ -2616,12 +2093,18 @@ pod:
         memory: 256Mi
       limits:
         memory: 2Gi
-    nginx:
-      requests:
-        cpu: 50m
-        memory: 64Mi
+    ovn_maintenance_worker:
       limits:
-        memory: 512Mi
+        memory: 1024Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
+    periodic_worker:
+      limits:
+        memory: 1024Mi
+      requests:
+        cpu: 100m
+        memory: 128Mi
   security_context:
     neutron_bagpipe_bgp:
       container:
@@ -2642,6 +2125,11 @@ pod:
         neutron_dhcp_agent:
           privileged: true
           readOnlyRootFilesystem: true
+        neutron_dhcp_agent_init:
+          readOnlyRootFilesystem: true
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_ironic_agent:
@@ -2652,6 +2140,9 @@ pod:
         neutron_ironic_agent_init:
           readOnlyRootFilesystem: true
           runAsUser: 0
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_l2gw_agent:
@@ -2665,6 +2156,8 @@ pod:
       container:
         neutron_l3_agent:
           privileged: true
+          readOnlyRootFilesystem: true
+        neutron_l3_agent_init:
           readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
@@ -2687,6 +2180,9 @@ pod:
         neutron_ovn_agent_init:
           readOnlyRootFilesystem: true
           runAsUser: 0
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_ovn_metadata_agent:
@@ -2694,6 +2190,9 @@ pod:
         neutron_ovn_metadata_agent_init:
           readOnlyRootFilesystem: true
           runAsUser: 0
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_ovs_agent:
@@ -2723,6 +2222,9 @@ pod:
         neutron_rpc_server:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_server:
@@ -2730,9 +2232,9 @@ pod:
         neutron_server:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
-        nginx:
-          readOnlyRootFilesystem: false
-          runAsUser: 0
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
     neutron_sriov_agent:
@@ -2751,22 +2253,51 @@ pod:
         ovn_vpn_agent_init:
           readOnlyRootFilesystem: true
           runAsUser: 0
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+      pod:
+        runAsUser: 42424
+    neutron_ovn_db_sync:
+      container:
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+    neutron_ovn_maintenance_worker:
+      container:
+        neutron_ovn_maintenance_worker:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+      pod:
+        runAsUser: 42424
+    neutron_periodic_worker:
+      container:
+        neutron_periodic_worker:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        ovn_neutron_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
       pod:
         runAsUser: 42424
   tolerations:
     neutron:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
   use_fqdn:
     # The agent host is the node FQDN, else the Kubernetes node name when the FQDN
     # is empty (helm-toolkit.scripts.agent_host).
     neutron_agent: true
+  extraContainers:
+    neutron_server: []
+  extraVolumes:
+    neutron_server: []
 release_group: null
 secrets:
   identity:
@@ -2781,20 +2312,14 @@ secrets:
     neutron: neutron-oci-image-registry
   oslo_db:
     admin: neutron-db-admin
-    neutron: neutron-db-user
   oslo_messaging:
     admin: neutron-rabbitmq-admin
     neutron: neutron-rabbitmq-user
   tls:
-    compute_metadata:
-      metadata:
-        internal: metadata-tls-metadata
-    network:
-      server:
-        internal: neutron-tls-server
-        public: neutron-tls-public
+    ca: null
+    client:
+      neutron: neutron-client
 tls:
-  identity: false
   oslo_db: false
   oslo_messaging: false
 
