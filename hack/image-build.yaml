@@ -586,3 +586,45 @@ builds:
       commands:
         - - gnocchi-statsd
           - --help
+  # Upstream's image installs Mistral without mistral-extra, which holds the OpenStack actions (nova.*, neutron.*,
+  # glance.*, ...), so a workflow that calls one fails with "Failed to find action". mistral-extra is not in OpenStack's
+  # upper constraints, so it is pinned here, as is the one requirement of it that the constraints do not list
+  # (prometheus-client); its clients come at the 2026.2 constraints.
+  - name: mistral
+    dockerfiles:
+      repository: https://opendev.org/openstack/openstack-helm-images
+      commit: d85475216b243a50cad3bb77043be0e24a069fa0
+    dockerfile: mistral/Dockerfile
+    base:
+      BASE_VENV_BUILDER: quay.io/airshipit/venv_builder@sha256:2766b2c4d5f34893dc5987ca25f99f12749eeafbcacacff13067bc02d255f24b
+      BASE_RUNTIME: quay.io/airshipit/base@sha256:1adab42352cb026ba2b729c675ef502852d5ad2c2fca63895a1250825d2045ca
+    source:
+      repository_arg: MISTRAL_REPO
+      repository: https://opendev.org/openstack/mistral
+      branch_arg: MISTRAL_REF
+      branch: stable/2026.2
+      commit: 31c1be74d05d3261336e5932ddad71f5fae6bde2
+    packages:
+      - mistral-extra==17.0.1
+      - prometheus-client==0.27.0
+    provides:
+      - mistral_extra
+      - neutronclient
+    replaces: quay.io/airshipit/mistral:2026.2-ubuntu_resolute-20261228
+    target: ghcr.io/krateo-blueprints/images/mistral:2026.2-ubuntu_resolute-20270101
+    issue: 648
+    start:
+      user: 42424
+      commands:
+        - - mistral-server
+          - --help
+        - - mistral-db-manage
+          - --help
+        - - uwsgi
+          - --version
+        - - /var/lib/openstack/bin/python3
+          - -c
+          - |-
+            from mistral_extra.actions.generator_factory import all_generators
+            n = {g.action_namespace: len(g.create_actions()) for g in all_generators()}
+            assert all(n[s] for s in ("cinder", "glance", "heat", "keystone", "neutron", "nova")), n
