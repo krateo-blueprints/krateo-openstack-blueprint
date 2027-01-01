@@ -3,13 +3,13 @@
   "insertions": {
     "scripts": {
       "safe": 82,
-      "text": 331
+      "text": 332
     },
     "manifests": {
       "helper": 1325,
       "safe": 1284,
       "template": 110,
-      "text": 878
+      "text": 879
     },
     "unscanned": 566
   },

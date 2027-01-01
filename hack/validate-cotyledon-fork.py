@@ -373,7 +373,7 @@ def self_test(*inputs):
              (other_method, "chooses spawn"), (newer_image, "not on Python 3.12"), (next_series, "read the sources again"),
              (new_program, "starts heat-engine, which is not in"), (not_there, "aodh-notifier is listed"),
              (not_asked, "has the python_fork file, and"), (no_liveness, "has no liveness probe"),
-             (blind_to_children, "the listener has ended"), (blind_to_pool, "a pool has lost its workers"),
+             (blind_to_children, "the health check has ended"), (blind_to_pool, "a pool has lost its workers"),
              (no_wait, "does not wait for gnocchi-api"), (always_waits, "waits for gnocchi-api with another"),
              (without("cloudkitty", "gnocchi"), "cloudkitty does not depend on gnocchi"),
              (without("masakari", "nova"), "masakari does not depend on nova"), (without("watcher", "nova"), "watcher does not depend on nova")]
