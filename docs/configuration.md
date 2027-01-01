@@ -210,6 +210,10 @@ the component chart's default, which the umbrella takes from the charts (`files/
   `OIDCMetadataDir` or a template expression in the Apache configuration, `pod.etcSources` of keystone or nova, a console
   time in another place of nova's values, other policy files than `conf.policy`.
 
+Command-line clients with single sign-on need `AuthType auth-openidc`, so an order has either a limit or that sign-in. How
+long their access token lasts is set at the identity provider and cannot be read here. See "Command-line clients with single
+sign-on" below.
+
 **What you see.** The message names the sum with its parts, the limit and the values to lower:
 
 ```text
@@ -331,8 +335,10 @@ Notable per-component fields:
     are refused (`WSGICallableObject`, `WSGIDispatchScript`, `WSGIHandlerScript`, `Include`); this stops mistakes, it is no
     complete check of an Apache config. `OIDCPassClaimsAs` must be `both`, the module's default, or `environment`, since
     Keystone reads the variables. `OIDCClaimPrefix` must be letters, digits, `-` and `_`, in double quotes
-    or none; `"OIDC-"` is the one to use. Sign-in of command-line clients needs a `<Location>` of its own with
-    `AuthType openid-connect`.
+    or none; `"OIDC-"` is the one to use. Sign-in of command-line clients (`openstack` with `v3oidcdeviceauthz`,
+    `v3oidcpassword` or `v3oidcaccesstoken`) needs a `<Location>` of its own with `AuthType auth-openidc`, see
+    "Command-line clients with single sign-on" below. `AuthType openid-connect` is for browsers: it does not read the
+    access token such a client sends.
     Rotating the keys that encrypt stored credentials (`manifests.cron_credential_rotate`, off by default): another rotation
     is refused within `jobs.credential_rotate.min_interval` seconds (3600) of the last one; 0 turns this off. A Job stopped
     at its very end can be shown as failed although the rotation is complete: the log of its next attempt then says when a
@@ -613,6 +619,72 @@ can be set by the platform only (README, "Fields that only the platform may set"
 | `horizon.conf.horizon.local_settings.config.default_service_regions` | empty | The region a service opens in; each entry needs `service` and `region`. |
 | `masakari.manifests.host_monitor` | `false` | Watches the compute nodes through Kubernetes. Its service account may then list the nodes of the whole cluster. |
 | `neutron.manifests.deployment_periodic_worker` | `true` | Neutron's tasks that run by the clock, such as moving networks away from a dead DHCP agent. |
+
+## Command-line clients with single sign-on
+
+The `openstack` client sends an access token of the identity provider. In `componentValues.keystone.conf.wsgi_keystone`,
+add one line before `<VirtualHost>` and one section inside it. Here Keystone's identity provider is `platform` and its
+protocol `openid`:
+
+```apache
+OIDCOAuthVerifyJwksUri https://keycloak.example.com/realms/main/protocol/openid-connect/certs
+<VirtualHost *:5000>
+  ...
+  <Location "/v3/OS-FEDERATION/identity_providers/platform/protocols/openid/auth">
+    AuthType auth-openidc
+    Require claim aud:openstack-keystone
+  </Location>
+</VirtualHost>
+```
+
+- `OIDCOAuthVerifyJwksUri` is the address of the provider's public keys (`jwks_uri` in its discovery document). No secret
+  is needed.
+- `Require claim aud:` names the audience an access token must be made out to. Keep it: without it, an access token made
+  for any other application of the same identity provider also signs the person in to OpenStack. Do not add
+  `Require valid-user` beside it, since one matching `Require` line is enough for Apache.
+
+At the identity provider, give command-line clients a client of their own. In Keycloak:
+
+- "Client authentication" is off: the client has no secret.
+- "OAuth 2.0 Device Authorization Grant" is on, for `v3oidcdeviceauthz`.
+- A mapper of type "Audience" adds the custom audience `openstack-keystone` to the access token and not to the ID token.
+  Use a name that is no client's ID.
+- The access token carries every claim the mapping in Keystone uses, for example the groups.
+
+The person's `clouds.yaml`:
+
+```yaml
+clouds:
+  team:
+    auth_type: v3oidcdeviceauthz
+    identity_api_version: 3
+    auth:
+      auth_url: https://keystone.example.com/v3
+      identity_provider: platform
+      protocol: openid
+      client_id: openstack-cli
+      discovery_endpoint: https://keycloak.example.com/realms/main/.well-known/openid-configuration
+      code_challenge_method: S256
+      project_name: team
+      project_domain_name: sso
+```
+
+If the addresses use a private certificate authority, add `cacert: <path of its certificate>` beside `auth_type`.
+
+| `auth_type` | How the person signs in |
+| --- | --- |
+| `v3oidcdeviceauthz`, recommended | The program prints an address. The person opens it in a browser, signs in and approves. The password does not pass through the program. |
+| `v3oidcpassword` | With `username` and `password` in the program. In Keycloak it needs "Direct access grants". The program requires a `client_secret` that is not empty, also for a client without a secret: write any text, for example `not-used`. Keycloak ignores it. |
+| `v3oidcaccesstoken` | With an `access_token` the person already has. |
+
+**Ending access.** Keystone accepts an access token until it ends and does not ask the identity provider about it. A person
+who is blocked there can therefore still get a Keystone token with an access token they hold. Keep the life of access tokens
+short at the identity provider. Through this sign-in, access can last after a block for the life of the access token plus
+`componentValues.keystone.conf.keystone.token.expiration`, plus the time of a server console when nova is selected.
+`accessEndLimitSeconds` cannot be set together with this section.
+
+A proxy of your own in front of Keystone must send `X-Forwarded-Proto` and the public host name. Without them, signing in
+with a browser answers 500.
 
 ## Upgrading an install that already uses OIDC
 
