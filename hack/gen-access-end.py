@@ -52,7 +52,7 @@ PROGRAMS = {
     "consoleTokenTtl": 600,
     "consoleEnforceSessionTimeout": False,
     # keystone/conf/constants.py: _DEFAULT_AUTH_METHODS.
-    "authMethods": ["external", "password", "token", "oauth1", "mapped", "application_credential"],
+    "authMethods": ["external", "password", "token", "oauth1", "mapped", "application_credential", "ec2credential"],
 }
 
 LEAVES = {

@@ -37,7 +37,8 @@
       "token",
       "oauth1",
       "mapped",
-      "application_credential"
+      "application_credential",
+      "ec2credential"
     ]
   },
   "leaves": {

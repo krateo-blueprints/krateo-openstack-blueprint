@@ -309,6 +309,7 @@ privilegedFields:
     - network.ssh.public_key
     - images.*
     - bootstrap.script
+    - identity.openrc
     - bootstrap.image.script
     - bootstrap.wait_for_computes.scripts
     - jobs.*.extra_command

@@ -77,6 +77,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "network.*.service.annotations",
     "network.*.ingress.annotations",
     "bootstrap.script",
+    "identity.openrc",
     "bootstrap.image.script",
     "bootstrap.wait_for_computes.scripts",
     "jobs.*.extra_command",

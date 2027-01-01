@@ -1314,6 +1314,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `extraObjects` | platform |
 | `health_probe.logging.level` | platform |
 | `hosts_uuids` | platform |
+| `identity.openrc` | platform |
 | `images.*` | platform |
 | `jobs.*.extra_command` | platform |
 | `jobs.cell_setup.extended_wait.duration` | platform |
