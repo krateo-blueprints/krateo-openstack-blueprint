@@ -3019,7 +3019,8 @@ Routers aren't moved back.
 reported for 150 seconds gets another one, so new machines still get an address. This is safe with the old node alive: both answer
 with the address that Neutron recorded for the machine.
 
-This section is read from Neutron's source. It is not measured on a cluster yet.
+Moving a router by hand and the automatic move were measured on a cluster. For the DHCP agent, this was seen too: when the stopped agent
+comes back, the old namespace of a moved network can stay on its node. `ip netns delete qdhcp-<network id>` removes it there.
 
 ### Running guests on KVM
 

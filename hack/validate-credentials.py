@@ -640,11 +640,12 @@ def all_workloads(chart):
 
 
 # Workloads a manifest alone does not switch on: nova's console proxies follow console.console_kind, neutron's SR-IOV
-# agent network.backend.
+# agent and its OVN maintenance worker network.backend.
 MQ_VARIANTS = {
     "nova": [{"console": {"console_kind": "spice"}, "manifests": {"deployment_spiceproxy": True}},
              {"console": {"console_kind": "serial"}, "manifests": {"deployment_serialproxy": True}}],
-    "neutron": [{"network": {"backend": ["openvswitch", "sriov"]}, "manifests": {"daemonset_sriov_agent": True}}],
+    "neutron": [{"network": {"backend": ["openvswitch", "sriov"]}, "manifests": {"daemonset_sriov_agent": True}},
+                {"network": {"backend": ["ovn"]}}],
 }
 
 for _cid, _u in MQUSER_BY_ITEM.items():
@@ -2293,7 +2294,10 @@ def init_confd_survey(tmp):
             if rc != 0:
                 fail("19c: %s%s: does not render: %s" % (d, label, err.strip()[:200]))
                 continue
-            init_confd_check(d, [x for x in yaml.safe_load_all(out) if x], label)
+            docs = [x for x in yaml.safe_load_all(out) if x]
+            init_confd_check(d, docs, label)
+            if label:  # 19 reads the render at defaults itself; here the programs that are off there
+                config_dir_check(d, docs)
 
 
 def config_dir_defaults(chart, docs0):

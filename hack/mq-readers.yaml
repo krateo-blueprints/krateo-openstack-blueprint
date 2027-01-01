@@ -118,6 +118,7 @@ charts:
       - mistral-engine
       - mistral-event-engine
       - mistral-executor
+      - mistral-periodic
   neutron:
     readers:
       - neutron-bgp-dragent

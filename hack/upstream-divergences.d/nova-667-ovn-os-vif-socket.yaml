@@ -1,0 +1,9 @@
+component: nova
+issue: 667
+reason: >-
+  os-vif connects to tcp:127.0.0.1:6640 by default, a port the Open vSwitch agent opens. With OVN there is no such agent, and
+  plugging a machine's port failed with "Connection refused".
+assertions:
+  - file: templates/secret-etc.yaml
+    present: '(dict "ovsdb_connection" "unix:/run/openvswitch/db.sock")'
+    why: nova-compute uses the database's socket on the node with network.backend ovn.

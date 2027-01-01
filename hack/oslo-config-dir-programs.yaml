@@ -16,7 +16,8 @@ accepts:
   - aodh-expirer
   - aodh-listener
   - aodh-notifier
-  - blazar-api
+  # measured 2027-01-01 in quay.io/airshipit/barbican:2026.2 the same way; barbican-db-manage below still refuses it
+  - barbican-manage
   - blazar-db-manage
   - blazar-manager
   - ceilometer-agent-notification
@@ -44,7 +45,6 @@ accepts:
   - gnocchi-upgrade
   - heat-engine
   - heat-manage
-  - ironic-api
   - ironic-conductor
   - ironic-dbsync
   - keystone-manage
@@ -88,7 +88,6 @@ accepts:
   - trove-conductor
   - trove-manage
   - trove-taskmanager
-  - watcher-api
   - watcher-applier
   - watcher-db-manage
   - watcher-decision-engine

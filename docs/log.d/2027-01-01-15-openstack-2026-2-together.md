@@ -33,6 +33,12 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   umbrella passes one.
 - **With `publicEndpoints`** Horizon answers only its public name, its Service's name and `localhost`. Skyline still has no public
   address.
+- **With OVN** `nova-compute` reaches Open vSwitch's database by its socket. It used a port that only the Open vSwitch agent opens, so a
+  machine got no network. Not tested on a cluster yet.
+- **Ironic's console proxy** (off by default) runs twice, with a disruption budget. The conductor and `manila-share` run on the
+  node's network and no longer have a Service that selects them: it put the node's own address under the Service's name (#200).
+- **Passwords only where they are read:** Octavia's driver agent and CloudKitty's storage job no longer get the RabbitMQ password.
+  `cinder-volume` restarts again when the administrator's password changes.
 - **Gates:**
   - `hack/validate-chart-switches.py`: a form offers only switches that exist and that a template reads; uWSGI's statistics stay on
     127.0.0.1 and every API has more than one thread; with `tls.oslo_db` every database address carries the TLS options.
