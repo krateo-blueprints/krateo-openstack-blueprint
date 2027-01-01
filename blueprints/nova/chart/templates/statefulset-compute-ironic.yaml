@@ -63,6 +63,7 @@ spec:
     matchLabels:
 {{ tuple $envAll "nova" "compute-ironic" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
   serviceName: "{{ tuple "baremetal" "internal" . | include "helm-toolkit.endpoints.hostname_short_endpoint_lookup" }}-compute"
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
   template:
     metadata:
       labels:
@@ -70,9 +71,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
-{{ dict "envAll" $envAll "podName" "nova-compute-default" "containerNames" (list "nova-compute") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
+{{ tuple "nova_compute_ironic" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "nova_compute_ironic" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "nova_compute_ironic" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -100,16 +101,18 @@ spec:
             - name: RPC_PROBE_RETRIES
               value: "{{ .Values.pod.probes.rpc_retries }}"
           command:
-            - /tmp/nova-compute-ironic.sh
+            - nova-compute
+            - --config-file
+            - /etc/nova/nova-compute.conf
+            - --config-file
+            - /etc/nova/nova-ironic.conf
+            - --config-dir
+            - /etc/nova/nova.conf.d
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.nova.oslo_concurrency.lock_path }}
-            - name: nova-bin
-              mountPath: /tmp/nova-compute-ironic.sh
-              subPath: nova-compute-ironic.sh
-              readOnly: true
             - name: nova-bin
               mountPath: /tmp/health-probe.py
               subPath: health-probe.py

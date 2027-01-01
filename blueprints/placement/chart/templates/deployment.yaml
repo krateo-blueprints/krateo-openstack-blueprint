@@ -14,6 +14,21 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{- /*
+Both probes ask the API port, never uwsgi's statistics port (1717): the master serves that one, so it answers with every
+worker stuck and with an application that failed to import. Upstream's knob for the liveness port only ever selected it and
+is not read here. See issue #110.
+
+GET / is placement's version document: a worker has to produce it, and it needs no token, no database and no Keystone. So an
+outage of one of them cannot restart every replica. Placement has no healthcheck middleware.
+*/}}
+{{- define "placementProbeTemplate" }}
+httpGet:
+  scheme: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+  path: /
+  port: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+
 {{- if .Values.manifests.deployment }}
 {{- $envAll := . }}
 
@@ -50,10 +65,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "placement" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "placement-api" "containerNames" (list "placement-api" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "placement" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "placement" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -72,7 +86,8 @@ spec:
         {{- if .Values.conf.placement.DEFAULT.log_dir }}
         - name: placement-api-init-log
 {{ tuple $envAll "placement" | include "helm-toolkit.snippets.image" | indent 10 }}
-{{ dict "envAll" $envAll "application" "placement" "container" "placement_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "placement" "container" "placement_api_init_log" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
             - chown
             - -R
@@ -87,82 +102,25 @@ spec:
 {{ tuple $envAll "placement" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "placement" "container" "placement_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-{{- if or .Values.manifests.certificates .Values.tls.identity }}
+{{- if .Values.secrets.tls.ca }}
           env:
             - name: REQUESTS_CA_BUNDLE
-              value: "/etc/placement/certs/ca.crt"
+              value: "/etc/ssl/certs/openstack-helm.crt"
 {{- end }}
           command:
-            - /tmp/placement-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/placement-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/placement/placement-api-uwsgi.ini
           ports:
             - name: p-api
               containerPort: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-          readinessProbe:
-            httpGet:
-              scheme: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-              path: /
-              port: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          {{- /*
-          Liveness reaches the API port, not the uwsgi stats port.
-
-          Upstream's `pod.probes.placement.api.liveness.port` exists to repoint this probe at
-          0.0.0.0:1717, which is `stats` with `stats-http = true` in conf.placement_api_uwsgi --
-          uwsgi's statistics socket, served by the MASTER process. The master binds the listening
-          socket, forks workers and reaps them; it never imports placement and never handles a
-          request. So that endpoint answers 200 with a JSON blob whenever the master is alive:
-          with the worker wedged, with the worker stopped, and with the application failing to
-          import. There is no state of the service in which it says no, which makes liveness
-          STRICTLY WEAKER than the readiness probe directly above -- and liveness is the probe
-          that restarts things. Measured in quay.io/airshipit/placement:2026.1-ubuntu_noble: with
-          the single worker SIGSTOPped, :1717 still answered 200 while :8778 timed out.
-
-          The whole knob only ever selected that port, so it is removed rather than defaulted:
-          an override cannot reintroduce what the template no longer reads. See issue #110.
-
-          GET / and not /healthcheck, because placement mounts no healthcheck middleware. It is
-          served by placement.handlers.root:home, which assembles the version-discovery document
-          from microversion constants and touches neither the database nor keystone; and
-          placement.auth.PlacementAuthProtocol.__call__ short-circuits auth_token for
-          PATH_INFO in ('/', ''), so no token is needed and keystone is never contacted. A
-          worker must nevertheless run the request, which is exactly the property liveness wants.
-
-          Timing is deliberately slack, and much slacker than readiness. conf uwsgi sets
-          processes = 1, so a single in-flight request blocks the static document too: during a
-          database slowdown a saturated worker can miss a probe without being wedged. Readiness
-          stays at 5s/10s so traffic is withdrawn promptly and visibly; liveness restarts only
-          after 60s + 6 x 30s = four minutes in which no attempt returned a static document.
-          Nothing here reaches a dependency, so a database, keystone or rabbit outage cannot
-          turn into a crashloop across every replica.
-          */}}
-          livenessProbe:
-            httpGet:
-              scheme: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-              path: /
-              port: {{ tuple "placement" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-            initialDelaySeconds: 60
-            periodSeconds: 30
-            timeoutSeconds: 10
-            failureThreshold: 6
+{{ dict "envAll" $envAll "component" "placement" "container" "api" "type" "readiness" "probeTemplate" (include "placementProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "placement" "container" "api" "type" "liveness" "probeTemplate" (include "placementProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.placement.oslo_concurrency.lock_path }}
-            - name: wsgi-placement
-              mountPath: /var/www/cgi-bin/placement
-            - name: placement-bin
-              mountPath: /tmp/placement-api.sh
-              subPath: placement-api.sh
-              readOnly: true
             - name: placement-etc
               mountPath: /etc/placement/placement.conf
               subPath: placement.conf
@@ -184,23 +142,20 @@ spec:
               mountPath: /etc/placement/policy.yaml
               subPath: policy.yaml
               readOnly: true
-            - name: placement-etc
-              mountPath: /etc/apache2/conf-enabled/wsgi-placement.conf
-              subPath: wsgi-placement.conf
-              readOnly: true
             {{- if .Values.conf.placement.DEFAULT.log_dir }}
             - name: log
               mountPath: {{ .Values.conf.placement.DEFAULT.log_dir }}
             {{- end }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_db.auth.admin.secret.tls.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.placement.api.internal "path" "/etc/placement/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_placement.volumeMounts }}{{ toYaml $mounts_placement.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.placement_api }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
         - name: oslo-lock-path
-          emptyDir: {}
-        - name: wsgi-placement
           emptyDir: {}
         - name: placement-bin
           configMap:
@@ -224,7 +179,10 @@ spec:
             path: {{ .Values.conf.placement.DEFAULT.log_dir }}
             type: DirectoryOrCreate
         {{- end }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_db.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" (or .Values.manifests.certificates .Values.tls.identity) "name" .Values.secrets.tls.placement.api.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (or $envAll.Values.tls.oslo_db $envAll.Values.tls.oslo_messaging) "name" "client-certs" "secretName" $envAll.Values.secrets.tls.client.placement | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_placement.volumes }}{{ toYaml $mounts_placement.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.placement_api }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
 {{- end }}

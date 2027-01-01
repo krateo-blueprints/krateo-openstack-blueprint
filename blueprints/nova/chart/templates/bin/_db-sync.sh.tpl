@@ -16,7 +16,7 @@ limitations under the License.
 
 set -ex
 
-{{- /* Krateo (#228): every URL written into nova_api.cell_mappings is a template nova formats from each process's
+{{- /* Krateo (#228): every URL written into the API database's cell_mappings is a template nova formats from each process's
        own [database] connection and [DEFAULT] transport_url (templates/_cell_mapping_templates.tpl), so the mappings
        hold no password and no process can cache a stale one. Upstream wrote the literal URLs from DB_CONNECTION,
        DB_CONNECTION_CELL0 and TRANSPORT_URL; an existing mapping is rewritten to the template on every run. */}}

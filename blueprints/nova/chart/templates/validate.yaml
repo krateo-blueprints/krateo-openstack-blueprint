@@ -1,0 +1,81 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "nova-api-metadata"
+  "nova-api-osapi"
+  "nova-cell-setup"
+  "nova-compute-default"
+  "nova-compute-ironic"
+  "nova-conductor"
+  "nova-novncproxy"
+  "nova-scheduler"
+  "nova-serialproxy"
+  "nova-spiceproxy"
+  "nova-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* What TLS needs from the order, said in one place: without it the render would stop with a nil error somewhere else. */}}
+{{- $dbTls := "endpoints.oslo_db.host_fqdn_override.default.tls with an issuerRef (the cert-manager issuer that signs nova's client certificate)" }}
+{{- $mqTls := "endpoints.oslo_messaging.port.https.default (the TLS port of RabbitMQ's management API)" }}
+
+{{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the connections without TLS, unsaid. */}}
+{{- if .Values.manifests.certificates }}
+{{- fail (printf "manifests.certificates is no longer read by this chart. Remove it and set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and secrets.tls.ca for the authority that signed the other services' certificates. Either of the first two also needs %s, and tls.oslo_messaging needs %s." $dbTls $mqTls) }}
+{{- end }}
+{{- $tls := .Values.tls | default dict }}
+{{- if and (or $tls.oslo_db $tls.oslo_messaging) .Values.secrets.tls.client.nova }}
+{{- $override := (.Values.endpoints.oslo_db.host_fqdn_override | default dict).default }}
+{{- $cert := dict }}
+{{- if kindIs "map" $override }}{{- $cert = $override.tls | default dict }}{{- end }}
+{{- if not $cert.issuerRef }}
+{{- fail (printf "tls.oslo_db and tls.oslo_messaging need %s. It is not set." $dbTls) }}
+{{- end }}
+{{- end }}
+{{- if and $tls.oslo_messaging .Values.manifests.secret_rabbitmq }}
+{{- $https := .Values.endpoints.oslo_messaging.port.https | default dict }}
+{{- if not (or $https.default $https.internal) }}
+{{- fail (printf "tls.oslo_messaging needs %s. It is not set." $mqTls) }}
+{{- end }}
+{{- end }}
+
+{{- /* Renamed upstream: oslo_db is the API database now and oslo_db_cell1 the main one. An order that still names the old key
+       would leave one of the two on the chart's default address and password. */}}
+{{- $dbNames := "The API database is endpoints.oslo_db, nova's main database endpoints.oslo_db_cell1 and the one for machines that never got a host endpoints.oslo_db_cell0." }}
+{{- if .Values.endpoints.oslo_db_api }}
+{{- fail (printf "endpoints.oslo_db_api is no longer read by this chart. %s" $dbNames) }}
+{{- end }}
+
+{{- /* Two of them in one database would mix two schemas there. Same server and same name; the same name on another server is fine. */}}
+{{- $seen := dict }}
+{{- range $endpoint := list "oslo_db" "oslo_db_cell1" "oslo_db_cell0" }}
+{{- $name := (index $.Values.endpoints $endpoint).path | default "" | toString | trimAll "/" }}
+{{- $server := printf "%s:%s" (tuple $endpoint "internal" $ | include "helm-toolkit.endpoints.endpoint_host_lookup") (tuple $endpoint "internal" "mysql" $ | include "helm-toolkit.endpoints.endpoint_port_lookup") }}
+{{- $database := printf "%s/%s" $server $name }}
+{{- if hasKey $seen $database }}
+{{- fail (printf "endpoints.%s.path and endpoints.%s.path both name the database %q on %s. Each needs a database of its own. %s" (index $seen $database) $endpoint $name $server $dbNames) }}
+{{- end }}
+{{- $_ := set $seen $database $endpoint }}
+{{- end }}

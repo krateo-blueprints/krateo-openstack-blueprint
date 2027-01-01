@@ -870,7 +870,7 @@ credentials:
       key: password
       path: endpoints.oslo_db.auth.nova.passwordFrom
       extraPaths:
-        - endpoints.oslo_db_api.auth.nova.passwordFrom
+        - endpoints.oslo_db_cell1.auth.nova.passwordFrom
         - endpoints.oslo_db_cell0.auth.nova.passwordFrom
     # octavia's taskflow persistence database logs in as the same MariaDB account ('octavia'@'%'): one root.
     - id: oslo-db-octavia
