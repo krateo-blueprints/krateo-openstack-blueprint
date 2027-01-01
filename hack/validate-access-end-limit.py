@@ -13,10 +13,14 @@
      integers (--set, as an order's), as floats (-f) and as strings; a time the order leaves out is the chart's default.
   4. What cannot be held to a limit is refused: the console limit off or not a truth value; a time that is no whole
      number, or null; OIDCSessionMaxDuration 0, in a condition or in one of two virtual hosts only; another AuthType, an
-     included file, a template expression; a missing "!" rule; oauth1; another policy file; extra configuration files;
+     included file, a template expression; trusts not refused by "!", also with keystone's
+     oidc.memberLastingCredentials false; heat selected; another credential rule neither "!" nor covered by that setting,
+     or set in conf.policy, which wins over it; oauth1; another policy file; extra configuration files;
      a console time in another place of nova's values.
   5. What the limit was checked with is what runs: the umbrella's spec for keystone and nova, rendered by their charts,
-     has these numbers in keystone.conf and nova.conf.
+     has these numbers in keystone.conf and nova.conf; with oidc.memberLastingCredentials false, keystone's policy.yaml has
+     that setting's rules and "!" for trusts, also from a chart without the setting, and the ConfigMap names
+     administrators' own credentials as not counted.
   6. Wrong versions of the template must each fail a case of 3 or 4.
 
 Requires: pyyaml, helm.
@@ -91,6 +95,8 @@ def put(tree, path, value):
 KS = ["componentValues", "keystone", "conf", "keystone"]
 WSGI = ["componentValues", "keystone", "conf", "wsgi_keystone"]
 POLICY = ["componentValues", "keystone", "conf", "policy"]
+SETTING = ["componentValues", "keystone", "oidc", "memberLastingCredentials"]
+TRUST = {"identity:create_trust": "!"}
 CONSOLE = ["componentValues", "nova", "conf", "nova", "consoleauth"]
 
 oidc = yaml.safe_load(FIXTURE.read_text())
@@ -120,6 +126,7 @@ def order(limit, *changes, base=oidc):
 
 
 NOVA = [(["enabled"], ["keystone", "horizon", "nova"]), (CONSOLE, {"enforce_session_timeout": True, "token_ttl": 300})]
+MEMBERS_OFF = [(POLICY, TRUST), (SETTING, False)]
 # No OIDC: password sign-ins only.
 PLAIN = {"profile": "identity", "componentValues": {"keystone": {"conf": {
     "keystone": {"auth": {"methods": "password,token"}, "token": {"expiration": 3600}},
@@ -169,6 +176,9 @@ def sums():
         ("two session times: the longer", order(None, (WSGI, session(
             "OIDCSessionMaxDuration 60\nOIDCSessionMaxDuration 120"))), 120 + TOKEN),
         ("no OIDC: the token alone", order(None, base=PLAIN), 3600),
+        ("members' credentials off by the setting", order(None, *MEMBERS_OFF), s),
+        ("the setting, and one rule \"!\" as well", order(None, *MEMBERS_OFF, (POLICY + [RULES[0]], "!")), s),
+        ("the setting true, and every rule \"!\"", order(None, (SETTING, True)), s),
     ]
 
 
@@ -213,6 +223,17 @@ def refusals():
         ("no Keystone", {KEY: BIG, "enabled": ["memcached"]}, "no Keystone"),
         ("nothing set but the limit", {KEY: BIG, "profile": "identity"}, "identity:create_trust"),
     ]
+    out += [
+        ("the setting without \"!\" for trusts", order(BIG, (POLICY, {}), (SETTING, False)), "identity:create_trust to"),
+        ("trusts left to administrators", order(BIG, *MEMBERS_OFF, (POLICY, {"identity:create_trust": "rule:admin_required"})),
+         "this limit and Heat exclude each other"),
+        ("the setting true", order(BIG, *MEMBERS_OFF, (SETTING, True)), "memberLastingCredentials must be false"),
+        ("the setting left out", order(BIG, (POLICY, TRUST)), "memberLastingCredentials must be false"),
+        ("heat selected", order(BIG, (["enabled"], ["keystone", "horizon", "heat"])), "the order selects heat"),
+    ]
+    for rule in RULES[:1] + RULES[2:] + ["identity:update_credential"]:
+        out.append((f"the setting, but {rule} open in conf.policy", order(BIG, *MEMBERS_OFF, (POLICY + [rule], "role:member")),
+                    f"conf.policy sets {rule}, which wins"))
     for rule in RULES:
         out.append((f"{rule} left out", order(BIG, (POLICY, lambda p, r=rule: {k: x for k, x in p.items() if k != r})), rule))
         out.append((f"{rule} open to a role", order(BIG, (POLICY + [rule], "role:member")), rule))
@@ -349,6 +370,32 @@ try:
         check(f"5 {n}'s {file} has the times the limit was checked with", seen and all(x == options for x in seen),
               err or seen)
 
+    def policy(values):
+        """policy.yaml of the keystone chart with these values, or None"""
+        rc, out, err = helm(tmp / "keystone", values)
+        for d in (yaml.safe_load_all(out) if rc == 0 else []):
+            if isinstance(d, dict) and d.get("kind") == "Secret" and "policy.yaml" in (d.get("data") or {}):
+                return yaml.safe_load(base64.b64decode(d["data"]["policy.yaml"]))
+        return None
+
+    member = policy({"oidc": {"memberLastingCredentials": False}})
+    check("5 memberRules are the rules of keystone's oidc.memberLastingCredentials", member and member == known["memberRules"],
+          member)
+    s = copy.deepcopy(umbrella_spec.specs(str(ROOT), order(BIG, *MEMBERS_OFF))["keystone"])
+    s.pop("images", None)
+    got = policy(s)
+    check("5 the setting with a limit: policy.yaml has its rules, and \"!\" for trusts", got == {**known["memberRules"], **TRUST}, got)
+    s["oidc"].pop("memberLastingCredentials")
+    got = policy(s)
+    check("5 the same from a chart without the setting", got == {**known["memberRules"], **TRUST}, got)
+    s = umbrella_spec.specs(str(ROOT), order(BIG))["keystone"]
+    check("5 every rule \"!\": the limit adds no rule", s["conf"]["policy"] == oidc["componentValues"]["keystone"]["conf"]["policy"],
+          s["conf"]["policy"])
+    for label, values, want_text in (("with the setting", order(BIG, *MEMBERS_OFF), True), ("with every rule \"!\"", order(BIG), False)):
+        rc, out, err = helm(um, values)
+        said = "what administrators make" in (configmap(out) or {}).get("notCounted", "") if rc == 0 else None
+        check(f"5 {label}: administrators' own credentials are {'' if want_text else 'not '}named as not counted", said is want_text, err)
+
     print("wrong templates:")
     tpl = (UMBRELLA / "templates/_access-end.tpl").read_text()
     mutants = {
@@ -359,6 +406,13 @@ try:
         "an unset session time counts as none": ("{{- if gt (int64 $default) $max -}}", "{{- if false -}}"),
         "problems are dropped": ("{{- if $problems -}}", "{{- if false -}}"),
         "the rules are not read": ("{{- if $open -}}", "{{- if false -}}"),
+        "the setting covers trusts": ('{{- if ne (toString $trust.value | trim) "!" -}}',
+                                      '{{- if and (ne (toString $trust.value | trim) "!") (include "osh.accessEnd.get" '
+                                      '(list $ko $kd "oidc.memberLastingCredentials") | fromJson).value -}}'),
+        "the setting is taken as false": ('and (kindIs "bool" $setting.value) (not $setting.value)', "true"),
+        "the setting is not read": ('and (kindIs "bool" $setting.value) (not $setting.value)', "false"),
+        "a rule in conf.policy that wins is overlooked": ("{{- if $wins -}}", "{{- if false -}}"),
+        "heat passes": ('{{- if has "heat" $sel -}}', "{{- if false -}}"),
         "any console limit passes": ('(list "true" "1" "yes" "on")', '(list "true" "1" "yes" "on" "false")'),
     }
     for label, (old, new) in mutants.items():

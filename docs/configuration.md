@@ -194,10 +194,15 @@ the component chart's default, which the umbrella takes from the charts (`files/
 
 **Also refused while a limit is set**, since access would then have no end that can be stated:
 
-- users can make credentials that outlive a sign-in. `componentValues.keystone.conf.policy` must set
-  `identity:create_application_credential`, `identity:create_trust`, `identity:ec2_create_credential` and
-  `identity:create_credential` to `"!"` (nobody), and `conf.keystone.auth.methods` must be set without `oauth1`. Services
-  that make a trust for the user, such as Heat, Magnum and Mistral in their usual setup, cannot do so then;
+- users can make a trust. `componentValues.keystone.conf.policy` must set `identity:create_trust` to `"!"` (nobody), always:
+  a trust does not end by itself. **The limit and Heat exclude each other**: Heat makes a trust for every stack, so an order
+  that selects heat is refused. Magnum (a cluster), Mistral (a trigger) and Aodh (a `trust+` action) cannot make theirs
+  either;
+- members can make other credentials that outlive a sign-in. Either `componentValues.keystone.oidc.memberLastingCredentials` is
+  `false` (administrators still can, and the ConfigMap below then says so), or `conf.policy` sets
+  `identity:create_application_credential`, `identity:ec2_create_credential` and `identity:create_credential` to `"!"`. A rule
+  in `conf.policy` wins over the setting, so with the setting any of its four rules set there must be `"!"`. And
+  `conf.keystone.auth.methods` must be set without `oauth1`;
 - nova is selected and `conf.nova.consoleauth.enforce_session_timeout` is not true: an open console would never close;
 - a time is no whole number, or cannot be read: `OIDCSessionMaxDuration 0` (the identity provider decides), another
   `AuthType` than `openid-connect` (an access token's length is the identity provider's), an `Include`, an
@@ -215,11 +220,13 @@ default) + 600 for a server console (conf.nova.consoleauth.token_ttl, the progra
 It is on the `Openstack` object, which shows `Ready=False`. Nothing is uninstalled: the running revision keeps running,
 **with the times it had**, until the order is corrected. On a render that passes, the ConfigMap `openstack-access-end` holds
 the limit, the sum, its parts and what is not counted. With a limit set, keystone and nova receive the times it was
-checked with; setting it on a running installation can restart nova's pods once.
+checked with, and keystone the rules of `oidc.memberLastingCredentials` when that is `false`; setting it on a running installation can restart nova's pods once.
 
 **What the limit does not count:**
 
 - credentials made before the rules above were set: list and delete them once;
+- application credentials, EC2 credentials and one-time-password seeds that administrators make, when
+  `oidc.memberLastingCredentials: false` is what stops the members. Rules set to `"!"` stop administrators too;
 - what a user leaves in the cloud or takes along: SSH keys and passwords inside servers, a cluster's certificates, addresses
   that need no sign-in (stack webhooks, queue addresses signed in advance, public containers). The ConfigMap lists them for
   the selected components;
@@ -435,6 +442,34 @@ Notable per-component fields:
     that signed the IdP's certificate, the token request went through; with an unrelated CA, or
     with no `caBundleRef`, mod_auth_openidc refused it (`SSL certificate problem: unable to get
     local issuer certificate`) and never reached the IdP.
+  - `oidc.memberLastingCredentials` (boolean, default `true`) — who may create application credentials,
+    EC2 credentials and one-time-password seeds in Keystone. `true` keeps Keystone's own rules: everybody,
+    each for themselves. `false` lets only administrators create them; everybody else is refused with HTTP
+    403. It needs no OIDC configuration.
+    ```yaml
+    spec:
+      componentValues:
+        keystone:
+          oidc:
+            memberLastingCredentials: false
+    ```
+    With `false` the chart adds four rules to Keystone's `policy.yaml`; a rule of the same name in
+    `conf.policy` wins:
+    ```yaml
+    "identity:create_application_credential": "rule:admin_required and user_id:%(user_id)s"
+    "identity:ec2_create_credential": "rule:admin_required"
+    "identity:create_credential": "rule:admin_required"
+    "identity:update_credential": "rule:admin_required"
+    ```
+    The rules cover creating a credential and replacing its content. Existing credentials are not touched,
+    and their owners can still list and delete them. Changing the value rolls keystone-api.
+
+    **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
+    trust. Heat creates one in the person's name for every stack: with trusts refused, creating a stack
+    failed with HTTP 500 (tested on kind). In the upstream source Magnum (a cluster), Mistral (a trigger)
+    and Aodh (an alarm with a `trust+` action) create trusts too. An install without these services can set
+    `"identity:create_trust": "!"` in `conf.policy`, which refuses trusts to everybody. `accessEndLimitSeconds` requires
+    that, and accepts `false` here in place of `"!"` for the other rules.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.

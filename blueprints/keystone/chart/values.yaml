@@ -877,6 +877,11 @@ oidc:
     kind: ConfigMap
     name: ""
     key: ""
+  # Who may create application credentials, EC2 credentials and one-time-password seeds in Keystone.
+  # true: everybody, each for themselves (Keystone's own rules). false: administrators only, through the
+  # four rules of templates/_policy.tpl; a rule of the same name in conf.policy wins. It needs no OIDC
+  # configuration, covers creating them and replacing their content, and leaves trusts as they are (docs/configuration.md).
+  memberLastingCredentials: true
 pod:
   affinity:
     anti:
