@@ -90,10 +90,12 @@ pod:
       cinder-api:
         liveness:
           enabled: true
+          # templates/bin/_cinder-live.py.tpl: busy is alive while requests still end. timeoutSeconds: the script asks twice,
+          # each time for up to 5 s.
           params:
             initialDelaySeconds: 5
             periodSeconds: 10
-            timeoutSeconds: 5
+            timeoutSeconds: 15
             failureThreshold: 3
             successThreshold: 1
         readiness:
@@ -437,7 +439,6 @@ bootstrap:
     name:
       group: null
       volume_backend_name: null
-  script: null
       # access_type: "private"
       # If you set up access_type to private, only the creator
       # will get an access to the volume type. You can extend
@@ -451,6 +452,7 @@ bootstrap:
       #   <domain name 2>:
       #     - <project name 1>
       #     <...>
+  script: null
   # Volume QoS if any. By default, None QoS is created.
   # Below values with a number at the end need to be replaced
   # with real names.
@@ -683,6 +685,13 @@ conf:
     service_user:
       auth_type: password
       send_service_user_token: true
+    # Cinder and os-brick start one helper each as root, through sudo and rootwrap. Without helper_command it gets every
+    # --config-file and --config-dir of the service, and the filter of the image (volume.filters) allows exactly one
+    # --config-file: the helper is refused, and a volume made from a qcow2 image ends in `error`.
+    cinder_sys_admin:
+      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
+    privsep_osbrick:
+      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
   logging:
     loggers:
       keys:
@@ -864,7 +873,8 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
       module: cinder.wsgi.api:application
-      # Only the container itself reads the statistics.
+      # Only the container itself reads the statistics: the liveness probe (templates/bin/_cinder-live.py.tpl), which also
+      # needs stats-http and no `cheaper`.
       stats: 127.0.0.1:1717
       stats-http: true
       # Requests one process serves at the same time: creating or attaching a volume waits for cinder-volume's answer.

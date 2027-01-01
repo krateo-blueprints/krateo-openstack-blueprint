@@ -1,9 +1,13 @@
 component: cinder
 issue: 110
 reason: >-
-  Upstream points cinder-api's liveness at uwsgi's stats port, which the master answers with every worker hung. Here both
-  probes ask /healthcheck, and threads keep one slow request from holding up the answer.
+  Upstream points cinder-api's liveness at uwsgi's stats port, which the master answers with every worker hung. Here a script
+  in the container reads the stats: every thread busy is alive while requests still end, and a free thread must answer
+  /healthcheck. An attach waits for cinder-volume up to the RPC timeout, so a probe on /healthcheck alone restarts a working API.
 assertions:
   - file: templates/deployment-api.yaml
     absent: '"liveness" "port"'
     why: Upstream's switch to the stats port.
+  - file: templates/deployment-api.yaml
+    present: /tmp/cinder-live.py
+    why: The probe that tells busy from stuck. hack/validate-cinder-runtime.py runs it.

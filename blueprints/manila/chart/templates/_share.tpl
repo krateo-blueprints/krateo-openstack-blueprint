@@ -59,3 +59,24 @@ limitations under the License.
 manila-share-backend: {{ $instance.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+The Ceph user manila-share's keyring file is named after: that of the first CephFS backend which sets cephfs_auth_id in its
+own section, which is the only place the driver reads, else DEFAULT's. All backends share the one key in secrets.rbd.
+*/}}
+{{- define "manila.share.cephfs_auth_id" -}}
+{{- $envAll := index . 0 }}
+{{- $instance := index . 1 }}
+{{- $conf := $envAll.Values.conf.manila }}
+{{- $backends := list $instance.backend }}
+{{- if not $instance.backend }}
+{{- $backends = splitList "," ($conf.DEFAULT.enabled_share_backends | default "") }}
+{{- end }}
+{{- $id := "" }}
+{{- range $b := $backends }}
+{{- if not $id }}
+{{- $id = (get $conf (trim $b) | default dict).cephfs_auth_id | default "" }}
+{{- end }}
+{{- end }}
+{{- $id | default $conf.DEFAULT.cephfs_auth_id }}
+{{- end }}

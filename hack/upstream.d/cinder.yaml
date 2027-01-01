@@ -19,7 +19,15 @@ values:
       the whole worker, and such a wait may last as long as the RPC timeout.
   - path: "pod.probes.api.cinder-api.liveness.port"
     take: absent
-    why: Liveness asks a worker (hack/upstream-divergences.d/cinder-110-deployment-api.yaml).
+    why: The liveness probe is a script in the container (hack/upstream-divergences.d/cinder-110-deployment-api.yaml).
   - path: "pod.probes.api.cinder-api.liveness.params.timeoutSeconds"
-    value: 5
-    why: The answer shares a worker with up to three other requests.
+    value: 15
+    why: The script asks twice, each time for up to 5 s.
+  - path: "conf.cinder.cinder_sys_admin.helper_command"
+    value: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
+    why: >-
+      Without it the helper gets every --config-file and --config-dir of the service, and the image's filter
+      (etc/cinder/rootwrap.d/volume.filters) allows exactly one --config-file. No wider filter is needed this way.
+  - path: "conf.cinder.privsep_osbrick.helper_command"
+    value: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf
+    why: The same for os-brick, which cinder-volume and cinder-backup use to connect volumes.

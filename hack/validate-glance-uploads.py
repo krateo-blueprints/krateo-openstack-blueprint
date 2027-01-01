@@ -220,7 +220,7 @@ def judge(chart):
     return judge_ini(ini) + judge_probe(probe, script) + judge_overrides(chart)
 
 
-VALUES, DEPLOY, ETC, LIVE = "values.yaml", "templates/deployment-api.yaml", "templates/configmap-etc.yaml", "templates/bin/_glance-live.py.tpl"
+VALUES, DEPLOY, ETC, LIVE = "values.yaml", "templates/deployment-api.yaml", "templates/secret-etc.yaml", "templates/bin/_glance-live.py.tpl"
 # name, file, text, its replacement, words of the finding
 FAULTS = [
     ("0.3.89: one thread", VALUES, "      threads: 16\n", "", "at a time"),

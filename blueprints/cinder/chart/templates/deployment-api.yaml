@@ -13,14 +13,29 @@ limitations under the License.
 */}}
 
 {{/*
-Liveness and readiness both ask /healthcheck, which a worker answers. uwsgi's stats, which upstream's liveness asks, come from
-the master and answer with every worker hung (#110). One slow request does not stop the answer: conf.cinder_api_uwsgi.uwsgi.threads.
+Readiness asks /healthcheck, which a worker answers. Liveness runs bin/_cinder-live.py.tpl in the container, which says why
+/healthcheck alone is not enough and where its limit of three RPC timeouts comes from. uwsgi's stats alone, which upstream's
+liveness asks, come from the master and answer with every worker hung (#110).
 */}}
 {{- define "cinderApiLivenessProbeTemplate" }}
-httpGet:
-  scheme: {{ tuple "volumev3" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-  path: {{ tuple "volumev3" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}
-  port: {{ tuple "volumev3" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- $uwsgi := .Values.conf.cinder_api_uwsgi.uwsgi }}
+{{- $stats := $uwsgi.stats | default "" | toString }}
+{{- if not (regexMatch "^(0\\.0\\.0\\.0|127\\.0\\.0\\.1)?:[0-9]+$" $stats) }}
+{{- fail (printf "conf.cinder_api_uwsgi.uwsgi.stats is %q. The liveness probe reads it, so it must be 127.0.0.1:<port> or 0.0.0.0:<port>." $stats) }}
+{{- end }}
+{{- if ne (index $uwsgi "stats-http" | toString) "true" }}
+{{- fail (printf "conf.cinder_api_uwsgi.uwsgi.stats-http is %v. The liveness probe reads uwsgi's stats over HTTP and would restart a healthy cinder-api, so it must be true." (index $uwsgi "stats-http")) }}
+{{- end }}
+{{- if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false")) }}
+{{- fail (printf "conf.cinder_api_uwsgi.uwsgi.cheaper is %v. uwsgi's stats count the threads of a process it has not started as free, so the liveness probe would restart a busy cinder-api: remove it." (index $uwsgi "cheaper")) }}
+{{- end }}
+exec:
+  command:
+    - python3
+    - /tmp/cinder-live.py
+    - "http://127.0.0.1:{{ tuple "volumev3" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}{{ tuple "volumev3" "healthcheck" "internal" . | include "helm-toolkit.endpoints.keystone_endpoint_path_lookup" }}"
+    - "127.0.0.1:{{ regexFind "[0-9]+$" $stats }}"
+    - "{{ mul 3 (.Values.conf.cinder.DEFAULT.rpc_response_timeout | default 60 | int) }}"
 {{- end }}
 
 {{- define "cinderApiReadinessProbeTemplate" }}
@@ -127,6 +142,10 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.cinder.oslo_concurrency.lock_path }}
+            - name: cinder-bin
+              mountPath: /tmp/cinder-live.py
+              subPath: cinder-live.py
+              readOnly: true
             - name: cinder-etc
               mountPath: /etc/cinder/cinder-api-uwsgi.ini
               subPath: cinder-api-uwsgi.ini

@@ -101,7 +101,7 @@ spec:
 {{ dict "envAll" $envAll "application" "manila" "container" "ceph_keyring_placement" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           env:
             - name: CEPHFS_AUTH_ID
-              value: {{ .Values.conf.manila.DEFAULT.cephfs_auth_id | quote }}
+              value: {{ tuple $envAll $instance | include "manila.share.cephfs_auth_id" | quote }}
           command:
             - /tmp/ceph-keyring.sh
           volumeMounts:
