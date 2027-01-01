@@ -9,6 +9,9 @@ values:
     why: >-
       Keystone runs under uWSGI, as upstream now does. Setting this key still runs it under Apache, which mod_auth_openidc
       needs; upstream dropped the Apache path.
+  - path: "conf.keystone_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
   - path: "conf.software.*"
     take: ours
     why: The Apache path above.
