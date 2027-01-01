@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Horizon's memcached client has a connect and a read time limit.
+"""Horizon's memcached client has a connect and a read time limit, and tries a server it left out again after seconds.
 
 Without OPTIONS, Django's PyMemcacheCache leaves pymemcache's connect_timeout and timeout at None, and a request waits for
-memcached as long as the kernel does. This renders the chart and EXECUTES the CACHES block of local_settings:
+memcached as long as the kernel does. Without dead_timeout a server left
+out for failing stays out for 60 s. This renders the chart and EXECUTES the CACHES block of local_settings:
 
-  1. by default both limits are there and above 0;
+  1. by default all three are there and above 0;
   2. a fraction of a second and a whole number arrive as set;
   3. another cache_backend gets no OPTIONS (it may not know these names);
   4. 0, a negative number, text and a removed value are refused at render time;
-  5. planted fault: with the OPTIONS block cut out of a copy of values.yaml, check 1 must report it.
+  5. planted fault: with the OPTIONS block, or only its dead_timeout line, cut out of a copy of values.yaml,
+     check 1 must report it.
 
 Usage: hack/validate-horizon-cache-timeouts.py [repo-root]
 """
@@ -30,7 +32,8 @@ if shutil.which("helm") is None:
     sys.exit(2)
 
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-KEYS = ("cache_connect_timeout", "cache_timeout")
+KEYS = ("cache_connect_timeout", "cache_timeout", "cache_dead_timeout")
+OPTIONS = ("connect_timeout", "timeout", "dead_timeout")
 
 
 def render(chart, config, td):
@@ -59,7 +62,7 @@ def caches(chart, config, td):
 
 def limited(default):
     opts = default.get("OPTIONS") or {}
-    return all(type(opts.get(k)) in (int, float) and opts[k] > 0 for k in ("connect_timeout", "timeout"))
+    return all(type(opts.get(k)) in (int, float) and opts[k] > 0 for k in OPTIONS)
 
 
 bad = 0
@@ -80,9 +83,9 @@ with tempfile.TemporaryDirectory() as td:
     shutil.copytree(ROOT / "charts/helm-toolkit", chart / "charts/helm-toolkit", dirs_exist_ok=True)
 
     got = caches(chart, {}, td)
-    check(limited(got), f"by default both limits are set: {got.get('OPTIONS')}")
-    got = caches(chart, {"cache_connect_timeout": 0.5, "cache_timeout": 7}, td)
-    check(got.get("OPTIONS") == {"connect_timeout": 0.5, "timeout": 7}, f"0.5 and 7 arrive as set: {got.get('OPTIONS')}")
+    check(limited(got), f"by default all three limits are set: {got.get('OPTIONS')}")
+    got = caches(chart, {"cache_connect_timeout": 0.5, "cache_timeout": 7, "cache_dead_timeout": 9}, td)
+    check(got.get("OPTIONS") == {"connect_timeout": 0.5, "timeout": 7, "dead_timeout": 9}, f"0.5, 7 and 9 arrive as set: {got.get('OPTIONS')}")
     other = "django.core.cache.backends.locmem.LocMemCache"
     got = caches(chart, {"cache_backend": other}, td)
     check(got["BACKEND"] == other and "OPTIONS" not in got, f"another backend gets no OPTIONS: {sorted(got)}")
@@ -92,12 +95,15 @@ with tempfile.TemporaryDirectory() as td:
             check(r.returncode != 0 and key in r.stderr, f"{key}: {value!r} is refused")
 
     values = (chart / "values.yaml").read_text()
-    faulty, n = re.subn(r"\\n\s*'OPTIONS': \{\\n\s*'connect_timeout'.*?\\n\s*\},", "", values, flags=re.S)
-    if n != 1:
-        sys.exit(f"FAILED MEASUREMENT: the fault could not be planted ({n} OPTIONS blocks in values.yaml)")
-    (chart / "values.yaml").write_text(faulty)
-    got = caches(chart, {}, td)
-    check(not limited(got), f"planted fault (OPTIONS cut out) is seen: {sorted(got)}")
+    faults = (("OPTIONS cut out", r"\\n\s*'OPTIONS': \{\\n\s*'connect_timeout'.*?\\n\s*\},"),
+              ("dead_timeout cut out", r"\\n\s*'dead_timeout': \{\{.*?\}\},"))
+    for name, pattern in faults:
+        faulty, n = re.subn(pattern, "", values, flags=re.S)
+        if n != 1:
+            sys.exit(f"FAILED MEASUREMENT: the fault '{name}' could not be planted ({n} matches in values.yaml)")
+        (chart / "values.yaml").write_text(faulty)
+        got = caches(chart, {}, td)
+        check(not limited(got), f"planted fault ({name}) is seen: {got.get('OPTIONS')}")
 
 print(f"\n{bad} problem(s)" if bad else "\nHorizon's memcached client is limited in time")
 sys.exit(1 if bad else 0)

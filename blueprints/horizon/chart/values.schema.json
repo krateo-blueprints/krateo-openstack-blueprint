@@ -230,6 +230,12 @@
                       "description": "Seconds Horizon waits for memcached on each send or receive of an open connection; fractions allowed, above 0. Default 3. Applies when cache_backend is Django's PyMemcacheCache.",
                       "exclusiveMinimum": 0
                     },
+                    "cache_dead_timeout": {
+                      "type": "number",
+                      "title": "Memcached retry delay",
+                      "description": "Seconds after which Horizon tries memcached again once it has left it out for failing; fractions allowed, above 0. Default 5. Applies when cache_backend is Django's PyMemcacheCache.",
+                      "exclusiveMinimum": 0
+                    },
                     "session_engine": {
                       "type": "string",
                       "title": "Session engine",

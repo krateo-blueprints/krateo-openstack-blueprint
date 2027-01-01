@@ -1,4 +1,5 @@
 # Django's PyMemcacheCache without OPTIONS has no time limit, and Horizon's requests waited for memcached for minutes.
+# It also left memcached out for 60 s after failures, long after a short outage was over.
 # Renders the chart, executes CACHES, and plants the missing limits to see itself fail.
 name: "Horizon's memcached client has time limits"
 job: capability-roles
