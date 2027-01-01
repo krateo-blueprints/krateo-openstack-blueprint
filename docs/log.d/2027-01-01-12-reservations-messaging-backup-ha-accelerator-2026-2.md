@@ -17,6 +17,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   and the form no longer offers their switches. The Cyborg conductor and the Masakari engine are StatefulSets
   (`manifests.statefulset_conductor`, `manifests.statefulset_engine`); the chart refuses the old names.
   Generated passwords and drop-in files work as before.
+  - The Keystone account for the test pod gets its Secret only together with that pod (`manifests.pod_rally_test`, Blazar and
+    Zaqar); Masakari has no test pod and no longer has the Secret. Zaqar's `pod_rally_test` had no effect before; it now
+    switches the pod on.
   - The Blazar API runs under uWSGI, and its tables are created by the database job, no longer by the manager. Its probes send a
     request without a token through a worker and accept only the refusal, 401.
   - Blazar and Cyborg API: four requests at a time per process; uWSGI's statistics are reachable only inside the container; a worker
