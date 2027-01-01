@@ -582,17 +582,6 @@ dependencies:
           service: identity
         - endpoint: internal
           service: object_store
-      custom_resources:
-        - apiVersion: keystone.osh.openstack.org/v1alpha1
-          kind: User
-          name: swift-swift
-          conditions:
-            - type: Ready
-        - apiVersion: keystone.osh.openstack.org/v1alpha1
-          kind: Endpoint
-          name: swift-object-store
-          conditions:
-            - type: Ready
     tests:
       services:
         - endpoint: internal
