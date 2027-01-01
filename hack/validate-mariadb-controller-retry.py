@@ -18,6 +18,7 @@ import types
 
 SCRIPT = "blueprints/mariadb/chart/templates/bin/_mariadb_controller.py.tpl"
 MAX = 4
+LABEL = "statefulset.kubernetes.io/pod-name"
 
 
 class End(Exception):
@@ -36,9 +37,10 @@ def modules():
 
 
 def run(source, make_plan):
-    """One entry of the plan per pass: None (a ready pod), "none" (no pod), or an exception. Returns what the controller did."""
+    """One entry of the plan per pass: None (a ready pod), "none" (no pod), "primary 1" (two ready pods, the
+    master Service already on the second), or an exception. Returns what the controller did."""
     rq, pk = modules()
-    plan, seen = list(make_plan(rq, pk)), {"passes": 0, "links": 0, "beats": 0}
+    plan, seen = list(make_plan(rq, pk)), {"passes": 0, "links": 0, "beats": 0, "linked": [], "was": {}}
 
     class Pod:
         name, ready, metadata = "mariadb-server-0", True, {}
@@ -52,8 +54,10 @@ def run(source, make_plan):
         def reload(self):
             pass
 
-        def update(self):
+        def patch(self, body):
             seen["links"] += 1
+            seen["linked"].append(body["spec"]["selector"][LABEL])
+            Service.obj = body
 
     class Query:
         def __init__(self, kind):
@@ -63,7 +67,7 @@ def run(source, make_plan):
             return self
 
         def get(self, **_):
-            Service.obj = {"spec": {"selector": {}}}
+            Service.obj = {"spec": {"selector": dict(seen["was"])}}
             return Service()
 
         def iterator(self):
@@ -71,6 +75,11 @@ def run(source, make_plan):
             seen["passes"] += 1
             if isinstance(step, BaseException):
                 raise step
+            if step == "primary 1":
+                seen["was"] = {LABEL: "mariadb-server-1"}
+                second = Pod()
+                second.name = "mariadb-server-1"
+                return iter([Pod(), second])
             return iter([] if step == "none" else [Pod()])
 
     def kind(name):
@@ -129,6 +138,7 @@ def cases(source):
     table = [
         ("a ready pod is linked on every pass", lambda rq, pk: [None] * 3, "running", 3, 3),
         ("no pod is a completed pass", lambda rq, pk: ["none"] * 2, "running", 0, 2),
+        ("a primary that is ready stays the primary", lambda rq, pk: ["primary 1"], "running", 1, 1),
         ("two timeouts, then the API answers", lambda rq, pk: [None, timeout(rq), timeout(rq), None], "running", 2, 2),
         ("an answer 503 is tried again", lambda rq, pk: [refused(pk), None], "running", 1, 1),
         ("a lasting failure ends the controller", lambda rq, pk: [timeout(rq)] * (MAX + 2), "exit 1", 0, 0),
@@ -143,6 +153,9 @@ def cases(source):
             bad.append("%s: got %s, %d links, %d heartbeats; want %s, %d, %d" % ((name,) + got + (end, links, beats)))
         if name.startswith("a lasting") and seen["passes"] != MAX:
             bad.append("%s: ended after %d passes, want %d" % (name, seen["passes"], MAX))
+        want = "mariadb-server-1" if name.startswith("a primary") else "mariadb-server-0"
+        if set(seen["linked"]) - {want}:
+            bad.append("%s: the master Service went to %s" % (name, seen["linked"]))
         if name.startswith("two timeouts") and seen["log"].count("Pass failed") != 2:
             bad.append("%s: a failed pass is not logged" % name)
     return bad, len(table)

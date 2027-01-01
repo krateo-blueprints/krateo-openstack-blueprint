@@ -127,7 +127,6 @@ spec:
         mariadb-sst-password-hash: {{ tuple "secret-sst-password.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
         mariadb-dbaudit-password-hash: {{ tuple "secret-dbaudit-password.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
         secrets-etc-exporter-hash: {{ tuple "exporter-secrets-etc.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
-{{ dict "envAll" $envAll "podName" "mariadb-server" "containerNames" (list "init" "mariadb-perms" "mariadb") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
       shareProcessNamespace: true
       serviceAccountName: {{ $serviceAccountName }}
@@ -301,11 +300,6 @@ spec:
                 secretKeyRef:
                   name: {{ include "mariadb.exporter_secret_name" $envAll }}
                   key: EXPORTER_PASSWORD
-            - name: DATA_SOURCE_NAME
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mariadb.exporter_secret_name" $envAll }}
-                  key: DATA_SOURCE_NAME
             - name: POD_IP
               valueFrom:
                 fieldRef:
