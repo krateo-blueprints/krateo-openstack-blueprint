@@ -19,8 +19,9 @@
 {{- end -}}
 
 {{/* "true" when the generated KEK is delivered: a reference, the simple_crypto plugin in use, and no KEK set in values.
-     An install that already sets conf.barbican.simple_crypto_plugin.kek keeps working with that value, and no second
-     key is delivered: replacing it would make everything barbican stored under it unreadable. */}}
+     An install that has always set conf.barbican.simple_crypto_plugin.kek says so with conf.simple_crypto_own_kek and
+     keeps that value, and no second key is delivered: replacing it would make everything barbican stored under it
+     unreadable. Both keys without that switch are refused in validate.yaml. */}}
 {{- define "barbican.kek_dropin" -}}
 {{- $kek := (index (index .Values.conf.barbican "simple_crypto_plugin" | default dict) "kek") | default "" -}}
 {{- if and (include "helm-toolkit.utils.secret_option_from" (include "barbican.kek_ref" . | fromJson)) (include "barbican.simple_crypto_enabled" .) (empty $kek) }}true{{- end -}}

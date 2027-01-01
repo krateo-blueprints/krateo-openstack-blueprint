@@ -509,6 +509,9 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A good request can take 120 s: 60 to fetch a template by its URL and 60 for the engine's answer.
+      harakiri: 150
       module: heat.wsgi.api:application
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717
@@ -532,6 +535,9 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A good request can take 120 s: 60 to fetch a template by its URL and 60 for the engine's answer.
+      harakiri: 150
       module: heat.wsgi.cfn:application
       # Only the container itself reads the statistics.
       stats: 127.0.0.1:1717

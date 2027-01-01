@@ -10,6 +10,9 @@ values:
   - path: "conf.mistral_api_uwsgi"
     take: ours
     why: Upstream starts the API with mistral-server, which forks after it built the application (#573).
+  - path: "pod.probes.api.mistral_api.liveness.params.*"
+    take: ours
+    why: Upstream has no liveness for the API. A busy worker is not a stuck one, so it is much slower than readiness (#110).
   - path: "*custom_resources"
     take: absent
     why: They wait for resources of Keystone's identity controller, which is not vendored; the pods wait for the ks jobs.

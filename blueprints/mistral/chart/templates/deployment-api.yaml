@@ -12,6 +12,18 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{/*
+Liveness asks the API port, never uWSGI's statistics port (#110). GET / answers 200 with the list of versions: no token, no
+database and no broker, but a worker must run it. The timing is in pod.probes.api.mistral_api, much slacker for liveness
+than for readiness: a busy worker is not a stuck one.
+*/}}
+{{- define "mistralApiLivenessProbeTemplate" }}
+httpGet:
+  scheme: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+  path: /
+  port: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+
 {{- if .Values.manifests.deployment_api }}
 {{- $envAll := . }}
 
@@ -77,6 +89,7 @@ spec:
               scheme: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
               path: /
               port: {{ tuple "workflowv2" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{ dict "envAll" $envAll "component" "api" "container" "mistral_api" "type" "liveness" "probeTemplate" (include "mistralApiLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp

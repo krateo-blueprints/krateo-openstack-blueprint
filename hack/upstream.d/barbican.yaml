@@ -13,6 +13,9 @@ values:
   - path: "conf.barbican_api_uwsgi.uwsgi.threads"
     value: 4
     why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.barbican_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: With all threads stuck the worker starts again. The API waits for no answer over the message queue.
   - path: "pod.probes.api.barbican-api.liveness.port"
     take: absent
     why: It points liveness at uWSGI's statistics port, which answers with every worker stopped (#110).

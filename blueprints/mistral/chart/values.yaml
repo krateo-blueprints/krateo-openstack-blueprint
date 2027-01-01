@@ -418,6 +418,10 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. Above 60, the time a request waits for the engine's answer
+      # (conf.mistral.DEFAULT.rpc_response_timeout): a higher value there needs a higher one here.
+      harakiri: 90
       # It sets up the logging by itself since 2026.2.
       module: mistral.wsgi:application
       # Only the container itself reads the statistics.
@@ -523,6 +527,15 @@ conf:
 
 pod:
   probes:
+    api:
+      mistral_api:
+        liveness:
+          enabled: true
+          params:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
     engine:
       default:
         readiness:

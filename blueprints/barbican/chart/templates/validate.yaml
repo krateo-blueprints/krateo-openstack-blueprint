@@ -27,3 +27,13 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- end }}
 {{- end }}
+
+{{- /*
+Krateo (#319). A kek in values beside the generated one would replace it, and everything stored before becomes
+unreadable; db-sync cannot rewrap it, because it does not know the generated key. So both together are refused unless
+the install says that the kek in values is the one it has always used. The key itself is never printed.
+*/}}
+{{- $kek := (index (.Values.conf.barbican.simple_crypto_plugin | default dict) "kek") | default "" }}
+{{- if and $kek (include "barbican.simple_crypto_enabled" .) (not .Values.conf.simple_crypto_own_kek) (include "helm-toolkit.utils.secret_option_from" (include "barbican.kek_ref" . | fromJson)) }}
+{{- fail "barbican: conf.barbican.simple_crypto_plugin.kek is set, but this install has a generated key (endpoints.key_manager.auth.simple_crypto_kekFrom). Secrets stored under one key cannot be read with the other. Remove conf.barbican.simple_crypto_plugin.kek. Only if this install has used that key from its first day, or has stored no secret yet, set conf.simple_crypto_own_kek to true: the generated key is then not used." }}
+{{- end }}

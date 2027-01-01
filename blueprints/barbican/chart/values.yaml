@@ -415,6 +415,9 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. Barbican's API waits for no answer over the message queue, so no request needs longer.
+      harakiri: 60
       module: barbican.wsgi.api:application
       processes: 1
       # Only the container itself reads the statistics.
@@ -454,8 +457,8 @@ conf:
     # The kek has NO default since 2026.1 ([simple_crypto_plugin] kek is a secret option that defaults to empty): without
     # one the plugin cannot start and every POST /v1/secrets answers 500 ("SimpleCrypto KEK is undefined"). Under the
     # umbrella it is generated per install (endpoints.key_manager.auth.simple_crypto_kekFrom, delivered as the drop-in
-    # barbican-simple-crypto-kek, #319) unless conf.barbican.simple_crypto_plugin.kek is set, or another secret store
-    # plugin is enabled below. Never rotate or delete that root: stored secrets would become unreadable.
+    # barbican-simple-crypto-kek, #319) unless another secret store plugin is enabled below. Never rotate or delete that
+    # root: stored secrets would become unreadable. Setting a kek here as well is refused, see simple_crypto_own_kek.
     # If upgrading the chart with a new kek, the old kek must be provided in:
     #   .conf.simple_crypto_plugin_rewrap.old_kek
     # Please refer to the .conf.simple_crypto_key_rewrap section below.
@@ -472,6 +475,10 @@ conf:
     #     kek: "dGhpcnR5X3R3b19ieXRlX2tleWJsYWhibGFoYmxhaGg="
     #     # Additional keys used for decrypting existing data
     #     kek: "xCDpcnR5X3R3b19ieXRlX2tleWJsYWhibGFoYmxhaGg="
+  # -- Only for an install that has used the kek in conf.barbican.simple_crypto_plugin.kek from its first day, or that has
+  ## stored no secret yet: use that kek, and not the one the umbrella generated. Without this the chart refuses to render
+  ## with both, because secrets stored under one key cannot be read with the other.
+  simple_crypto_own_kek: false
   # KEK rotation for the simple_crypto plugin
   simple_crypto_kek_rewrap:
     # To allow for chart upgrades when modifying the Key Encryption Keys, the
@@ -561,11 +568,12 @@ conf:
       format: "%(message)s"
       datefmt: "%Y-%m-%d %H:%M:%S"
 
-# Names of secrets used by bootstrap and environmental checks
   db_purge:
     clean_unassociated_projects: false
     min_days: 90
     soft_delete_expired_secrets: false
+
+# Names of secrets used by bootstrap and environmental checks
 secrets:
   identity:
     admin: barbican-keystone-admin

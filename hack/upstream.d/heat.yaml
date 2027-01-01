@@ -10,6 +10,11 @@ values:
   - path: "conf.*_uwsgi.uwsgi.threads"
     value: 4
     why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.*_uwsgi.uwsgi.harakiri"
+    value: 150
+    why: >-
+      With all threads stuck the worker starts again. Above the 120 s a good request can take, 60 to fetch a template by its
+      URL and 60 for the engine's answer, and below the 180 s after which liveness restarts the container.
   - path: "pod.probes.*.liveness.params.*"
     take: ours
     why: A busy worker is not a stuck one, so liveness is much slower than readiness (#110).
