@@ -19,12 +19,22 @@ limitations under the License.
 
 {{- if .Values.manifests.job_db_init }}
 {{- $serviceName := "placement" -}}
-{{- $dbApi := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "placement_database" "configDbKey" "connection" -}}
+{{- $dbApi := dict
+  "adminSecret" .Values.secrets.oslo_db.admin
+  "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName )
+  "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName )
+  "configDbSection" "placement_database"
+  "configDbKey" "connection"
+-}}
 {{- $dbsToInit := list $dbApi }}
-{{- $dbInitJob := dict "envAll" . "serviceName" $serviceName "dbsToInit" $dbsToInit -}}
-{{- $_ := set $dbInitJob "etcSources" (include "placement.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- $dbInitJob := dict
+  "envAll" .
+  "serviceName" $serviceName
+  "dbsToInit" $dbsToInit
+  "etcSources" (include "placement.dropin_etc_sources" . | fromJsonArray)
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.secrets.tls.client.placement -}}
 {{- end -}}
 {{- $_ := set $dbInitJob "jobAnnotations" (include "metadata.annotations.job.db_init" . | fromYaml) -}}
 {{- if .Values.pod.tolerations.placement.enabled -}}

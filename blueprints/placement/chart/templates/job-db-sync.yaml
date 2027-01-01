@@ -18,10 +18,13 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_sync }}
-{{- $dbSyncJob := dict "envAll" . "serviceName" "placement" -}}
-{{- $_ := set $dbSyncJob "etcSources" (include "placement.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- $dbSyncJob := dict
+  "envAll" .
+  "serviceName" "placement"
+  "etcSources" (include "placement.dropin_etc_sources" . | fromJsonArray)
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.secrets.tls.client.placement -}}
 {{- end -}}
 {{- $_ := set $dbSyncJob "jobAnnotations" (include "metadata.annotations.job.db_sync" . | fromYaml) }}
 {{- if .Values.pod.tolerations.placement.enabled -}}
