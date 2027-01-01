@@ -12,10 +12,65 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
+{{- /*
+Liveness requests the static
+handler rather than `/`. Upstream's path is the defect, not a missing feature.
+
+Horizon's own SimultaneousSessionsMiddleware calls caches['default'].get() and
+.set() on EVERY request, so every Django path depends on memcached. Measured on
+quay.io/airshipit/horizon:2026.1-ubuntu_noble with this chart's own rendered
+local_settings and apache config:
+
+  memcached stopped                     GET / -> 500
+  memcached answering sets SERVER_ERROR  GET / -> 500
+  either case   GET /static/dashboard/img/favicon.ico -> 200, 10174 bytes
+
+So upstream's liveness on `/` restarts every horizon replica for the duration of
+a memcached outage. The restart repairs nothing -- memcached is outside this pod
+-- and kubernetes-entrypoint then holds each new pod in Init until memcached
+returns, having paid for a collectstatic of ~4000 files and a compress again. A
+probe that can only make the outage worse is broken behaviour, which is why this
+line survives the reduction of this fork to upstream (issue #110).
+
+/static is served by Apache straight out of the collected asset tree -- `Alias
+/static /var/www/html/horizon` with `SetHandler static`, both in
+conf.horizon.apache -- so the request never enters Django and depends on nothing
+outside this container, while still proving apache2 accepts connections and a
+worker serves them. That is the failure a restart actually repairs.
+
+The memcached condition belongs in readiness, and readiness is upstream's: it
+fetches `/`, which is the request that goes through the session store.
+*/}}
+{{- define "dashboardLivenessProbeTemplate" }}
+httpGet:
+  scheme: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+  path: /static/dashboard/img/favicon.ico
+  port: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+
+{{- define "dashboardReadinessProbeTemplate" }}
+httpGet:
+  scheme: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
+  path: /
+  port: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
+{{- end }}
+
 {{- if .Values.manifests.deployment }}
 {{- $envAll := . }}
 
 {{- $mounts_horizon := .Values.pod.mounts.horizon.horizon }}
+{{- /* Everything in local_settings.d comes from one volume, which is read-only: a file can't be mounted into it. */}}
+{{- $items := list }}
+{{- range $key, $value := .Values.conf.horizon.local_settings_d }}
+{{- $items = append $items (dict "key" (printf "%s.py" $key) "path" (printf "%s.py" $key)) }}
+{{- end }}
+{{- $homeSnippet := include "horizon.krateo_home.snippet_name" . }}
+{{- $items = append $items (dict "key" $homeSnippet "path" $homeSnippet) }}
+{{- if include "horizon.backchannel_logout.enabled" . }}
+{{- $logoutSnippet := include "horizon.backchannel_logout.snippet_name" . }}
+{{- $items = append $items (dict "key" $logoutSnippet "path" $logoutSnippet) }}
+{{- end }}
+{{- $etcSources := prepend .Values.pod.etcSources.horizon (dict "secret" (dict "name" "horizon-etc" "items" $items)) }}
 {{- $mounts_horizon_init := .Values.pod.mounts.horizon.init_container }}
 
 {{- $serviceAccountName := "horizon" }}
@@ -42,12 +97,11 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "horizon" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
 {{- if .Values.manifests.configmap_logo }}
         configmap-logo-hash: {{ tuple "configmap-logo.yaml" . | include "helm-toolkit.utils.hash" }}
 {{- end }}
-{{ dict "envAll" $envAll "podName" "horizon" "containerNames" (list "horizon" "init" ) | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "horizon" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "horizon" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -76,9 +130,9 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
-{{- if or .Values.manifests.certificates .Values.tls.identity }}
+{{- if .Values.secrets.tls.ca }}
           - name: REQUESTS_CA_BUNDLE
-            value: "/etc/openstack-dashboard/certs/ca.crt"
+            value: "/etc/ssl/certs/openstack-helm.crt"
 {{- end }}
           lifecycle:
             preStop:
@@ -89,51 +143,8 @@ spec:
           ports:
             - name: web
               containerPort: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-          readinessProbe:
-            httpGet:
-              scheme: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-              path: /
-              port: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-            initialDelaySeconds: 15
-            periodSeconds: 10
-            timeoutSeconds: 5
-          # The one divergence from upstream in this file: liveness requests the static
-          # handler rather than `/`. Upstream's path is the defect, not a missing feature.
-          #
-          # Horizon's own SimultaneousSessionsMiddleware calls caches['default'].get() and
-          # .set() on EVERY request, so every Django path depends on memcached. Measured on
-          # quay.io/airshipit/horizon:2026.1-ubuntu_noble with this chart's own rendered
-          # local_settings and apache config:
-          #
-          #   memcached stopped                     GET / -> 500
-          #   memcached answering sets SERVER_ERROR  GET / -> 500
-          #   either case   GET /static/dashboard/img/favicon.ico -> 200, 10174 bytes
-          #
-          # So upstream's liveness on `/` restarts every horizon replica for the duration of
-          # a memcached outage. The restart repairs nothing -- memcached is outside this pod
-          # -- and kubernetes-entrypoint then holds each new pod in Init until memcached
-          # returns, having paid for a collectstatic of ~4000 files and a compress again. A
-          # probe that can only make the outage worse is broken behaviour, which is why this
-          # line survives the reduction of this fork to upstream (issue #110).
-          #
-          # /static is served by Apache straight out of the collected asset tree -- `Alias
-          # /static /var/www/html/horizon` with `SetHandler static`, both in
-          # conf.horizon.apache -- so the request never enters Django and depends on nothing
-          # outside this container, while still proving apache2 accepts connections and a
-          # worker serves them. That is the failure a restart actually repairs.
-          #
-          # The memcached condition belongs in readiness, and readiness is upstream's: it
-          # fetches `/`, which is the request that goes through the session store.
-          #
-          # Timings are upstream's, unchanged.
-          livenessProbe:
-            httpGet:
-              scheme: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
-              path: /static/dashboard/img/favicon.ico
-              port: {{ tuple "dashboard" "internal" "web" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-            initialDelaySeconds: 180
-            periodSeconds: 60
-            timeoutSeconds: 5
+{{ dict "envAll" $envAll "component" "dashboard" "container" "horizon" "type" "readiness" "probeTemplate" (include "dashboardReadinessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
+{{ dict "envAll" $envAll "component" "dashboard" "container" "horizon" "type" "liveness" "probeTemplate" (include "dashboardLivenessProbeTemplate" $envAll | fromYaml) | include "helm-toolkit.snippets.kubernetes_probe" | indent 10 }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
@@ -165,6 +176,9 @@ spec:
               mountPath: /etc/openstack-dashboard/local_settings
               subPath: local_settings
               readOnly: true
+            - name: horizon-local-settings-d
+              mountPath: /etc/openstack-dashboard/local_settings.d/
+              readOnly: true
             {{- range $key, $value := $envAll.Values.conf.horizon.custom_panels }}
             {{- $customPanelsFile := printf "/etc/openstack-dashboard/custom_panels/%s.py" $key }}
             - name: horizon-etc
@@ -186,13 +200,6 @@ spec:
               subPath: {{ base $policyJsonFile }}
               readOnly: true
             {{- end }}
-            {{- range $key, $value := $envAll.Values.conf.horizon.local_settings_d }}
-            {{- $localSettingsFile := printf "/etc/openstack-dashboard/local_settings.d/%s.py" $key }}
-            - name: horizon-etc
-              mountPath: {{ $localSettingsFile }}
-              subPath: {{ base $localSettingsFile }}
-              readOnly: true
-            {{- end }}
             {{- if include "horizon.secret_key_from" $envAll }}
             - name: horizon-secret-key
               mountPath: {{ include "horizon.secret_key_dir" $envAll }}
@@ -204,11 +211,6 @@ spec:
               mountPath: {{ include "horizon.db_password_dir" $envAll }}
               readOnly: true
             {{- end }}
-            {{- $homeSnippet := include "horizon.krateo_home.snippet_name" $envAll }}
-            - name: horizon-etc
-              mountPath: /etc/openstack-dashboard/local_settings.d/{{ $homeSnippet }}
-              subPath: {{ $homeSnippet }}
-              readOnly: true
             {{- range $path, $_ := $envAll.Files.Glob "files/krateo_home/*.py" }}
             - name: horizon-bin
               mountPath: {{ include "horizon.krateo_home.package_dir" $envAll }}/{{ base $path }}
@@ -216,11 +218,6 @@ spec:
               readOnly: true
             {{- end }}
             {{- if include "horizon.backchannel_logout.enabled" $envAll }}
-            {{- $snippet := include "horizon.backchannel_logout.snippet_name" $envAll }}
-            - name: horizon-etc
-              mountPath: /etc/openstack-dashboard/local_settings.d/{{ $snippet }}
-              subPath: {{ $snippet }}
-              readOnly: true
             {{- range $path, $_ := $envAll.Files.Glob "files/krateo_backchannel/*.py" }}
             - name: horizon-bin
               mountPath: {{ include "horizon.backchannel_logout.package_dir" $envAll }}/{{ base $path }}
@@ -248,9 +245,12 @@ spec:
               mountPath: /tmp/favicon.ico
               subPath: favicon.ico
             {{- end }}
-{{- dict "enabled" (or $envAll.Values.manifests.certificates $envAll.Values.tls.identity) "name" $envAll.Values.secrets.tls.dashboard.dashboard.internal "path" "/etc/openstack-dashboard/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_db.auth.admin.secret.tls.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_horizon.volumeMounts }}{{ toYaml $mounts_horizon.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.horizon }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -300,12 +300,24 @@ spec:
                 path: {{ $ca.key | quote }}
         {{- end }}
         {{- end }}
+        - name: horizon-local-settings-d
+{{- if $etcSources }}
+          projected:
+            defaultMode: 0444
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         {{- if .Values.manifests.configmap_logo }}
         - name: horizon-logo
           configMap:
             name: horizon-logo
         {{- end }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_db.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" (or $envAll.Values.manifests.certificates $envAll.Values.tls.identity) "name" $envAll.Values.secrets.tls.dashboard.dashboard.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (or $envAll.Values.tls.oslo_db $envAll.Values.tls.oslo_messaging) "name" "client-certs" "secretName" $envAll.Values.secrets.tls.client.horizon | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (not (empty .Values.secrets.tls.ca)) "name" .Values.secrets.tls.ca | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_horizon.volumes }}{{ toYaml $mounts_horizon.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.horizon }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
 {{- end }}

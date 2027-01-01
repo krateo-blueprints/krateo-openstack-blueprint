@@ -36,6 +36,11 @@ the same proxy, resolved per request:
 - **The result:** a host that does not resolve fails its own location at request time, with a 502, and nginx still
   starts.
 
+It also answers a path under /api/ that no location serves with 503 and `no-store`: upstream's `location /` would give the
+console's start page with status 200, which the browser may keep for a day. It refuses a location that is no plain path
+and an endpoint address with characters nginx would read as configuration; such a catalog entry keeps a new pod from
+starting, and a running one keeps its old configuration.
+
 Locations that proxy to an `upstream` block (skyline's own API, over its unix socket) are left alone, since they
 resolve nothing. With no nameserver in resolv.conf, the script refuses (exit 1): every rewritten location would fail.
 hack/validate-skyline-nginx.py runs this script on a config generated from upstream's template, runs `nginx -t` on the
@@ -59,6 +64,15 @@ LOCATION = re.compile(r"location[ \t]+(?P<loc>/\S*)[ \t]*\{[^{}]*$")
 
 
 def tolerant(text, ns):
+    # The catalog's addresses and region names are written into nginx's configuration as they are.
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("location ") and not re.fullmatch(r"location /[A-Za-z0-9_./-]* \{", s):
+            raise SystemExit("skyline-nginx-tolerant: a location that is no plain path: refusing")
+        if re.match(r"proxy_(pass|redirect|set_header Host)\b", s) and (
+                s.count(";") != 1 or not s.endswith(";") or re.search(r"[{}#'\"\\]", s)):
+            raise SystemExit("skyline-nginx-tolerant: an endpoint address with characters nginx would read as "
+                             "configuration: refusing")
     upstreams = set(re.findall(r"^[ \t]*upstream[ \t]+(\S+)[ \t]*\{", text, re.M))
     out, pos, n = [], 0, 0
     for m in PROXY.finditer(text):
@@ -86,6 +100,12 @@ def tolerant(text, ns):
         raise SystemExit("skyline-nginx-tolerant: no `http {` block: refusing")
     text = text[:http.end()] + "\n    # krateo (#444): endpoint hosts resolve per request, through the cluster DNS\n" \
         "    resolver %s valid=30s;\n" % " ".join(ns) + text[http.end():]
+    root = re.search(r"^[ \t]*location / \{[ \t]*$", text, re.M)
+    if not root:
+        raise SystemExit("skyline-nginx-tolerant: no `location / {`: refusing")
+    text = text[:root.start()] + "        # krateo (#444): a service without a path is an error, not the start page\n" \
+        "        location /api/ {\n            add_header Cache-Control \"no-store\" always;\n" \
+        "            return 503;\n        }\n\n" + text[root.start():]
     return text, n
 
 
