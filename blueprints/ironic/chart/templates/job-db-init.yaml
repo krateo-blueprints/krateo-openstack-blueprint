@@ -16,11 +16,12 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_init }}
-{{- $dbInitJob := dict "envAll" . "serviceName" "ironic" "jobAnnotations" -}}
-{{- $_ := set $dbInitJob "etcSources" (include "ironic.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.helm3_hook }}
+{{- $dbInitJob := dict
+  "envAll" .
+  "serviceName" "ironic"
+-}}
 {{- $_ := set $dbInitJob "jobAnnotations" (include "metadata.annotations.job.db_init" . | fromYaml) }}
-{{- end }}
+{{- $_ := set $dbInitJob "etcSources" (include "ironic.dropin_etc_sources" . | fromJsonArray) -}}
 {{- if .Values.pod.tolerations.ironic.enabled -}}
 {{- $_ := set $dbInitJob "tolerationsEnabled" true -}}
 {{- end -}}

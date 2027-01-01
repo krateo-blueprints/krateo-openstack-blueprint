@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack ironic",
-  "description": "Configuration for the Ironic bare-metal provisioning service (OpenStack-Helm ironic, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Production-grade real-driver deploy (ipmi/redfish, iPXE/PXE, conductor on hostNetwork). The driver stack (conf.ironic.*) is fixed in values.yaml to avoid the crdgen Kind-vs-'ironic' property collision; the conductor needs a node with the provisioning NIC labelled openstack-control-plane=enabled.",
+  "description": "Configuration for the Ironic bare-metal provisioning service (OpenStack-Helm ironic, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Production-grade real-driver deploy (ipmi/redfish, iPXE/PXE, conductor on hostNetwork). The driver stack (conf.ironic.*) is fixed in values.yaml to avoid the crdgen Kind-vs-'ironic' property collision; the conductor needs a node with the provisioning NIC labelled openstack-control-plane=enabled.",
   "properties": {
     "images": {
       "type": "object",
@@ -135,9 +135,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -148,9 +145,6 @@
           "type": "boolean"
         },
         "job_db_sync": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -189,10 +183,19 @@
         "service_api": {
           "type": "boolean"
         },
-        "service_ingress_api": {
+        "statefulset_conductor": {
           "type": "boolean"
         },
-        "statefulset_conductor": {
+        "deployment_novncproxy": {
+          "type": "boolean"
+        },
+        "service_novncproxy": {
+          "type": "boolean"
+        },
+        "role_console_pods": {
+          "type": "boolean"
+        },
+        "rolebinding_console_pods": {
           "type": "boolean"
         }
       },
