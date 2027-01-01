@@ -144,9 +144,6 @@
         "service": {
           "type": "boolean"
         },
-        "service_discovery": {
-          "type": "boolean"
-        },
         "service_ingress_management": {
           "type": "boolean"
         },

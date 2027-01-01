@@ -210,7 +210,6 @@ manifests:
   secret_erlang_cookie: true
   secret_registry: true
   service: true
-  service_discovery: true
   service_ingress_management: true
   statefulset: true
 monitoring:

@@ -17,6 +17,10 @@ limitations under the License.
   "envAll" .
   "serviceName" "trove"
 -}}
+{{- /* the admin address carries ssl_ca with TLS on, so this Job mounts the certificate too */}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.secrets.tls.client.trove -}}
+{{- end -}}
 {{- if .Values.pod.tolerations.trove.enabled -}}
 {{- $_ := set $dbDropJob "tolerationsEnabled" true -}}
 {{- end -}}
