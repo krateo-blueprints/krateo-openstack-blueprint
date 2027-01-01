@@ -14,6 +14,11 @@ limitations under the License.
 
 {{- if .Values.manifests.cron_job_mariadb_backup }}
 {{- $envAll := . }}
+{{- /* Krateo (#640): the backup scripts are in mariadb-bin only with conf.backup.enabled (configmap-bin.yaml), so
+       without it every run of this CronJob fails. Refused here rather than left to fail where nobody looks. */}}
+{{- if not .Values.conf.backup.enabled }}
+{{- fail "manifests.cron_job_mariadb_backup needs conf.backup.enabled: true: without it mariadb-bin holds no backup scripts and no backup can run. Set conf.backup.enabled to true, or manifests.cron_job_mariadb_backup to false." }}
+{{- end }}
 
 {{- $serviceAccountName := "mariadb-backup" }}
 {{ tuple $envAll "mariadb_backup" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}

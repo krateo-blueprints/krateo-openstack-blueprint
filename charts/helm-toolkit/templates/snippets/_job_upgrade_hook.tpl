@@ -73,6 +73,7 @@ return: |
       "backup-storage-init" "-8"
       "cell-setup" "-8"
       "domain-manage" "-8"
+      "first-backup" "-8"
       "metadefs-load" "-8"
       "storage-init" "-8"
       "bootstrap" "-7"

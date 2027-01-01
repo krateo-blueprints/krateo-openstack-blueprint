@@ -823,6 +823,32 @@ Measured on 26 December 2026 with MariaDB 11.4.8 on one machine, its disk state 
 One write to that disk takes 0.4 ms. On a volume with slower writes each commit waits longer, so give MariaDB a StorageClass with fast
 writes. This protects against a crash of the node, not against the loss of the volume: that takes a backup.
 
+### Scheduled MariaDB backups
+
+Off by default. To switch them on, set all of these on the `Openstack` object:
+
+```yaml
+componentValues:
+  mariadb:
+    conf:
+      backup:
+        enabled: true
+    manifests:
+      cron_job_mariadb_backup: true
+      pvc_backup: true
+```
+
+`jobs.mariadb_backup.cron` is the schedule (default: daily at midnight). The archives are written to the claim
+`mariadb-backup-data`, in the same cluster as the database, so they do not protect against the loss of the cluster.
+
+As soon as the database answers, the Job `mariadb-first-backup` takes one backup, restores it into a throwaway server to
+check it, and so binds the claim on a `WaitForFirstConsumer` StorageClass. An empty server has nothing to back up, so the
+Job first creates the database `krateo_backup_check`, with one row. Once the volume holds a checked archive the Job does
+nothing. If you switch backups on for a large database, the first backup must finish within
+`jobs.mariadb_backup.activeDeadlineSeconds` (1800 s when 0).
+
+Do not set `pvc_backup` without `cron_job_mariadb_backup` on a new install: nothing would mount the claim.
+
 **The update to 0.3.86 restarts MariaDB once.** An existing database takes the new settings as it is.
 
 ## ironic's cleaning network needs a DNS server
