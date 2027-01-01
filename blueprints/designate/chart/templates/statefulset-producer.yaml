@@ -82,6 +82,8 @@ spec:
             - /tmp/designate-producer.sh
             - start
           volumeMounts:
+            - name: pod-tmp
+              mountPath: /tmp
             - name: designate-bin
               mountPath: /tmp/designate-producer.sh
               subPath: designate-producer.sh
@@ -119,6 +121,8 @@ spec:
             {{- end }}
 {{ if $mounts_designate_producer.volumeMounts }}{{ toYaml $mounts_designate_producer.volumeMounts | indent 12 }}{{ end }}
       volumes:
+        - name: pod-tmp
+          emptyDir: {}
         - name: oslo-lock-path
           emptyDir: {}
         - name: pod-etc-designate

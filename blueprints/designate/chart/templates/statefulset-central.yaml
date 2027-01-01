@@ -82,6 +82,8 @@ spec:
             - /tmp/designate-central.sh
             - start
           volumeMounts:
+            - name: pod-tmp
+              mountPath: /tmp
             - name: designate-bin
               mountPath: /tmp/designate-central.sh
               subPath: designate-central.sh
@@ -119,6 +121,8 @@ spec:
             {{- end }}
 {{ if $mounts_designate_central.volumeMounts }}{{ toYaml $mounts_designate_central.volumeMounts | indent 12 }}{{ end }}
       volumes:
+        - name: pod-tmp
+          emptyDir: {}
         - name: oslo-lock-path
           emptyDir: {}
         - name: pod-etc-designate

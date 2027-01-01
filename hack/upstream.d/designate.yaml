@@ -11,8 +11,16 @@ values:
     value: 4
     why: With one thread a slow client holds up every other request and the probes.
   - path: "conf.designate_api_uwsgi.uwsgi.harakiri"
-    value: 60
-    why: With all threads stuck the worker starts again instead of staying stuck.
+    value: 90
+    why: >-
+      With all threads stuck the worker starts again instead of staying stuck. Above the 60 s a request waits for an answer
+      from central, so that such a request ends with an error and not with the worker.
+  - path: "endpoints.identity.auth.test"
+    take: absent
+    why: This chart has no test pod, so nothing would use the user and its password.
+  - path: "secrets.identity.test"
+    take: absent
+    why: This chart has no test pod, so nothing would read the Secret.
   - path: "dependencies.static.bootstrap.services"
     take: theirs
     why: The bootstrap job also waits for the DNS API.
