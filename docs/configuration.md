@@ -551,6 +551,31 @@ It reads `stats` over HTTP and counts free threads, so while `stats` is set, `st
 on demand) must not be set: the chart refuses to render otherwise and says so. With more than one process, it does not notice one that
 hangs while another answers.
 
+### TLS to the database and to RabbitMQ
+
+Both are off by default, and neither has been tested on a cluster. A switch without the values it needs is refused, with their names.
+
+| You want | Set under `componentValues.<service>` |
+|---|---|
+| TLS to MariaDB | `tls.oslo_db: true` and `endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef` (`name` and `kind` of a cert-manager issuer). The chart requests the client certificate, and the database address gets the TLS options. |
+| TLS to RabbitMQ | `tls.oslo_messaging: true`, the same `issuerRef`, `endpoints.oslo_messaging.port.https.default` (the management API with TLS, 15671 in RabbitMQ), `endpoints.oslo_messaging.port.amqp.default` (the TLS port), and under `conf.<service>.oslo_messaging_rabbit`: `ssl: true`, `ssl_ca_file`, `ssl_cert_file` and `ssl_key_file` (`ca.crt`, `tls.crt` and `tls.key` in `/etc/rabbitmq/certs`). |
+
+MariaDB and RabbitMQ need a server certificate of their own for this; the charts here do not switch it on. CloudKitty refuses
+`tls.oslo_db`. Services that send no messages, or whose chart has no such setting, refuse `tls.oslo_messaging`. Many of these fields
+can be set by the platform only (README, "Fields that only the platform may set").
+
+### Fields that are new with OpenStack 2026.2
+
+| Field | Default | What it does |
+|---|---|---|
+| `conf.<name>_api_uwsgi.uwsgi` | 1 process, 4 threads | The API server of most services. `threads` is the number of requests one process serves at a time. |
+| `manila.pod.split_share_backends` | `false` | One StatefulSet per share backend. |
+| `manila.network.share.openvswitch` | `true` | Mounts the node's `/run/openvswitch`. Set it to `false` on nodes without Open vSwitch. |
+| `skyline.conf.nginx.catalog_refresh_seconds` | `60` | How often Skyline reads Keystone's catalog again. |
+| `horizon.conf.horizon.local_settings.config.default_service_regions` | empty | The region a service opens in; each entry needs `service` and `region`. |
+| `masakari.manifests.host_monitor` | `false` | Watches the compute nodes through Kubernetes. Its service account may then list the nodes of the whole cluster. |
+| `neutron.manifests.deployment_periodic_worker` | `true` | Neutron's tasks that run by the clock, such as moving networks away from a dead DHCP agent. |
+
 ## Upgrading an install that already uses OIDC
 
 Until the keystone chart gained `oidc.clientSecretRef` and `oidc.cryptoPassphraseRef`, the only
