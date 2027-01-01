@@ -1,16 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
----
 release_uuid: null
 
 labels:
@@ -25,22 +12,15 @@ images:
   pull_policy: IfNotPresent
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    freezer_db_sync: quay.io/airshipit/freezer-api:2026.1-ubuntu_noble-20261228
-    freezer_api: quay.io/airshipit/freezer-api:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    freezer_db_sync: quay.io/airshipit/freezer-api:2026.2-ubuntu_resolute-20261228
+    freezer_api: quay.io/airshipit/freezer-api:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 identity:
   openrc:
     exclude_vars: []
@@ -48,18 +28,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   identity:
     name: keystone
     auth:
@@ -114,9 +82,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         secretNamespace: openstack
       freezer:
         username: freezer
@@ -146,17 +111,28 @@ endpoints:
       memcache:
         default: 11211
 
+  fluentd:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: fluentd-logging
+    name: fluentd
+    namespace: null
+    path:
+      default: null
+    port:
+      metrics:
+        default: 24220
+      service:
+        default: 24224
+    scheme: 'http'
 secrets:
   identity:
     admin: freezer-keystone-admin
     freezer: freezer-keystone-user
   oslo_db:
     admin: freezer-db-admin
-    freezer: freezer-db-user
   tls:
-    oslo_db:
-      freezer:
-        internal: freezer-mariadb-client
     backup:
       api:
         public: freezer-tls-public
@@ -164,6 +140,8 @@ secrets:
         nginx: freezer-tls-nginx
         nginx_cluster: freezer-tls-nginx-cluster
 
+    client:
+      freezer: freezer-client
 bootstrap:
   enabled: false
   ks_user: freezer
@@ -171,28 +149,12 @@ bootstrap:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30090
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - freezer-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
@@ -246,13 +208,13 @@ pod:
     api:
       freezer_api:
         liveness:
-          enabled: True
+          enabled: true
           params:
             initialDelaySeconds: 60
             periodSeconds: 10
             timeoutSeconds: 5
         readiness:
-          enabled: True
+          enabled: true
           params:
             initialDelaySeconds: 60
             periodSeconds: 10
@@ -280,9 +242,6 @@ pod:
     freezer:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
@@ -370,12 +329,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -386,18 +339,21 @@ pod:
     freezer_api:
       init_container: null
       freezer_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     freezer_bootstrap:
       init_container: null
       freezer_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     freezer_db_sync:
       init_container: null
       freezer_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
+  etcSources:
+    freezer_api: []
+    freezer_db_sync: []
 
 conf:
   freezer:
@@ -450,7 +406,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_freezer:
       level: INFO
       handlers:
@@ -507,7 +464,7 @@ conf:
     app:healthcheck:
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
       backends: disable_by_file
-      disable_by_file_path: /etc/freezer/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
     filter:context:
       paste.filter_factory: freezer_api.api.common.middleware:ContextMiddleware.factory
     filter:versionsNegotiator:
@@ -535,12 +492,10 @@ manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -548,9 +503,6 @@ manifests:
   secret_db: true
   secret_keystone: true
   service_api: true
-  service_ingress_api: false
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -585,4 +537,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
