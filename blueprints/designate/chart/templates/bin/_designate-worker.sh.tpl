@@ -15,7 +15,7 @@ set -ex
 COMMAND="${@:-start}"
 
 function start () {
-  designate-worker \
+  exec designate-worker \
 {{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "designate.config_args.worker" . | fromYamlArray) "format" "shell" "indent" 6) }}
 }
 

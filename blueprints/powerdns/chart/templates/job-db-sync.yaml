@@ -102,6 +102,7 @@ spec:
               readOnly: true
             - name: pdns-schema
               mountPath: /tmp/pdns-schema
+              readOnly: true
       volumes:
         - name: pod-tmp
           emptyDir: {}

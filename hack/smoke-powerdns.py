@@ -135,11 +135,19 @@ def find(docs, kind, name=None):
     return hits[0]
 
 
+def secret_data(docs, name):
+    """A rendered Secret's keys as text. The API server merges stringData over data, so this does too."""
+    secret = find(docs, "Secret", name)
+    out = {k: base64.b64decode(v).decode() for k, v in (secret.get("data") or {}).items()}
+    out.update(secret.get("stringData") or {})
+    return out
+
+
 def secret_value(docs, name, key):
     if name == "powerdns-api-key":
         # Minted at run time by the api-key-init Job, so it is in no rendered manifest.
         return API_KEY
-    return base64.b64decode(find(docs, "Secret", name)["data"][key]).decode()
+    return secret_data(docs, name)[key]
 
 
 def container_env(docs, container, extra):
@@ -166,13 +174,18 @@ def docker_args(docs, spec, container, workdir, pod_state):
         vol = volumes.get(mount["name"])
         if vol is None:
             measurement_failed(f"{container['name']} mounts undeclared volume {mount['name']}")
-        if "configMap" in vol:
-            data = find(docs, "ConfigMap", vol["configMap"]["name"])["data"]
+        if "configMap" in vol or "secret" in vol:
+            if "configMap" in vol:
+                source = vol["configMap"]["name"]
+                data = find(docs, "ConfigMap", source)["data"]
+            else:
+                source = vol["secret"]["secretName"]
+                data = secret_data(docs, source)
             key = mount.get("subPath")
             if key is None or key not in data:
-                measurement_failed(f"{container['name']} mounts key {key!r} that the ConfigMap "
+                measurement_failed(f"{container['name']} mounts key {key!r} that {source} "
                                    "does not have")
-            path = pathlib.Path(workdir) / f"{vol['configMap']['name']}-{key}"
+            path = pathlib.Path(workdir) / f"{source}-{key}"
             path.write_text(data[key])
             path.chmod(0o755)
             args += ["-v", f"{path}:{mount['mountPath']}:ro"]
