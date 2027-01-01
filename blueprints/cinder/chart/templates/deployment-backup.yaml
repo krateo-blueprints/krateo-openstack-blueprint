@@ -46,7 +46,10 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "cinder" "backup" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
-{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_deployment" | indent 2 }}
+  # Krateo: never two at once, also not during an update. All have the same host name, see validate.yaml.
+  revisionHistoryLimit: {{ .Values.pod.lifecycle.upgrades.deployments.revision_history }}
+  strategy:
+    type: Recreate
   template:
     metadata:
       labels:

@@ -65,6 +65,9 @@ LOCATION = re.compile(r"location[ \t]+(?P<loc>/\S*)[ \t]*\{[^{}]*$")
 
 def tolerant(text, ns):
     # The catalog's addresses and region names are written into nginx's configuration as they are.
+    # A line break inside one of them would start a line of its own, so the file is read line by line as nginx reads it.
+    if re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]", text):
+        raise SystemExit("skyline-nginx-tolerant: a control character in the catalog: refusing")
     for line in text.splitlines():
         s = line.strip()
         if s.startswith("location ") and not re.fullmatch(r"location /[A-Za-z0-9_./-]* \{", s):

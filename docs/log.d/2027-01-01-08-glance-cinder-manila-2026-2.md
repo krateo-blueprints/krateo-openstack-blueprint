@@ -15,9 +15,9 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   - Both TLS switches also need a cert-manager issuer for the client certificate, in
     `endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef` (`name` and `kind`), even if only `tls.oslo_messaging` is on.
     `tls.oslo_messaging` needs `endpoints.oslo_messaging.port.https.default` too. The three charts now name what is missing.
-    `tls.oslo_messaging` alone does not encrypt the messages: it mounts the certificate and is for the setup job. Also set
-    `ssl: true` and the `ssl_ca_file`, `ssl_cert_file` and `ssl_key_file` under `conf.<service>.oslo_messaging_rabbit`, and the
-    TLS port in `endpoints.oslo_messaging.port.amqp.default`.
+    `tls.oslo_messaging` by itself only mounts the certificate, so it is refused without `ssl: true` under
+    `conf.<service>.oslo_messaging_rabbit`. Set the `ssl_ca_file`, `ssl_cert_file` and `ssl_key_file` there too, and the TLS port
+    in `endpoints.oslo_messaging.port.amqp.default`.
   - With Manila `tls.oslo_db` now puts the TLS options into the database URL: before, the certificate was mounted and the
     connection stayed without TLS. TLS is not tested on a cluster.
   - Manila's test pod (`manifests.pod_rally_test`, off by default) needs `endpoints.identity.auth.test.passwordFrom`: its user has
@@ -42,6 +42,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   These steps follow Kubernetes' documentation; they have not been tried here on a node that failed.
 
   Never use `kubectl delete pod --force` while the node may still run.
+- **`cinder-backup` is replaced, not rolled:** at an update the old pod ends before the new one starts. Both have the same host
+  name, and a starting `cinder-backup` resets the unfinished work of its host.
 - **After a restart of `cinder-volume`:** a volume or snapshot that was just being made can end in `error`, and an attachment can
   stay unfinished. Delete the new volume or snapshot that says `error` and ask again. Do not delete a volume that stays
   `reserved` or `attaching`, it holds data. An administrator first checks that no machine uses it: `openstack volume show <volume>`

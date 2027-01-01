@@ -526,7 +526,8 @@ The commands that check the class are in the README section "Upgrading to 0.3.71
 ### `componentValues.glance.conf.glance_api_uwsgi.uwsgi`: uploads side by side
 
 An upload or a download of an image holds one thread of glance-api to its last byte. Uploads side by side were tested with images
-on a volume (`storage: pvc`, the default). With images in Ceph (`glanceStore: rbd`) they are not tested yet.
+on a volume (`storage: pvc`, the default) and with images in Ceph (`glanceStore: rbd`, 2027-01-01: 16 uploads of 256 MiB at once all
+arrived). In Ceph, uploads that do not state their size were tested up to 8 side by side.
 
 | Field | Default | What it does |
 |---|---|---|

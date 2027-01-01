@@ -46,6 +46,9 @@ one encrypts); each is the base64 of 32 bytes: 43 characters and one "=". The ke
 {{- if and .Values.conf.simple_crypto_own_kek (include "barbican.simple_crypto_enabled" .) }}
 {{- $keys := list $kek }}
 {{- if kindIs "map" $kek }}
+{{- if kindIs "string" $kek.values }}
+{{- fail "barbican: conf.barbican.simple_crypto_plugin.kek.values must be a list." }}
+{{- end }}
 {{- $keys = ternary ($kek.values | default list) (list (join "," $kek.values)) (eq (toString $kek.type) "multistring") }}
 {{- else if kindIs "slice" $kek }}
 {{- $keys = list (join "," $kek) }}

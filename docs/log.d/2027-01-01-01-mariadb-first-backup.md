@@ -18,6 +18,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   how much room it takes.
 - **Refused:** `conf.backup.days_to_keep: 1`, which would delete the last checked backup before the new one is checked; and
   `manifests.cron_job_mariadb_backup: true` without `conf.backup.enabled: true`. Its scripts are only there with it, so every run
-  failed.
+  failed. `manifests.cron_job_mariadb_backup: true` without `manifests.pvc_backup: true` is refused too: the archives would be
+  spread over the nodes' own disks, and those of an earlier database could be deleted.
 - **README:** how to look at the first backup, and how to restore one.
 - With backups off (the default), nothing changes.

@@ -64,6 +64,8 @@ return: |
 {{ $key }} = {{ include "helm-toolkit.utils.joinListWithComma" $value }}
 {{ else if kindIs "map" $value -}}
 {{- if eq $value.type "multistring" }}
+{{- /* Helm's own error would print the text, which can be a key. */ -}}
+{{- if kindIs "string" $value.values }}{{- fail (printf "%s: the values of a multistring must be a list" $key) }}{{- end }}
 {{- range $k, $multistringValue := $value.values -}}
 {{ $key }} = {{ $multistringValue }}
 {{ end -}}

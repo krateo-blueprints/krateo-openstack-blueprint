@@ -15,12 +15,12 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   upstream's chart names but does not define. Publishers stay `gnocchi://` only (#294).
 - **The guard:** `hack/validate-metering-prices.py`: every archive policy in use is defined, and every price rule finds its measures.
 - **A volume handed to another project** is now billed to its new owner (Ceilometer 2026.2 updates the owner); before, the first
-  owner went on paying. The hours that were not rated yet at the handover are not billed to the first owner.
+  owner went on paying. The hours that were not rated yet at the handover are billed to nobody (from the source, not run).
+- **An hour is priced at the first five-minute value in it** (from CloudKitty's source).
 - **Network traffic has no price**, as before: the rules name `network.*.bytes.rate`, which libvirt does not deliver.
 - **uWSGI settings** as for Keystone: statistics on 127.0.0.1 only, four threads, and a worker with every thread stuck starts
   again. Aodh's API probe asks `/healthcheck`, so that it passes only when a worker answers, and its API no longer runs as root.
-  Gnocchi's API still replaces a worker above `conf.api_worker_reload_on_rss_mb` (#480), and a query may take 300 s, as long as
-  CloudKitty waits for it.
+  Gnocchi's API still replaces a worker above `conf.api_worker_reload_on_rss_mb` (#480), and a query may take 300 s.
 - **Not taken from upstream:** the waits on its identity controller's custom resources and its database and message queue
   resources; the role `ResellerAdmin` for Ceilometer without Swift; the Secret of a Keystone test user that nothing reads. The jobs
   and the generated credentials stay (#228, #309).

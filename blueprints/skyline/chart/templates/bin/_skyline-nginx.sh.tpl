@@ -30,7 +30,7 @@ follow () {
     cp "${SOURCE}" "${TARGET}.next" || continue
     if nginx -t -q -c "${TARGET}.next"; then
       mv "${TARGET}.next" "${TARGET}"
-      cp "${TARGET}" "${GOOD}"
+      cp "${TARGET}" "${GOOD}" || echo "skyline-nginx: the last good configuration could not be kept"
       echo "skyline-nginx: the catalog changed, nginx reloads"
       # Without the target the next pass takes the file again, and reloads again.
       nginx -s reload || { echo "skyline-nginx: the reload failed, next try in 5 s"; rm -f "${TARGET}"; }
@@ -43,7 +43,7 @@ follow () {
 
 cp "${SOURCE}" "${TARGET}"
 if nginx -t -q -c "${TARGET}"; then
-  cp "${TARGET}" "${GOOD}"
+  cp "${TARGET}" "${GOOD}" || echo "skyline-nginx: the last good configuration could not be kept"
 elif [ -s "${GOOD}" ]; then
   echo "skyline-nginx: the new configuration is refused, starting with the last good one"
   cp "${GOOD}" "${TARGET}"

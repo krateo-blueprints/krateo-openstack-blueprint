@@ -1,0 +1,9 @@
+component: cinder
+issue: 308
+reason: >-
+  Every cinder-backup has the same host name, and one that starts resets the unfinished backups and restores of its host. A
+  rolling update runs the old and the new pod together, so the new one would reset work the old one still does.
+assertions:
+  - file: templates/deployment-backup.yaml
+    present: "type: Recreate"
+    why: The old pod ends before the new one starts.

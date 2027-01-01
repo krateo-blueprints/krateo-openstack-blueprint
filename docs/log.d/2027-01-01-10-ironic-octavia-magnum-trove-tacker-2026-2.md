@@ -17,7 +17,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Octavia:** the driver agent runs beside the API in the same pod and has no Deployment of its own. The test user's Secret
   is rendered only with `manifests.pod_rally_test`.
   `manifests.deployment_driver_agent`, `manifests.secret_db_persistence` and `manifests.secret_credential_keys` are gone.
-  The job board is off, as in Octavia itself: it needs a server this platform does not install, and no request finished without it.
+  The job board is off, as in Octavia itself: it needs a server this platform does not install, and by Octavia's source no request finishes without it.
   The README says what a load balancer that carries traffic needs besides; the worker's log names what is missing.
 - **Trove:** the database purge job is gone; Trove 2026.2 has no such command. `manifests.job_bootstrap` is no longer offered; it did nothing.
 - **Tacker:** the conductor is a StatefulSet (`manifests.statefulset_conductor`; the old name is refused). The conductor fetches one fixed version of helm

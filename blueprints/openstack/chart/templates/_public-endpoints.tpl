@@ -60,6 +60,9 @@
 {{- end -}}
 {{- if $pc.dashboard -}}
 {{- $horizon := dict "local_settings" (dict "config" (dict
+      "allowed_hosts" (list (printf "horizon.%s" $pe.baseDomain) "horizon-int"
+        (printf "horizon-int.%s" $top.Release.Namespace) (printf "horizon-int.%s.svc" $top.Release.Namespace)
+        (printf "horizon-int.%s.svc.cluster.local" $top.Release.Namespace) "localhost" "127.0.0.1")
       "use_ssl" "True"
       "csrf_cookie_secure" "True"
       "session_cookie_secure" "True"

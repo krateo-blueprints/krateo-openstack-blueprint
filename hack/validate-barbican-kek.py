@@ -188,6 +188,8 @@ def main():
         refused("the own-key switch without a kek", switch(), "is missing or empty")
         refused("the own-key switch with an empty kek", switch(kek=""), "is missing or empty")
         refused("the own-key switch with a list of no kek", switch(kek={"type": "multistring", "values": []}), "is missing or empty")
+        refused("a multistring whose values are no list", switch(kek={"type": "multistring", "values": own["barbican"]["simple_crypto_plugin"]["kek"]}),
+                "must be", "Literal7f3c")
         refused("a kek of the wrong length", switch(kek="Literal7f3cTooShort="), "exactly 32 bytes", "Literal7f3c")
         lit = render({**ref, "conf": {**own, "simple_crypto_own_kek": True}})
         if kek_es(lit):

@@ -16,7 +16,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **For platform users:** Ingress objects, the image copy job and the old AppArmor annotations are gone, as upstream removed them,
   and the form no longer offers their switches. The Cyborg conductor and the Masakari engine are StatefulSets
   (`manifests.statefulset_conductor`, `manifests.statefulset_engine`); the chart refuses the old names.
-  Generated passwords and drop-in files work as before.
+  Generated passwords and drop-in files are kept.
   - The Keystone account for the test pod gets its Secret only together with that pod (`manifests.pod_rally_test`, Blazar and
     Zaqar); Masakari has no test pod and no longer has the Secret. Zaqar's `pod_rally_test` had no effect before; it now
     switches the pod on.

@@ -62,7 +62,7 @@ Composition CRD.
 #                                     DaemonSet and neutron's ovs agent.     |
 #   openstack-network-node=enabled    neutron's L3, DHCP and metadata agents |
 #                                     and netns cleanup (#307), and octavia's|
-#                                     worker, health-manager, driver-agent.  |
+#                                     worker and health-manager.             |
 #
 # profile: identity -- one label is enough:
 kubectl label --overwrite nodes --all openstack-control-plane=enabled
@@ -1009,7 +1009,6 @@ spec:
         api:
           node_port:
             enabled: true
-            port: 30511
       conf:
         ironic:
           service_catalog:
@@ -1057,6 +1056,8 @@ signs the controllers' client certificate. Octavia's guide
 | `/etc/octavia/certs/server_ca-chain.cert.pem` | `haproxy_amphora.server_ca` |
 | `/etc/octavia/certs/private/client.cert-and-key.pem` | `haproxy_amphora.client_cert` |
 | `/etc/octavia/certs/client_ca.cert.pem` | `controller_worker.client_ca` |
+
+`pod.mounts` can be set by the platform's administrator only, in the order of the installation.
 
 ```yaml
 spec:
@@ -1540,8 +1541,6 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.tests.params` | platform |
 | `conf.tftp_map_file` | platform |
 | `conf.vencrypt.cert_init_sh` | platform |
-| `conf.wsgi_aodh` | platform |
-| `conf.wsgi_ceilometer` | platform |
 | `conf.wsgi_cfn` | platform |
 | `conf.wsgi_cinder` | platform |
 | `conf.wsgi_heat` | platform |
@@ -1807,7 +1806,11 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   Its own Ingress objects are switched off: they were inert, because no controller serves their class. nova's noVNC
   base URL and glance's CORS origin follow too.
 - **Horizon:** its Service is `ClusterIP`, whatever you set for it. Its cookies become `Secure`, it
-  trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`.
+  trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`. It answers only requests for
+  `horizon.<baseDomain>`, for its Service `horizon-int` and for `localhost` (`kubectl port-forward`).
+- **Skyline has no public address.** No route is made for it: its session cookie carries neither `Secure` nor `HttpOnly`,
+  and its containers run as root (both as upstream ships them). Use Horizon from outside, and Skyline through
+  `kubectl port-forward`.
 - **An ingress NetworkPolicy for the install namespace.** It denies everything by default, then allows:
   - this namespace;
   - `nodeCIDRs`. These are required: neutron's agents, nova-compute, libvirt and openvswitch run on the host network,

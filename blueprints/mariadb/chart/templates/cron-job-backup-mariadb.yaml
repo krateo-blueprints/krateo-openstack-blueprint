@@ -23,6 +23,10 @@ limitations under the License.
 {{- if eq (int .Values.conf.backup.days_to_keep) 1 }}
 {{- fail "conf.backup.days_to_keep must be 2 or more, or 0 to keep every archive: with 1, the last checked backup is deleted before the new one is checked." }}
 {{- end }}
+{{- /* Without the claim the archives lie on whichever node a run lands on. run_backup.sh cannot tell there whose they are. */}}
+{{- if not (and .Values.volume.backup.enabled .Values.manifests.pvc_backup) }}
+{{- fail "manifests.cron_job_mariadb_backup needs manifests.pvc_backup: true and volume.backup.enabled: true: without the claim the archives are spread over the nodes' own disks, and those of an earlier database could be deleted." }}
+{{- end }}
 
 {{- $serviceAccountName := "mariadb-backup" }}
 {{ tuple $envAll "mariadb_backup" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
