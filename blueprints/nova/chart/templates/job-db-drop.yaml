@@ -14,13 +14,26 @@ limitations under the License.
 
 {{- if .Values.manifests.job_db_drop }}
 {{- $serviceName := "nova" -}}
-{{- $dbSvc := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "database" "configDbKey" "connection" -}}
-{{- $dbApi := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "api_database" "configDbKey" "connection" -}}
-{{- $dbCell := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "cell0_database" "configDbKey" "connection" -}}
-{{- $dbsToDrop := list $dbSvc $dbApi $dbCell }}
-{{- $dbDropJob := dict "envAll" . "serviceName" $serviceName "dbsToDrop" $dbsToDrop -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- /* One MariaDB account and one administrator for all three, all read from nova.conf and its drop-ins. Upstream reads cell0
+       from a Secret of its own and the administrator of each from another one; see secret-etc.yaml for why not here. */}}
+{{- $common := dict
+  "adminSecret" .Values.secrets.oslo_db.admin
+  "configFile" (printf "/etc/%s/%s.conf" $serviceName $serviceName )
+  "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName )
+  "configDbKey" "connection"
+-}}
+{{- $dbsToDrop := list
+  (merge (dict "configDbSection" "api_database") $common)
+  (merge (dict "configDbSection" "cell0_database") $common)
+  (merge (dict "configDbSection" "database") $common)
+}}
+{{- $dbDropJob := dict
+  "envAll" .
+  "serviceName" $serviceName
+  "dbsToDrop" $dbsToDrop
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.secrets.tls.client.nova -}}
 {{- end -}}
 {{- if .Values.pod.tolerations.nova.enabled -}}
 {{- $_ := set $dbDropJob "tolerationsEnabled" true -}}
