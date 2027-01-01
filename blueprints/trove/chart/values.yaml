@@ -29,6 +29,14 @@ labels:
 
 release_group: null
 
+# Applied with manifests.network_policy. As delivered, everything is allowed: narrow it here.
+network_policy:
+  trove:
+    ingress:
+    - {}
+    egress:
+    - {}
+
 images:
   tags:
     db_init: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228

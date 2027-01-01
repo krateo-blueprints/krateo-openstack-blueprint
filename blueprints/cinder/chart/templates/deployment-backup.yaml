@@ -356,8 +356,13 @@ spec:
             defaultMode: 0444
         {{- end }}
         - name: ceph-etc
+          {{- if eq (include "helm-toolkit.utils.ceph_managed" $envAll) "true" }}
+          secret:
+            secretName: cinder-ceph-etc
+          {{- else }}
           configMap:
             name: {{ .Values.ceph_client.configmap }}
+          {{- end }}
             defaultMode: 0444
         {{- if and .Values.ceph_client.enable_external_ceph_backend .Values.ceph_client.external_ceph.configmap }}
         - name: external-ceph-etc

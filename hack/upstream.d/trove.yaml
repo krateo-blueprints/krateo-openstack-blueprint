@@ -4,6 +4,13 @@ commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
 date: "2026-12-30"
 basis: merged
 values:
+  - path: "network_policy.trove"
+    value:
+      ingress: [{}]
+      egress: [{}]
+    why: >-
+      templates/network_policy.yaml is the one the other charts use. Upstream's calls a helper that no helm-toolkit has, so
+      the chart did not render with manifests.network_policy on.
   - path: "dependencies.static.*.custom_resources"
     take: absent
     why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.

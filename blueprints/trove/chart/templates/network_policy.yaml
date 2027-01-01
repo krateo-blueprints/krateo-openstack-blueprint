@@ -13,37 +13,6 @@ limitations under the License.
 */}}
 
 {{- if .Values.manifests.network_policy -}}
-{{- $envAll := . }}
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: trove-default
-spec:
-  podSelector:
-    matchLabels:
-{{ tuple $envAll "trove" "api" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
-  policyTypes:
-    - Ingress
-    - Egress
-  ingress:
-    - from:
-      - podSelector:
-          matchLabels:
-{{ tuple $envAll "trove" "api" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 12 }}
-      ports:
-{{ tuple "database" "service" "api" . | include "helm-toolkit.manifests.network_policy_list" | indent 8 }}
-  egress:
-    - to:
-      - namespaceSelector:
-          matchLabels:
-            name: kube-system
-    - to:
-      - namespaceSelector:
-          matchLabels:
-            name: {{ .Release.Namespace }}
-      ports:
-{{ tuple "oslo_db" "internal" "mysql" . | include "helm-toolkit.manifests.network_policy_list" | indent 8 }}
-{{ tuple "oslo_messaging" "internal" "amqp" . | include "helm-toolkit.manifests.network_policy_list" | indent 8 }}
-{{ tuple "identity" "internal" "api" . | include "helm-toolkit.manifests.network_policy_list" | indent 8 }}
-{{- end }}
+{{- $netpol_opts := dict "envAll" . "name" "application" "label" "trove" -}}
+{{ $netpol_opts | include "helm-toolkit.manifests.kubernetes_network_policy" }}
+{{- end -}}

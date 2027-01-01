@@ -15,6 +15,8 @@ For every component chart:
      nothing says so. A chart may refuse the switch instead. Each chart is rendered twice: alone, and as the umbrella delivers it
      (hack/umbrella_spec.py), because the URL with a generated password is written by another template.
 
+  4. with `manifests.network_policy: true` the chart renders, with a NetworkPolicy in it.
+
 --self-test breaks a copy of one chart for each rule and expects the fault to be found.
 
 Fails when PyYAML or helm is missing, when a chart does not render, and when a rule found nothing to check.
@@ -141,6 +143,20 @@ def tls(name, chart, spec):
     return n, bad, False
 
 
+def netpol(name, chart, spec):
+    """(1 if the chart has the switch, faults) of rule 4."""
+    values = yaml.safe_load(open(os.path.join(chart, "values.yaml"))) or {}
+    if "network_policy" not in (values.get("manifests") or {}):
+        return 0, []
+    base = merged(spec, gate_values.values_for(name, ROOT))
+    out, err = render(chart, merged(base, {"manifests": {"network_policy": True}}))
+    if out is None:
+        return 1, ["does not render with manifests.network_policy: %s" % err[:300]]
+    if not any(isinstance(d, dict) and d.get("kind") == "NetworkPolicy" for d in yaml.safe_load_all(out)):
+        return 1, ["manifests.network_policy renders no NetworkPolicy"]
+    return 1, []
+
+
 def self_test(specs):
     """Breaks a copy of glance, one place per rule."""
     fails = []
@@ -150,6 +166,8 @@ def self_test(specs):
         ("a switch no template reads", "values.yaml", "\nmanifests:\n", "\nmanifests:\n  gate_nobody_reads: false\n", lambda c: switches(c)[1]),
         ("statistics for everybody", "values.yaml", "stats: 127.0.0.1:1717", "stats: 0.0.0.0:1717", lambda c: uwsgi(c)[1]),
         ("one thread", "values.yaml", "      threads: 16\n", "      threads: 1\n", lambda c: uwsgi(c)[1]),
+        ("a network policy from a helper that does not exist", "templates/network_policy.yaml",
+         "manifests.kubernetes_network_policy", "manifests.network_policy_list", lambda c: netpol("glance", c, specs["glance"])[1]),
         ("a URL without TLS", "templates/secret-etc.yaml", "&ssl_ca=", "&gate=", lambda c: tls("glance", c, specs["glance"])[1]),
     ]
     for what, rel, old, new, check in plants:
@@ -190,7 +208,7 @@ def main():
             print("FAIL: " + f)
         print("OK: every planted fault was found" if not fails else "%d fault(s) not found" % len(fails))
         return 1 if fails else 0
-    fails, n1, n2, n3, refused = [], 0, 0, 0, []
+    fails, n1, n2, n3, n4, refused = [], 0, 0, 0, 0, []
     bp = os.path.join(ROOT, "blueprints")
     names = sorted(d for d in os.listdir(bp) if os.path.isfile(os.path.join(bp, d, "chart", "values.yaml")) and d not in OTHER)
     for name in names:
@@ -202,16 +220,18 @@ def main():
         k, last, no = tls(name, chart, specs.get(name) or {})
         n3 += k
         refused += [name] if no else []
-        fails += ["%s: %s" % (name, b) for b in bad + more + last]
-    for n, what in ((n1, "switches"), (n2, "uWSGI sections"), (n3, "database URLs")):
+        p, policy = netpol(name, chart, specs.get(name) or {})
+        n4 += p
+        fails += ["%s: %s" % (name, b) for b in bad + more + last + policy]
+    for n, what in ((n1, "switches"), (n2, "uWSGI sections"), (n3, "database URLs"), (n4, "network policy switches")):
         if not n:
             fails.append("no %s found: nothing was checked" % what)
     for f in fails:
         print("FAIL: " + f)
     if fails:
         return 1
-    print("OK: %d charts: %d switches, %d uWSGI sections, %d database URLs with TLS; tls.oslo_db refused by: %s"
-          % (len(names), n1, n2, n3, ", ".join(refused) or "none"))
+    print("OK: %d charts: %d switches, %d uWSGI sections, %d database URLs with TLS, %d network policies; tls.oslo_db refused by: %s"
+          % (len(names), n1, n2, n3, n4, ", ".join(refused) or "none"))
     return 0
 
 

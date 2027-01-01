@@ -1,0 +1,9 @@
+---
+type: Log
+title: cinder-backup reads the projected ceph.conf; Trove's network policy renders
+description: Log entry, rendered into docs/log.md by hack/render-log.py.
+---
+- **Backups with a Ceph storage backend:** with `storage.backend` `ceph-rook` or `ceph-external`, `cinder-backup` now mounts the
+  Secret `cinder-ceph-etc`, as `cinder-volume` does. Before, its pod waited for a ConfigMap `ceph-etc` that nothing writes.
+- **Trove:** `manifests.network_policy` renders now, with the same template as the other charts. As delivered, the policy
+  allows everything; the rules are in `network_policy.trove`.

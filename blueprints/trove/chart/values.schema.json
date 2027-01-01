@@ -228,6 +228,12 @@
       "title": "release_group",
       "description": "The chart's `release_group` value."
     },
+    "network_policy": {
+      "type": "object",
+      "title": "network_policy",
+      "description": "Deep-merged into the chart's `network_policy` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
     "jobs": {
       "type": "object",
       "title": "jobs",
