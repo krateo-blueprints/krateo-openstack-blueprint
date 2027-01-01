@@ -1486,6 +1486,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.horizon.extra_panels` | platform |
 | `conf.horizon.local_settings.config.pwd_validator_help_text` | platform |
 | `conf.horizon.local_settings.template` | platform |
+| `conf.horizon.local_settings_d` | platform |
 | `conf.horizon.security` | platform |
 | `conf.hypervisor.host_interface` | platform |
 | `conf.hypervisor.host_network_cidr` | platform |

@@ -66,6 +66,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "volume.use_local_path_for_single_pod_cluster.enabled"
   ],
   "orderSet": [
+    "conf.horizon.local_settings_d",
     "pod.security_context",
     "pod.mounts",
     "pod.useHostNetwork",

@@ -1051,6 +1051,10 @@ try:
     rc, _, err = helm(um, {"componentValues": {"keystone": {"conf": {"keystone_api_uwsgi": {"uwsgi": {"processes": 2}}}}}})
     check("7 the umbrella refuses spec.componentValues.keystone.conf.keystone_api_uwsgi",
           rc != 0 and "[conf.keystone_api_uwsgi]" in err, err[-400:])
+    rc, _, err = helm(um, {"componentValues": {"horizon": {"conf": {"horizon": {"local_settings_d": {"_99_x": "DEBUG = False"}}}}}})
+    check("7 the umbrella refuses spec.componentValues.horizon.conf.horizon.local_settings_d",
+          rc != 0 and "[conf.horizon.local_settings_d]" in err, err[-400:])
+    check("7 componentFields lists conf.horizon.local_settings_d", "conf.horizon.local_settings_d" in hand)
     # null, "" and [] count as set in an order, at the end of a field and above it; {} passes.
     for empty in (None, "", []):
         rc, _, err = helm(um, {"componentValues": {"keystone": {"pod": {"security_context": empty}}}})

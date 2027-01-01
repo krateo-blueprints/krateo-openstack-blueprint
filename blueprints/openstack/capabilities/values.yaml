@@ -288,6 +288,7 @@ privilegedFields:
     - conf.wsgi_placement
     - conf.wsgi_script
     - conf.horizon.apache
+    - conf.horizon.local_settings_d
     - conf.horizon.security
     - conf.horizon.local_settings.template
     - conf.database.my
