@@ -32,7 +32,7 @@ images:
     # The schema this chart applies is read OUT OF THIS IMAGE at
     # /usr/local/share/doc/pdns/schema.mysql.sql rather than transcribed into the chart, so the
     # DDL and the server that reads the database always come from the same build.
-    powerdns: docker.io/powerdns/pdns-auth-49:4.9.21
+    powerdns: docker.io/powerdns/pdns-auth-51:5.1.8
     # The powerdns image ships NO mysql client (measured), and the mariadb image's client is
     # named `mariadb` -- there is no `mysql` binary in it at all. Both facts are load-bearing
     # for db_sync below.
