@@ -30,6 +30,9 @@ skyline-nginx-generator ${GENERATOR_ARGS}
 sed -i 's/^worker_processes .*;/worker_processes {{ $workers }};/' /etc/nginx/nginx.conf
 
 {{- if .Values.conf.nginx.default_language }}
+{{- if not (regexMatch "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$" (.Values.conf.nginx.default_language | toString)) }}
+{{- fail "conf.nginx.default_language takes a language code such as en or zh-hans" }}
+{{- end }}
 # Set default language via cookie so the SPA doesn't fall back to Chinese.
 # The skyline-console JS checks: localStorage -> URL -> cookie -> navigator.language,
 # and defaults to zh-cn if none match exactly. Chrome's navigator.language returns

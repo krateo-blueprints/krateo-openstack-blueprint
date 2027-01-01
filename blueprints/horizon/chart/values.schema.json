@@ -240,6 +240,28 @@
                       "type": "string",
                       "title": "Session engine",
                       "description": "Django session engine. django.contrib.sessions.backends.db (the default) keeps sessions in Horizon's MariaDB, which the back-channel logout receiver requires. Changing it logs every Horizon user out once."
+                    },
+                    "default_service_regions": {
+                      "type": "array",
+                      "title": "Default service regions",
+                      "description": "The region Horizon opens a service in. Each entry names a service (its catalog type, or '*') and a region.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string",
+                            "title": "Service"
+                          },
+                          "region": {
+                            "type": "string",
+                            "title": "Region"
+                          }
+                        },
+                        "required": [
+                          "service",
+                          "region"
+                        ]
+                      }
                     }
                   },
                   "x-kubernetes-preserve-unknown-fields": true

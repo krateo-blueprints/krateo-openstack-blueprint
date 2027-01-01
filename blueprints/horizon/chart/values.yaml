@@ -167,7 +167,8 @@ conf:
           # default (True) takes the address from the browser's Referer header, so a sign-in depends on what the browser sends.
           WEBSSO_USE_HTTP_REFERER: false
         secure_proxy_ssl_header: false
-        # The request header that holds the client's address.
+        # The request header that holds the client's address. A visitor can put any text in front of it unless the proxy
+        # overwrites the header. Use it for logs only.
         secure_proxy_addr_header: HTTP_X_FORWARDED_FOR
         session_cookie_httponly: 'False'
         session_cookie_secure: 'False'
@@ -378,7 +379,7 @@ conf:
 
         DEFAULT_SERVICE_REGIONS = {
           {{- range $i, $service_region := .Values.conf.horizon.local_settings.config.default_service_regions }}
-            {{ $service_region.service | toString | toJson }}: {{ $service_region.region | toString | toJson }},
+            {{ required "default_service_regions[].service is required" $service_region.service | toString | toJson }}: {{ required "default_service_regions[].region is required" $service_region.region | toString | toJson }},
           {{- end }}
         }
 

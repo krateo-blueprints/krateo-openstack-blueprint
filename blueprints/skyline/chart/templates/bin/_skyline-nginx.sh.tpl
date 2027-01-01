@@ -17,9 +17,11 @@ limitations under the License.
 set -e
 
 # nginx with the configuration the other containers of this pod write to /etc/nginx/.skyline (Krateo blueprint addition):
-# api-init before the start, catalog-refresh whenever Keystone's catalog changed. nginx reloads without dropping a request.
+# api-init before the start, catalog-refresh whenever Keystone's catalog changed. A reload lets open requests finish.
+# The last configuration nginx accepted is kept in /tmp, for a start while the shared file is one it refuses.
 SOURCE=/etc/nginx/.skyline/nginx.conf
 TARGET=/etc/nginx/nginx.conf
+GOOD=/tmp/nginx.conf.good
 
 follow () {
   while sleep 5; do
@@ -28,8 +30,10 @@ follow () {
     cp "${SOURCE}" "${TARGET}.next" || continue
     if nginx -t -q -c "${TARGET}.next"; then
       mv "${TARGET}.next" "${TARGET}"
+      cp "${TARGET}" "${GOOD}"
       echo "skyline-nginx: the catalog changed, nginx reloads"
-      nginx -s reload || echo "skyline-nginx: the reload failed"
+      # Without the target the next pass takes the file again, and reloads again.
+      nginx -s reload || { echo "skyline-nginx: the reload failed, next try in 5 s"; rm -f "${TARGET}"; }
     else
       mv "${TARGET}.next" "${TARGET}.refused"
       echo "skyline-nginx: nginx refuses the new configuration and keeps the old one"
@@ -38,5 +42,11 @@ follow () {
 }
 
 cp "${SOURCE}" "${TARGET}"
+if nginx -t -q -c "${TARGET}"; then
+  cp "${TARGET}" "${GOOD}"
+elif [ -s "${GOOD}" ]; then
+  echo "skyline-nginx: the new configuration is refused, starting with the last good one"
+  cp "${GOOD}" "${TARGET}"
+fi
 follow &
 exec nginx -g 'daemon off;'

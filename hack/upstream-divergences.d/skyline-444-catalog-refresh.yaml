@@ -18,3 +18,9 @@ assertions:
     present: skyline-catalog-refresh.sh
     why: >-
       The script itself.
+  - file: values.yaml
+    present: "def post_worker_init"
+    why: >-
+      In conf.gunicorn. The API keeps one Keystone session per worker and reads the catalog from its token, which lives for
+      hours. Without this, a service that registers after the first request stays unknown to the API until the token
+      expires.

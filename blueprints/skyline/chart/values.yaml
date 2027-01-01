@@ -326,6 +326,24 @@ conf:
     disable_redirect_access_to_syslog = True
     access_logfile = "-"
     error_logfile = "-"
+    # Skyline keeps one Keystone session per worker and reads the catalog from its token, which lives for hours. A new token
+    # every minute brings the services that registered since. The old one stays in use when Keystone does not answer.
+    # An order that sets conf.gunicorn replaces this whole file, this part included.
+    def post_worker_init(worker):
+        import threading
+        import time
+
+        def renew():
+            from skyline_apiserver.client import utils
+            while True:
+                time.sleep(60)
+                try:
+                    s = utils.SESSION
+                    if s is not None:
+                        s.auth.auth_ref = s.auth.get_auth_ref(s)
+                except Exception as e:
+                    worker.log.warning("the catalog could not be read again: %s", type(e).__name__)
+        threading.Thread(target=renew, daemon=True).start()
   # RBAC rules of an OpenStack service for the console, by the service's name: policy.nova holds a map of rule to value.
   # Each becomes /etc/skyline/policy/<name>_policy.yaml.
   policy: {}

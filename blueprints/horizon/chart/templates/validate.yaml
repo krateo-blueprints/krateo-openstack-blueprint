@@ -30,5 +30,5 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 
 {{- if .Values.manifests.certificates }}
-{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and secrets.tls.ca for the CA certificate Horizon trusts, and remove manifests.certificates." }}
+{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and secrets.tls.ca for the CA certificate Horizon trusts, set conf.horizon.local_settings.config.ssl_no_verify to false (without that the certificate is not verified), and remove manifests.certificates." }}
 {{- end }}
