@@ -344,6 +344,28 @@ conf:
                 except Exception as e:
                     worker.log.warning("the catalog could not be read again: %s", type(e).__name__)
         threading.Thread(target=renew, daemon=True).start()
+
+        # Every sign-in asks Neutron for its extensions. Without a network service in the catalog, upstream refuses the
+        # right password (401, "Endpoint not found"). Then there are no extensions, and the sign-in goes on. Nothing else
+        # changes: any other question to Neutron fails as before, and so does a Neutron that is in the catalog but away.
+        from skyline_apiserver.client import utils
+        upstream = utils.neutron_client
+
+        class NoNetwork:
+            def list_extensions(self):
+                return {"extensions": []}
+
+            def __getattr__(self, name):
+                raise ValueError("Endpoint not found")
+
+        def neutron_client(*args, **kwargs):
+            try:
+                return upstream(*args, **kwargs)
+            except ValueError as e:
+                if str(e) != "Endpoint not found":
+                    raise
+                return NoNetwork()
+        utils.neutron_client = neutron_client
   # RBAC rules of an OpenStack service for the console, by the service's name: policy.nova holds a map of rule to value.
   # Each becomes /etc/skyline/policy/<name>_policy.yaml.
   policy: {}

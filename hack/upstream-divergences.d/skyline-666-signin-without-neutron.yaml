@@ -1,0 +1,10 @@
+component: skyline
+issue: 666
+reason: >-
+  At every sign-in Skyline's API asks Neutron for its extensions, and answers 401 to the right password when Keystone's
+  catalog has no network service. A platform without Neutron, or one whose Neutron still installs, could not be signed in to.
+assertions:
+  - file: values.yaml
+    present: "utils.neutron_client = neutron_client"
+    why: >-
+      In conf.gunicorn. Without it, nobody signs in to Skyline while the catalog has no network service.
