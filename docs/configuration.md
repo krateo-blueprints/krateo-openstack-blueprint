@@ -285,7 +285,8 @@ Common shapes across components:
 - `images.pull_policy` — `Always` \| `IfNotPresent` (default) \| `Never`.
 - `pod.replicas.<service>` — integer 1..5 (default 1) for each service of that component
   (e.g. `keystone.pod.replicas.api`, `heat.pod.replicas.{api,cfn,engine}`,
-  `designate.pod.replicas.{api,central,mdns,producer,sink,worker}`).
+  `designate.pod.replicas.{api,central,mdns,producer,sink,worker}`). Always 1: `cinder.pod.replicas.volume`,
+  `cinder.pod.replicas.backup` and `manila.pod.replicas.share`, whose pods would share one fixed host name.
 
 Notable per-component fields:
 

@@ -638,6 +638,13 @@ for _cid, _u in MQUSER_BY_ITEM.items():
         "variants": lambda chart: [v for v in [all_workloads(chart)] if v] + MQ_VARIANTS.get(chart, []),
     }
 
+# manila with one StatefulSet per share backend writes a COPY of its configuration to manila-etc. Upstream takes the copy
+# before the passwords are removed, so every credential in manila.conf is rendered in that mode too.
+_MANILA_SPLIT = {"pod": {"split_share_backends": True}}
+IDUSER_VARIANTS[("manila", "manila")] = _MANILA_SPLIT
+MQ_VARIANTS["manila"] = [_MANILA_SPLIT]
+RULES["memcache-manila"]["variants"] = lambda chart: [_MANILA_SPLIT]
+
 
 def no_guest_user(tmp):
     """10. Run the rabbitmq chart's own rendered definitions script and require exactly the administrator."""

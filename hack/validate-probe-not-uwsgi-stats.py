@@ -30,9 +30,9 @@ Renders every chart and inspects the probes as the kubelet would receive them, r
 grepping templates, because the port can arrive from values, from a template default or from a
 named container port, and only the rendered object settles which.
 
-One probe may read them: glance-api's liveness (CONDITIONAL below), from inside the container. It takes "every thread is busy"
-from the stats and otherwise still needs an answer from a worker, so it can say no. hack/validate-glance-uploads.py runs that
-script and fails when the stats alone satisfy it.
+Two probes may read them: the liveness of glance-api and of cinder-api (CONDITIONAL below), from inside the container. They take
+"every thread is busy" from the stats and otherwise still need an answer from a worker, so they can say no.
+hack/validate-glance-uploads.py and hack/validate-cinder-runtime.py run the scripts and fail when the stats alone satisfy them.
 
 Refuses to pass on zero input. Four gates in this repo printed "SKIP: PyYAML unavailable" and
 exited 0 for weeks (#120), so every case where this gate would measure nothing -- no charts, no
@@ -55,7 +55,7 @@ TOOLKIT = ROOT / "charts/helm-toolkit"
 # so that a chart becoming unrenderable is a measurement failure and not a silent skip.
 SKIP_RENDER = {"openstack"}
 # (chart, container, probe) that reads the stats in an exec command, next to a request that a worker must answer.
-CONDITIONAL = {("glance", "glance-api", "livenessProbe")}
+CONDITIONAL = {("glance", "glance-api", "livenessProbe"), ("cinder", "cinder-api", "livenessProbe")}
 PROBES = ("livenessProbe", "readinessProbe", "startupProbe")
 WORKLOADS = ("Deployment", "StatefulSet", "DaemonSet", "Job", "CronJob", "Pod")
 # `stats = 0.0.0.0:1717` in a rendered ini, or `stats: 0.0.0.0:1717` in values. uwsgi spells the
