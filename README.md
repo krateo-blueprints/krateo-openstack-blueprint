@@ -54,7 +54,7 @@ Composition CRD.
 # Every component chart pins its pods to a node label, and nothing in the charts creates those
 # labels. It is NOT one label: how many you need depends on which components you select.
 #
-#   openstack-control-plane=enabled   34 of the 36 charts -- every API, database, queue,
+#   openstack-control-plane=enabled   33 of the 35 charts -- every API, database, queue,
 #                                     scheduler and conductor. BOTH profiles need it.
 #   openstack-compute-node=enabled    the hypervisor: nova-compute, libvirt, plus
 #                                     ceilometer-compute and cyborg-agent.   | profile: full
@@ -1125,8 +1125,11 @@ included; DaemonSets count once per node they run on):
 | profile | control-plane pods | control-plane requests | DaemonSets, per node |
 |---|---|---|---|
 | `identity` (5 components) | 8 | 0.9 CPU, 2.2 GiB | none |
-| `full-strict` (31) | 87 | 9.3 CPU, 14.0 GiB | 1.3 CPU, 1.9 GiB |
-| `full` (36) | 106 | 11.4 CPU, 17.2 GiB | 1.8 CPU, 2.9 GiB |
+| `full-strict` (30) | 87 | 9.3 CPU, 14.0 GiB | 1.3 CPU, 1.9 GiB |
+| `full` (35) | 106 | 11.4 CPU, 17.2 GiB | 1.8 CPU, 2.9 GiB |
+
+The pods and requests in this table were summed from 0.3.x charts, when Magnum was still selected, and have not been
+summed again.
 
 So `full-strict` on three nodes requests about 13 CPU and 20 GiB, before the cluster's own system pods. During a
 rollout each rolling Deployment adds one surge pod, and each hook Job requests 0.1 CPU and 128 MiB while it runs.

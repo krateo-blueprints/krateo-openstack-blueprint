@@ -24,7 +24,7 @@ Renders nothing.
 {{- end }}
 {{- if $tls.oslo_messaging }}
 {{- if not $conf }}
-{{- fail (printf "%s: tls.oslo_messaging protects nothing here, because this service sends no messages. Remove it." $service) }}
+{{- fail (printf "%s: tls.oslo_messaging is not supported here: this service sends no messages, or its chart cannot give its programs a certificate for RabbitMQ. Remove it." $service) }}
 {{- end }}
 {{- $https := ((($envAll.Values.endpoints).oslo_messaging).port).https | default dict -}}
 {{- if and ($envAll.Values.manifests | default dict).secret_rabbitmq (not (or $https.internal $https.default)) }}

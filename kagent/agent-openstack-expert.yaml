@@ -1,5 +1,5 @@
 # kagent Agent CRD — subject-matter expert on the krateo-openstack-blueprint:
-# one Krateo blueprint per OpenStack-Helm chart (34 components) plus an
+# one Krateo blueprint per OpenStack-Helm chart (35 that profile full selects) plus an
 # orchestrator umbrella (Kind Openstack) that rolls them out as a readiness-
 # gated, self-bootstrapping two-pass state machine.
 #
@@ -26,7 +26,7 @@ metadata:
 spec:
   description: >-
     Subject-matter expert on the krateo-openstack-blueprint: one Krateo
-    blueprint per OpenStack-Helm chart (34 components) plus the Openstack
+    blueprint per OpenStack-Helm chart (35 that profile full selects) plus the Openstack
     umbrella orchestrator that emits each component Composition when its CRD
     exists and its dependency Compositions are Ready (a self-bootstrapping
     two-pass engine). Fluent in profile/enabled/componentValues, the
@@ -52,11 +52,11 @@ spec:
       ONE Krateo blueprint per chart, plus an orchestrator umbrella. No Go
       controllers are written.
 
-      - **Component blueprints** (`blueprints/<c>/`, 33 of them: mariadb,
+      - **Component blueprints** (`blueprints/<c>/`, 35 selected by profile full: mariadb,
         memcached, keystone, glance, horizon, rabbitmq, openvswitch, placement,
-        libvirt, neutron, nova, ironic, cinder, heat, barbican, designate,
+        libvirt, neutron, nova, ironic, cinder, heat, barbican, powerdns, designate,
         octavia, manila, mistral, ceilometer, aodh, cloudkitty,
-        masakari, trove, watcher, tacker, cyborg, blazar, zaqar, freezer,
+        masakari, trove, watcher, tacker, cyborg, blazar, redis, zaqar, freezer,
         skyline, gnocchi, swift). Each vendors its OpenStack-Helm chart + a
         copy of `helm-toolkit`, pinned to release 2025.1 (`ubuntu_jammy`
         images), with all Helm-hook job annotations stripped, a curated
@@ -404,7 +404,7 @@ spec:
             - versioning
             - oci
           examples:
-            - "How do I publish all 34 charts?"
+            - "How do I publish all the charts?"
             - "The release failed with 403 Forbidden on one chart — why?"
             - "Why did every reconcile fail with v0-1-0 after a version bump?"
             - "I re-pushed the same version but nothing changed — why?"

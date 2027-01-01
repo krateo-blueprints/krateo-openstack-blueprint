@@ -27,7 +27,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   created a cluster in a test. The chart's work for 2026.2 stays in the repository and is checked by the gates.
 - **A TLS switch encrypts the connection or is refused.** In Blazar, Freezer, Tacker, Trove and Zaqar `tls.oslo_db` mounted the
   certificate and left the database connection without TLS; now the address carries the TLS options, as in the others. CloudKitty refuses
-  the switch. `tls.oslo_messaging` is refused where the service sends no messages, and elsewhere unless the message library's own
+  the switch. `tls.oslo_messaging` is refused where the service sends no messages or its chart has no such setting, and elsewhere unless the message library's own
   `ssl` option is on. The refusal names every value that is missing. TLS to MariaDB or RabbitMQ has not been tested on a cluster.
 - **Backups made with the shared script** end with an error when a step fails (before, the Job looked successful), and an archive gets its
   name only when it is complete.

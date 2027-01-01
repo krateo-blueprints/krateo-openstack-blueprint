@@ -107,6 +107,8 @@ fi
 
 kept=""
 if [ "${LOCKED}" = yes ]; then
+  # What a killed run left half written: it can fill the volume and then stop every later run before it writes anything.
+  rm -f -- "${ARCHIVE_PATH}"/*.partial
   if [ -f "${KNOWN}" ]; then
     for archive in $(archives | LC_ALL=C sort -r); do
       if [ -f "${archive}.passed" ] || grep -qxF -- "${archive}" "${KNOWN}"; then
