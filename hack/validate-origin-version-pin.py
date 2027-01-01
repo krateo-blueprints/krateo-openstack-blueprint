@@ -235,7 +235,8 @@ helpers_code = strip_comments(helpers_text)
 # ---------------------------------------------------------------------------
 CALL_SITE = re.compile(
     r"^\s*apiVersion:\s*\{\{\s*include\s+\"(?P<helper>osh\.[A-Za-z]+)\"\s*"
-    r"\(list\s+(?P<args>[^)]*(?:\([^)]*\)[^)]*)*)\)\s*\}\}\s*$",
+    # any text in which each ")" closes an earlier "(", written so that it splits in one way only
+    r"\(list\s+(?P<args>(?:[^()]*\([^)]*\))*[^)]*)\)\s*\}\}\s*$",
     re.M,
 )
 call_sites = CALL_SITE.findall(comp_code)
