@@ -184,6 +184,7 @@ when the next console opens.
 The platform changes the time, or switches the closing off, in the `Openstack` object:
 
 ```yaml
+# only the platform may set this, where openstack-capabilities is installed
 spec:
   componentValues:
     nova:
