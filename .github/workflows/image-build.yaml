@@ -10,6 +10,7 @@ on:
     paths:
       - hack/image-build.yaml
       - hack/image-build.py
+      - hack/scan-image-build.py
       - .github/workflows/image-build.yaml
   push:
     branches:
@@ -17,6 +18,7 @@ on:
     paths:
       - hack/image-build.yaml
       - hack/image-build.py
+      - hack/scan-image-build.py
       - .github/workflows/image-build.yaml
   workflow_dispatch:
 
@@ -49,6 +51,9 @@ jobs:
 
       - name: Build and verify each image, publishing nothing
         run: python3 hack/image-build.py . --build
+
+      - name: Scan each image that was built, beside the ones it replaces
+        run: python3 hack/scan-image-build.py .
 
   publish:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
