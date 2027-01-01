@@ -31,3 +31,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 
 {{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
 {{- dict "envAll" . "service" "blazar" | include "helm-toolkit.utils.require_tls_values" }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "blazar" | include "helm-toolkit.utils.require_test_password" }}

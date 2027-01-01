@@ -1,0 +1,8 @@
+# openstack-helm b664a483f moved switches, started the APIs under uWSGI and mounted certificates without using them for the database
+# URL in six charts. Each of these renders without complaint and leaves the person who set the switch with nothing.
+name: "Every switch of a chart does what it says"
+job: capability-roles
+order: 498
+run: |
+  python3 hack/validate-chart-switches.py . --self-test
+  python3 hack/validate-chart-switches.py .

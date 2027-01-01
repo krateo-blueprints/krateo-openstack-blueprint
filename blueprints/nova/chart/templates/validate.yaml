@@ -67,3 +67,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- end }}
 {{- $_ := set $seen $database $endpoint }}
 {{- end }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "nova" | include "helm-toolkit.utils.require_test_password" }}

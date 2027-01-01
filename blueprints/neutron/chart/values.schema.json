@@ -84,10 +84,12 @@
           "type": "boolean"
         },
         "daemonset_bagpipe_bgp": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_bagpipe_bgp."
         },
         "daemonset_bgp_dragent": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_bgp_dragent."
         },
         "daemonset_dhcp_agent": {
           "type": "boolean"

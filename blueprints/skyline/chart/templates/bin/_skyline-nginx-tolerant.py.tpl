@@ -65,7 +65,8 @@ LOCATION = re.compile(r"location[ \t]+(?P<loc>/\S*)[ \t]*\{[^{}]*$")
 
 def tolerant(text, ns):
     # The catalog's addresses and region names are written into nginx's configuration as they are.
-    # A line break inside one of them would start a line of its own, so the file is read line by line as nginx reads it.
+    # A line break in one of them starts a line of its own: from the first API location on, only the lines upstream's
+    # template has there are accepted.
     if re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]", text):
         raise SystemExit("skyline-nginx-tolerant: a control character in the catalog: refusing")
     for line in text.splitlines():
@@ -76,6 +77,11 @@ def tolerant(text, ns):
                 s.count(";") != 1 or not s.endswith(";") or re.search(r"[{}#'\"\\]", s)):
             raise SystemExit("skyline-nginx-tolerant: an endpoint address with characters nginx would read as "
                              "configuration: refusing")
+    api = re.search(r"^[ \t]*location /api/", text, re.M)
+    for line in text[api.start():].splitlines() if api else []:
+        s = line.strip()
+        if s and s != "}" and not s.startswith("#") and not re.fullmatch(r"location \S+ \{|proxy_[a-z_]+ [^;]+;", s):
+            raise SystemExit("skyline-nginx-tolerant: a line that upstream's template does not have: refusing")
     upstreams = set(re.findall(r"^[ \t]*upstream[ \t]+(\S+)[ \t]*\{", text, re.M))
     out, pos, n = [], 0, 0
     for m in PROXY.finditer(text):
@@ -119,8 +125,8 @@ def main():
     ns = nameservers(resolv)
     if not ns:
         sys.exit("skyline-nginx-tolerant: no nameserver in %s: every endpoint location would fail, refusing" % resolv)
-    text, n = tolerant(open(conf).read(), ns)
-    open(conf, "w").write(text)
+    text, n = tolerant(open(conf, newline="").read(), ns)
+    open(conf, "w", newline="").write(text)
     print("skyline-nginx-tolerant: %d endpoint location(s) resolve per request through %s" % (n, " ".join(ns)))
 
 

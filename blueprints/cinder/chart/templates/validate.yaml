@@ -54,3 +54,6 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if gt (int64 .Values.pod.replicas.backup) 1 }}
 {{- fail (printf "pod.replicas.backup is %v, but only one cinder-backup may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), and one that starts marks the backups and restores the other is working on as failed. Set pod.replicas.backup to 1." .Values.pod.replicas.backup) }}
 {{- end }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "cinder" | include "helm-toolkit.utils.require_test_password" }}

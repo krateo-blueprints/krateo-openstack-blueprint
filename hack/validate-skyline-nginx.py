@@ -138,7 +138,7 @@ def run_script(script, tmp, conf_text, resolv_text):
     sp = os.path.join(tmp, "skyline-nginx-tolerant.py")
     open(sp, "w").write(script)
     c, rv = os.path.join(tmp, "nginx.conf"), os.path.join(tmp, "resolv.conf")
-    open(c, "w").write(conf_text)
+    open(c, "w", newline="").write(conf_text)
     open(rv, "w").write(resolv_text)
     r = subprocess.run([sys.executable, sp, c, rv], capture_output=True, text=True)
     return r.returncode, open(c).read(), (r.stdout + r.stderr).strip()
@@ -166,6 +166,10 @@ def check_rewrite(script, tmp, base, fails, label=""):
     bad = re.sub(r"proxy_pass http://127\.0\.0\.1:\d+/v2\.1/;", "proxy_pass http://a/; return 200; #;", base)
     if bad == base or run_script(script, tmp, bad, "nameserver 10.96.0.10\n")[0] == 0:
         fails.append("2%s: an endpoint address that carries a directive is accepted into nginx's configuration" % label)
+    for what, c in (("a carriage return", "\r"), ("an escape character", "\x1b"), ("a line separator", "\u2028"),
+                    ("a line break and a directive", "\nreturn 200;\n#")):
+        if run_script(script, tmp, base.replace("# RegionOne echo", "# Region%sOne echo" % c), "nameserver 10.96.0.10\n")[0] == 0:
+            fails.append("2%s: a region name with %s is accepted into nginx's configuration" % (label, what))
     rc0, _, _ = run_script(script, tmp, base, "search x\n")
     if rc0 == 0:
         fails.append("2%s: a resolv.conf with no nameserver is accepted; every endpoint would fail at request time" % label)
