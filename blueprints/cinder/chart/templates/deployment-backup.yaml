@@ -16,6 +16,8 @@ limitations under the License.
 {{- $envAll := . }}
 
 {{- $internal_ceph_backend := .Values.ceph_client.internal_ceph_backend }}
+{{- $cephVolume := eq "true" (include "cinder.utils.ceph_resources_volume" .) }}
+{{- $cephBackup := eq "true" (include "cinder.utils.ceph_resources_backup" .) }}
 
 {{- $mounts_cinder_backup := .Values.pod.mounts.cinder_backup.cinder_backup }}
 {{- $mounts_cinder_backup_init := .Values.pod.mounts.cinder_backup.init_container }}
@@ -52,10 +54,9 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
         secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "cinder_backup" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "cinder-backup" "containerNames" (list "cinder-backup" "ceph-coordination-volume-perms" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "cinder_backup" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "cinder_backup" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -80,6 +81,7 @@ spec:
         {{- if (contains "cinder.backup.drivers.ceph" .Values.conf.cinder.DEFAULT.backup_driver) }}
         - name: ceph-backup-keyring-placement
 {{ tuple $envAll "cinder_backup" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.backup | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "cinder_backup" "container" "ceph_backup_keyring_placement" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
             - /tmp/ceph-keyring.sh
@@ -140,6 +142,7 @@ spec:
         {{- if (contains "cinder.backup.drivers.posix" .Values.conf.cinder.DEFAULT.backup_driver) }}
         - name: ceph-backup-volume-perms
 {{ tuple $envAll "cinder_backup" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.backup | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "cinder_backup" "container" "ceph_backup_volume_perms" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
             - chown
@@ -179,6 +182,10 @@ spec:
           terminationMessagePath: /var/log/termination-log
           volumeMounts:
             - name: cinder-bin
+              mountPath: /tmp/cinder-backup.sh
+              subPath: cinder-backup.sh
+              readOnly: true
+            - name: cinder-bin
               mountPath: /tmp/worker-health-probe.py
               subPath: worker-health-probe.py
               readOnly: true
@@ -188,10 +195,6 @@ spec:
               mountPath: {{ .Values.conf.cinder.oslo_concurrency.lock_path }}
             - name: cinder-tmp
               mountPath: /var/lib/cinder/tmp
-            - name: cinder-bin
-              mountPath: /tmp/cinder-backup.sh
-              subPath: cinder-backup.sh
-              readOnly: true
             - name: cinder-etc
               mountPath: /etc/cinder/cinder.conf
               subPath: cinder.conf
@@ -278,10 +281,16 @@ spec:
               mountPath: /etc/cinder/rootwrap.conf
               subPath: rootwrap.conf
               readOnly: true
+            {{- range $key, $value := $envAll.Values.conf.rootwrap_filters }}
+            {{- if ( has "backup" $value.pods ) }}
+            {{- $filePrefix := replace "_" "-"  $key }}
+            {{- $rootwrapFile := printf "/etc/cinder/rootwrap.d/%s.filters" $filePrefix }}
             - name: cinder-etc
-              mountPath: /etc/cinder/rootwrap.d/volume.filters
-              subPath: volume.filters
+              mountPath: {{ $rootwrapFile }}
+              subPath: {{ base $rootwrapFile }}
               readOnly: true
+            {{- end }}
+            {{- end }}
             {{- if .Values.conf.enable_iscsi }}
             - name: host-rootfs
               mountPath: /mnt/host-rootfs
@@ -302,8 +311,8 @@ spec:
               mountPath: /usr/local/sbin/iscsiadm
               subPath: iscsiadm
             {{- end }}
-{{- dict "enabled" $envAll.Values.tls.oslo_db "name" $envAll.Values.secrets.tls.oslo_db.cinder.internal "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- dict "enabled" $envAll.Values.tls.oslo_messaging "name" "client-certs" "path" "/etc/rabbitmq/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_cinder_backup.volumeMounts }}{{ toYaml $mounts_cinder_backup.volumeMounts | indent 12 }}{{ end }}
       volumes:
         - name: pod-tmp
@@ -351,12 +360,30 @@ spec:
         {{- if (contains "cinder.backup.drivers.ceph" .Values.conf.cinder.DEFAULT.backup_driver) }}
         - name: ceph-backup-keyring
           secret:
+{{- if $cephBackup }}
+            {{- /* The key of the backup CephClient in ceph-resources.yaml,
+            under the file name the mounts above already read. */}}
+            secretName: rook-ceph-client-{{ .Values.conf.cinder.DEFAULT.backup_ceph_user }}
+            items:
+              - key: userKey
+                path: key
+{{- else }}
             secretName: {{ .Values.secrets.rbd.backup | quote }}
+{{- end }}
         {{ end }}
         {{- if eq "true" (include "cinder.utils.has_ceph_backend" $envAll) }}
         - name: ceph-keyring
           secret:
+{{- if $cephVolume }}
+            {{- /* The key of the CephClient in ceph-resources.yaml, under the
+            file name the mounts above already read. */}}
+            secretName: rook-ceph-client-{{ (index .Values.conf.backends $internal_ceph_backend).rbd_user }}
+            items:
+              - key: userKey
+                path: key
+{{- else }}
             secretName: {{ .Values.secrets.rbd.volume | quote }}
+{{- end }}
         {{- if and .Values.ceph_client.enable_external_ceph_backend .Values.ceph_client.external_ceph.rbd_user }}
         - name: external-ceph-keyring
           secret:
@@ -393,7 +420,6 @@ spec:
         - name: usrlocalsbin
           emptyDir: {}
         {{- end }}
-{{- dict "enabled" $envAll.Values.tls.oslo_db "name" $envAll.Values.secrets.tls.oslo_db.cinder.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $envAll.Values.endpoints.oslo_messaging.auth.admin.secret.tls.internal | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- dict "enabled" (or $envAll.Values.tls.oslo_db $envAll.Values.tls.oslo_messaging) "name" "client-certs" "secretName" $envAll.Values.secrets.tls.client.cinder | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_cinder_backup.volumes }}{{ toYaml $mounts_cinder_backup.volumes | indent 8 }}{{ end }}
 {{- end }}

@@ -1,5 +1,25 @@
 chart: blueprints/cinder/chart
 upstream: cinder
-commit: a2a3439686403496cc8392914ef4e11db44bce06
-date: "2026-06-10"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      They wait for User and Endpoint objects of upstream's identity controller, which is not vendored: the pods would never
+      start. The waits for the ks jobs stay.
+  - path: "conf.cinder_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.cinder_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: >-
+      With one thread a request that waits for cinder-volume holds up every other request and the probes. No harakiri: it ends
+      the whole worker, and such a wait may last as long as the RPC timeout.
+  - path: "pod.probes.api.cinder-api.liveness.port"
+    take: absent
+    why: Liveness asks a worker (hack/upstream-divergences.d/cinder-110-deployment-api.yaml).
+  - path: "pod.probes.api.cinder-api.liveness.params.timeoutSeconds"
+    value: 5
+    why: The answer shares a worker with up to three other requests.

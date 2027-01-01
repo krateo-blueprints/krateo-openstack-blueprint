@@ -1,0 +1,9 @@
+component: cinder
+issue: 110
+reason: >-
+  Upstream points cinder-api's liveness at uwsgi's stats port, which the master answers with every worker hung. Here both
+  probes ask /healthcheck, and threads keep one slow request from holding up the answer.
+assertions:
+  - file: templates/deployment-api.yaml
+    absent: '"liveness" "port"'
+    why: Upstream's switch to the stats port.
