@@ -1,31 +1,8 @@
-# Copyright 2019 Samsung Electronics Co., Ltd.
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for octavia.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
 
 labels:
   api:
     node_selector_key: openstack-control-plane
-    node_selector_value: enabled
-  driver_agent:
-    node_selector_key: openstack-network-node
     node_selector_value: enabled
   worker:
     node_selector_key: openstack-network-node
@@ -43,31 +20,24 @@ labels:
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    octavia_db_sync: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    octavia_db_sync: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    octavia_api: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    octavia_driver_agent: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    octavia_worker: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    octavia_worker_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    octavia_housekeeping: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    octavia_health_manager: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
-    octavia_health_manager_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    octavia_api: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    octavia_driver_agent: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    octavia_worker: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    octavia_worker_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    octavia_housekeeping: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    octavia_health_manager: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
+    octavia_health_manager_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     openvswitch_vswitchd: quay.io/airshipit/openvswitch:ubuntu_noble-20261228
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 bootstrap:
   enabled: true
   ks_user: admin
@@ -80,175 +50,138 @@ bootstrap:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30826
 
+    target_port: null
+  health_manager:
+    interface_mtu: null
+  worker:
+    interface_mtu: null
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - heat-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     # Krateo (#299): the bootstrap script creates octavia's roles in keystone (openstack role create --or-show) and
     # declared no wait; hack/validate-job-service-dependencies.py requires it.
     bootstrap:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     api:
       jobs:
-        - octavia-db-sync
-        - octavia-ks-user
-        - octavia-ks-endpoints
-        - octavia-rabbit-init
+      - octavia-db-sync
+      - octavia-ks-user
+      - octavia-ks-endpoints
+      - octavia-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: oslo_cache
-        - endpoint: internal
-          service: network
-    driver_agent:
-      jobs:
-        - octavia-db-sync
-        - octavia-ks-user
-        - octavia-ks-endpoints
-        - octavia-rabbit-init
-      services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: oslo_cache
-        - endpoint: internal
-          service: network
-        - endpoint: internal
-          service: load_balancer
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: network
     worker:
       jobs:
-        - octavia-db-sync
-        - octavia-ks-user
-        - octavia-ks-endpoints
-        - octavia-rabbit-init
+      - octavia-db-sync
+      - octavia-ks-user
+      - octavia-ks-endpoints
+      - octavia-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: oslo_cache
-        - endpoint: internal
-          service: network
-        - endpoint: internal
-          service: load_balancer
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: network
+      - endpoint: internal
+        service: load_balancer
     housekeeping:
       jobs:
-        - octavia-db-sync
-        - octavia-ks-user
-        - octavia-ks-endpoints
-        - octavia-rabbit-init
+      - octavia-db-sync
+      - octavia-ks-user
+      - octavia-ks-endpoints
+      - octavia-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: oslo_cache
-        - endpoint: internal
-          service: network
-        - endpoint: internal
-          service: load_balancer
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: network
+      - endpoint: internal
+        service: load_balancer
     health_manager:
       jobs:
-        - octavia-db-sync
-        - octavia-ks-user
-        - octavia-ks-endpoints
-        - octavia-rabbit-init
+      - octavia-db-sync
+      - octavia-ks-user
+      - octavia-ks-endpoints
+      - octavia-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: oslo_cache
-        - endpoint: internal
-          service: network
-        - endpoint: internal
-          service: load_balancer
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: oslo_cache
+      - endpoint: internal
+        service: network
+      - endpoint: internal
+        service: load_balancer
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
     db_sync:
       jobs:
-        - octavia-db-init
+      - octavia-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_db_persistence
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_db_persistence
     ks_endpoints:
       jobs:
-        - octavia-ks-service
+      - octavia-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
       - endpoint: internal
         service: oslo_messaging
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
 conf:
   octavia:
     DEFAULT:
@@ -257,8 +190,8 @@ conf:
       rpc_ping_enabled: true
       log_config_append: /etc/octavia/logging.conf
     ovn:
-      ovn_nb_connection: unix:/var/run/ovn/ovnnb_db.sock
-      ovn_sb_connection: unix:/var/run/ovn/ovnsb_db.sock
+      ovn_nb_connection: ""
+      ovn_sb_connection: ""
     api_settings:
       api_handler: queue_producer
       bind_host: 0.0.0.0
@@ -342,24 +275,24 @@ conf:
   logging:
     loggers:
       keys:
-        - root
-        - octavia
+      - root
+      - octavia
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: INFO
       handlers: stdout
     logger_octavia:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: octavia
       propagate: 0
     logger_amqp:
@@ -401,17 +334,17 @@ conf:
   rabbitmq:
     # NOTE(rk760n): adding rmq policy to mirror messages from notification queues and set expiration time for the ones
     policies:
-      - vhost: "octavia"
-        name: "ha_ttl_octavia"
-        definition:
+    - vhost: "octavia"
+      name: "ha_ttl_octavia"
+      definition:
           # mirror messges to other nodes in rmq cluster
-          ha-mode: "all"
-          ha-sync-mode: "automatic"
+        ha-mode: "all"
+        ha-sync-mode: "automatic"
           # 70s
-          message-ttl: 70000
-        priority: 0
-        apply-to: all
-        pattern: '(notifications)\.'
+        message-ttl: 70000
+      priority: 0
+      apply-to: all
+      pattern: '(notifications)\.'
   octavia_api_uwsgi:
     uwsgi:
       processes: 4
@@ -430,9 +363,17 @@ conf:
       thunder-lock: true
       worker-reload-mercy: 80
       module: "octavia.wsgi.api:application"
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. One stuck request beside healthy ones is not ended by this.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 
+      listen: 1024
+      need-app: true
 secrets:
   identity:
     admin: octavia-keystone-admin
@@ -440,10 +381,8 @@ secrets:
     test: octavia-keystone-test
   oslo_db:
     admin: octavia-db-admin
-    octavia: octavia-db-user
   oslo_db_persistence:
     admin: octavia-persistence-db-admin
-    octavia: octavia-persistence-db-user
   oslo_messaging:
     admin: octavia-rabbitmq-admin
     octavia: octavia-rabbitmq-user
@@ -461,18 +400,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -642,17 +569,52 @@ endpoints:
         default: 6379
         sentinel: 26379
 
+  fluentd:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: fluentd-logging
+    name: fluentd
+    namespace: null
+    path:
+      default: null
+    port:
+      metrics:
+        default: 24220
+      service:
+        default: 24224
+    scheme: 'http'
+  ovn_ovsdb_nb:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: ovn-ovsdb-nb
+    namespace: null
+    port:
+      ovsdb:
+        default: 6641
+    statefulset: null
+  ovn_ovsdb_sb:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: ovn-ovsdb-sb
+    namespace: null
+    port:
+      ovsdb:
+        default: 6642
+    statefulset: null
 pod:
   tolerations:
     octavia:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
-          effect: NoSchedule
+      - key: node-role.kubernetes.io/master
+        operator: Exists
+        effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
   probes:
     worker:
       default:
@@ -684,10 +646,10 @@ pod:
     api:
       octavia-api:
         liveness:
-          enabled: True
+          enabled: true
           params: {}
         readiness:
-          enabled: True
+          enabled: true
           params: {}
   security_context:
     octavia_api:
@@ -696,7 +658,7 @@ pod:
         octavia_api:
           capabilities:
             add:
-              - SYS_NICE
+            - SYS_NICE
           runAsUser: 42424
     octavia_driver_agent:
       pod: {}
@@ -704,7 +666,7 @@ pod:
         octavia_driver_agent:
           capabilities:
             add:
-              - SYS_NICE
+            - SYS_NICE
           runAsUser: 42424
     octavia_worker:
       pod: {}
@@ -713,14 +675,17 @@ pod:
           runAsUser: 0
           capabilities:
             add:
-              - NET_ADMIN
-              - NET_RAW
-              - NET_BIND_SERVICE
+            - NET_ADMIN
+            - NET_RAW
+            - NET_BIND_SERVICE
         octavia_worker:
           runAsUser: 0
           capabilities:
             add:
-              - NET_ADMIN
+            - NET_ADMIN
+        octavia_worker_get_port:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
     octavia_housekeeping:
       pod: {}
       container:
@@ -733,14 +698,17 @@ pod:
           runAsUser: 0
           capabilities:
             add:
-              - NET_ADMIN
-              - NET_RAW
-              - NET_BIND_SERVICE
+            - NET_ADMIN
+            - NET_RAW
+            - NET_BIND_SERVICE
         octavia_health_manager:
           runAsUser: 0
           capabilities:
             add:
-              - NET_ADMIN
+            - NET_ADMIN
+        octavia_health_manager_get_port:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
   affinity:
     anti:
       # Spread over zones too, when nodes carry this label (helm-toolkit, #286).
@@ -755,51 +723,48 @@ pod:
     octavia_api:
       init_container: null
       octavia_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_driver_agent:
-      init_container: null
       octavia_driver_agent:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_worker:
       init_container: null
       octavia_worker:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_housekeeping:
       init_container: null
       octavia_housekeeping:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_health_manager:
       init_container: null
       octavia_health_manager:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_bootstrap:
       init_container: null
       octavia_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     octavia_db_sync:
       init_container: null
       octavia_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/octavia/octavia.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
   etcSources:
     octavia_api: []
-    octavia_driver_agent: []
     octavia_worker: []
     octavia_housekeeping: []
     octavia_health_manager: []
     octavia_db_sync: []
   replicas:
     api: 2
-    driver_agent: 1
     housekeeping: 1
   lifecycle:
     upgrades:
@@ -815,6 +780,11 @@ pod:
           enabled: true
           min_ready_seconds: 0
           max_unavailable: 1
+        revision_history: 3
+        worker:
+          enabled: true
+          max_unavailable: 1
+          min_ready_seconds: 0
     disruption_budget:
       api:
         min_available: 1
@@ -922,12 +892,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -935,10 +899,14 @@ pod:
       limits:
         memory: 128Mi
 
+  extraContainers:
+    octavia_api: []
+  extraVolumes:
+    octavia_api: []
 network_policy:
   octavia:
     ingress:
-      - {}
+    - {}
 
 manifests:
   configmap_bin: true
@@ -946,14 +914,11 @@ manifests:
   daemonset_health_manager: true
   daemonset_worker: true
   deployment_api: true
-  deployment_driver_agent: true
   deployment_housekeeping: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_rabbit_init: true
   job_ks_endpoints: true
   job_ks_service: true
@@ -963,12 +928,9 @@ manifests:
   network_policy: false
   secret_credential_keys: true
   secret_db: true
-  secret_db_persistence: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
-  service_ingress_api: false
   service_api: true
 
 # -- Array of extra K8s manifests to deploy
@@ -1007,4 +969,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
