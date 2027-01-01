@@ -11,7 +11,53 @@ timestamp: 2026-08-11T00:00:00Z
 
 Curated history; release notes live in GitHub Releases.
 
+## 2027-01
+
+- **What:** `hack/check-doc-rendering.py` starts at most 140 requests a minute. When GitHub's secondary rate limit still refuses one,
+  it waits 65 seconds and asks again, three times at most. A document without an answer after that is VOID, as before.
+- **Why:** GitHub allows 180 of these requests a minute. With 179 documents and 2 control fixtures the last document was refused
+  twice in a row, and the merge queue threw out a pull request whose other checks had passed.
+- **Cost:** the check takes about a minute longer.
+
 ## 2026-12
+
+- **What:** `hack/image-build.yaml` builds masakari, ceilometer, barbican and the four gnocchi images for OpenStack 2026.2, under tags
+  dated 20270101. No chart uses them yet: each moves with its chart (#648).
+- **Why they are still needed:** upstream's 2026.2 builds of 2026-12-28 lack `cryptography` in masakari (#463) and the Python
+  `libvirt` module in ceilometer (#564), and barbican carries the Python and C headers of a build (#454). gnocchi is Kolla's 2026.2 build,
+  on Ubuntu 24.04, minus its compiler packages.
+- **cloudkitty is not built again:** upstream's 2026.2 image has `cryptography`, so the chart can go back to it.
+- **New checks before an image is published:** each build runs its main programs as the user the chart gives them, on a read-only
+  root file system (`start` in `hack/image-build.yaml`), and a pull request prints Trivy's CRITICAL and HIGH counts beside those of the
+  image it replaces (`hack/scan-image-build.py`).
+- **keystone-oidc** for 2026.2 is built in its own repository, krateo-blueprints/keystone-oidc.
+
+- **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
+
+- **Before:** the memcached chart ran `quay.io/airshipit/memcached:1.6.32` (memcached of October 2024 on Debian 12, linux/amd64
+  only), which OpenStack-Helm still names at b664a483. A Trivy 0.76.1 scan on 2026-12-31 found 7 CRITICAL and 63 HIGH.
+- **Now:** `docker.io/library/memcached:1.6.47-alpine3.25`: 0 CRITICAL and 3 HIGH in the same scan (the Debian 13 build of
+  1.6.47 has 53 HIGH), so the 7 allowlist entries are gone. Same user id (11211), entrypoint and SASL and TLS options;
+  also built for arm64 and others. The
+  chart's script, probes and security settings are unchanged. The toleration for `node-role.kubernetes.io/master` is
+  dropped, as upstream did.
+- **To act on:** an order that sets `images.tags.memcached` to the old repository is refused, unless the platform allows
+  that registry (README, fields that only the platform may set).
+
+- **Check a cluster's orders against a release before updating.** `hack/check-orders-render.sh` renders every
+  `Openstack` order of the namespaces you name with a release's charts, in a Job on that cluster, and writes per order
+  and component whether it renders, which fields are refused, or that it was not measured. No value of an order is
+  shown. "Renders" does not mean the update goes through; `hack/check-orders-render/README.md` says what is not covered
+  and which limits are still open.
+
+- **Now:** `accessEndLimitSeconds` on an `Openstack` object states how long access can last after a sign-in is ended. The
+  umbrella adds up the sign-in session, the Keystone token and, with nova, the server console, and refuses an order that
+  goes over the limit, naming the sum, the limit and the values to lower. It also refuses times that have no end or cannot
+  be read, and an order that lets users make credentials that outlive a sign-in. docs/configuration.md,
+  "accessEndLimitSeconds", says what is counted and what is not.
+- Not set (the default), nothing changes.
+- Only the platform may set, change or remove the field where `openstack-capabilities` is installed. The new list
+  `privilegedFields.openstackKeepFields` names the fields only the platform may remove.
 
 - **Before:** the published descriptor carried `*.example.com` addresses where the installation had no public address, and a
   `token-rescope` step before the redirect that nothing performs. Nothing said that events and alerts are not provided.
