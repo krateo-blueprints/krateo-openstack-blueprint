@@ -253,7 +253,7 @@ with tempfile.TemporaryDirectory() as td:
             ("console.url with a port", {**CONSOLE, **OWN_LOGOUT, "console": {"url": "https://console.example.com:8443/x"}}),
             ("sloUrl", {**CONSOLE, "blueprintContract": {"sso": {"logout": {"mode": "saml-slo", "sloUrl": "https://idp.example.com/slo"}}}})):
         got, _, notes = render(chart, values, td)
-        check(got is None and "example.com" in notes, f"{name} under example.com: no descriptor, NOTES.txt says why: {notes[-160:]}")
+        check(got is None and "its host is under example.com, a placeholder" in notes, f"{name} under example.com: no descriptor, NOTES.txt says why: {notes[-160:]}")
 
     print("what does not depend on the descriptor:")
     check(render(chart, CONSOLE, td)[1] == with_others, "console.url with and without a descriptor: every other object is the same")
