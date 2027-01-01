@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack heat",
-  "description": "Configuration for the Heat orchestration service (OpenStack-Helm heat, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Heat exposes two services (orchestration + cloudformation) and bootstraps a stack domain + heat_domain_admin via its jobs.",
+  "description": "Configuration for the Heat orchestration service (OpenStack-Helm heat, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Heat exposes two services (orchestration + cloudformation) and bootstraps a stack domain + heat_domain_admin via its jobs.",
   "properties": {
     "images": {
       "type": "object",
@@ -67,9 +67,6 @@
       "title": "Manifest switches",
       "description": "Deep-merged into the chart's manifests values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
       "properties": {
-        "certificates": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -88,15 +85,6 @@
         "deployment_cfn": {
           "type": "boolean"
         },
-        "deployment_engine": {
-          "type": "boolean"
-        },
-        "ingress_api": {
-          "type": "boolean"
-        },
-        "ingress_cfn": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -107,9 +95,6 @@
           "type": "boolean"
         },
         "job_db_drop": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -145,9 +130,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -161,12 +143,6 @@
           "type": "boolean"
         },
         "service_cfn": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
-          "type": "boolean"
-        },
-        "service_ingress_cfn": {
           "type": "boolean"
         },
         "statefulset_engine": {
