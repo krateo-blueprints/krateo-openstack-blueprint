@@ -32,6 +32,13 @@ Curated history; release notes live in GitHub Releases.
   image it replaces (`hack/scan-image-build.py`).
 - **keystone-oidc** for 2026.2 is built in its own repository, krateo-blueprints/keystone-oidc.
 
+- **Horizon's memcached client has time limits.** `CACHES` had no `OPTIONS`, so a call to memcached waited as long as
+  the kernel did, and requests could stay unanswered for minutes. Three new values,
+  `conf.horizon.local_settings.config.cache_connect_timeout` (default 2 s) and `cache_timeout` (default 3 s), above 0,
+  fractions allowed, and `cache_dead_timeout` (default 5 s instead of pymemcache's 60 s): how long after leaving
+  memcached out a worker tries it again. They are written only when `cache_backend` is Django's `PyMemcacheCache`. A request that runs into
+  a limit now answers with an error; reading memcached as empty instead (`ignore_exc`) is not set.
+
 - **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
 
 - **Before:** the memcached chart ran `quay.io/airshipit/memcached:1.6.32` (memcached of October 2024 on Debian 12, linux/amd64
