@@ -16,13 +16,6 @@ limitations under the License.
 
 set -ex
 
-<<<<<<< HEAD:templates/bin/_trove-api.sh.tpl
-exec trove-api \
-  --config-file /etc/trove/trove.conf $([ -d /etc/trove/trove.conf.d ] && echo --config-dir /etc/trove/trove.conf.d)
-||||||| 70d0e56:templates/bin/_trove-api.sh.tpl
-exec trove-api \
-  --config-file /etc/trove/trove.conf
-=======
 # Read-only calls through the Trove API, which authenticate against Keystone
 # and read the Trove database. Creating an instance needs a guest image, a
 # registered datastore and a network, none of which a deployment of the
@@ -35,4 +28,3 @@ openstack database instance list
 openstack database cluster list
 openstack database backup list
 openstack database configuration list
->>>>>>> theirs:templates/bin/_trove-test.sh.tpl

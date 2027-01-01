@@ -16,23 +16,10 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_init }}
-<<<<<<< HEAD
 {{- $dbInitJob := dict "envAll" . "serviceName" "trove" -}}
 {{- $_ := set $dbInitJob "etcSources" (include "trove.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
-||||||| 70d0e56
-{{- $dbInitJob := dict "envAll" . "serviceName" "trove" -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
-=======
-{{- $dbInitJob := dict
-  "envAll" .
-  "serviceName" "trove"
--}}
 {{- if .Values.tls.oslo_db -}}
 {{- $_ := set $dbInitJob "dbAdminTlsSecret" .Values.secrets.tls.client.trove -}}
->>>>>>> theirs
 {{- end -}}
 {{- $_ := set $dbInitJob "jobAnnotations" (include "metadata.annotations.job.db_init" . | fromYaml) }}
 {{- if .Values.pod.tolerations.trove.enabled -}}

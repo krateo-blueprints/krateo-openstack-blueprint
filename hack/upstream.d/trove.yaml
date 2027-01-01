@@ -3,3 +3,25 @@ upstream: trove
 commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
 date: "2026-12-30"
 basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "images.tags.trove_db_purge"
+    take: absent
+    why: The db-purge CronJob is not brought in (#289).
+  - path: "pod.etcSources.trove_db_purge"
+    take: absent
+    why: As above.
+  - path: "dependencies.static.db_purge"
+    take: absent
+    why: As above.
+  - path: "manifests.pod_rally_test"
+    take: absent
+    why: Upstream replaced the rally test Pod by a scripted one, manifests.pod_test.
+  - path: "manifests.pod_test"
+    value: false
+    why: The test Pod stays off, as the rally test it replaces was.
+drop:
+  - path: "templates/cron-job-trove-db-purge.yaml"
+    why: trove-manage on stable/2026.2 still has no db_purge command (#289), so the CronJob could only fail.

@@ -35,6 +35,10 @@ httpGet:
 {{- if .Values.manifests.mariadb_db }}
 {{- $etcSources = append $etcSources (dict "secret" (dict "name" "trove-db-conn")) }}
 {{- end }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- $mounts_trove_api_init = dict "envAll" $envAll "component" "api" "mounts" $mounts_trove_api_init "volume" "trove-etc-snippets" "mountPath" "/etc/trove/trove.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_trove_api_init }}
 
 {{- $serviceAccountName := "trove-api" }}
@@ -99,22 +103,6 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.trove.oslo_concurrency.lock_path }}
-<<<<<<< HEAD
-            - name: trove-bin
-              mountPath: /tmp/trove-api.sh
-              subPath: trove-api.sh
-              readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "trove") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{ . | nindent 12 }}{{- end }}
-||||||| 70d0e56
-            - name: trove-bin
-              mountPath: /tmp/trove-api.sh
-              subPath: trove-api.sh
-              readOnly: true
-=======
->>>>>>> theirs
             - name: trove-etc
               mountPath: /etc/trove/trove.conf
               subPath: trove.conf
@@ -145,10 +133,6 @@ spec:
           configMap:
             name: trove-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "trove") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{ . | nindent 8 }}{{- end }}
         - name: trove-etc
           secret:
             secretName: trove-etc

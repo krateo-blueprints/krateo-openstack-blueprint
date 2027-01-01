@@ -20,26 +20,10 @@ kind: ConfigMap
 metadata:
   name: trove-bin
 data:
-<<<<<<< HEAD
   worker-health-probe.py: |
 {{- include "helm-toolkit.scripts.health_probe" . | indent 4 }}
-{{- if .Values.images.local_registry.active }}
-  image-repo-sync.sh: |
-{{- include "helm-toolkit.scripts.image_repo_sync" . | indent 4 }}
-{{- end }}
-  rally-test.sh: |
-{{ tuple $rallyTests | include "helm-toolkit.scripts.rally_test" | indent 4 }}
-||||||| 70d0e56
-{{- if .Values.images.local_registry.active }}
-  image-repo-sync.sh: |
-{{- include "helm-toolkit.scripts.image_repo_sync" . | indent 4 }}
-{{- end }}
-  rally-test.sh: |
-{{ tuple $rallyTests | include "helm-toolkit.scripts.rally_test" | indent 4 }}
-=======
   trove-test.sh: |
 {{ tuple "bin/_trove-test.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
->>>>>>> theirs
   db-init.py: |
 {{- include "helm-toolkit.scripts.db_init" . | indent 4 }}
   db-sync.sh: |
@@ -52,6 +36,10 @@ data:
 {{- include "helm-toolkit.scripts.keystone_endpoints" . | indent 4 }}
   ks-user.sh: |
 {{- include "helm-toolkit.scripts.keystone_user" . | indent 4 }}
+  trove-conductor.sh: |
+{{ tuple "bin/_trove-conductor.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
+  trove-taskmanager.sh: |
+{{ tuple "bin/_trove-taskmanager.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   rabbit-init.sh: |
 {{- include "helm-toolkit.scripts.rabbit_init" . | indent 4 }}
 {{- end }}

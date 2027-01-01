@@ -22,7 +22,7 @@ images:
     db_init: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
     trove_db_sync: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
     db_drop: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     ks_user: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
     ks_service: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
     ks_endpoints: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
@@ -31,7 +31,6 @@ images:
     trove_taskmanager: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
     scripted_test: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
-    trove_db_purge: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
 pod:
   probes:
@@ -250,7 +249,6 @@ pod:
   etcSources:
     trove_api: []
     trove_conductor: []
-    trove_db_purge: []
     trove_db_sync: []
     trove_taskmanager: []
 network:
@@ -420,17 +418,6 @@ dependencies:
         service: identity
       - endpoint: internal
         service: oslo_messaging
-      custom_resources:
-      - apiVersion: keystone.osh.openstack.org/v1alpha1
-        kind: User
-        name: trove-trove
-        conditions:
-        - type: Ready
-      - apiVersion: keystone.osh.openstack.org/v1alpha1
-        kind: Endpoint
-        name: trove-database
-        conditions:
-        - type: Ready
     conductor:
       jobs:
       - trove-db-sync
@@ -443,12 +430,6 @@ dependencies:
         service: identity
       - endpoint: internal
         service: oslo_messaging
-      custom_resources:
-      - apiVersion: keystone.osh.openstack.org/v1alpha1
-        kind: User
-        name: trove-trove
-        conditions:
-        - type: Ready
     taskmanager:
       jobs:
       - trove-db-sync
@@ -461,12 +442,6 @@ dependencies:
         service: identity
       - endpoint: internal
         service: oslo_messaging
-      custom_resources:
-      - apiVersion: keystone.osh.openstack.org/v1alpha1
-        kind: User
-        name: trove-trove
-        conditions:
-        - type: Ready
     db_drop:
       services:
       - endpoint: internal
@@ -507,12 +482,6 @@ dependencies:
         service: database
 
 # Names of secrets used by bootstrap and environmental checks
-    db_purge:
-      jobs:
-      - trove-db-sync
-      services:
-      - endpoint: internal
-        service: oslo_db
 secrets:
   identity:
     admin: trove-keystone-admin
@@ -801,13 +770,12 @@ manifests:
   job_rabbit_init: true
   network_policy: false
   pdb_api: true
-  pod_rally_test: false
   secret_db: true
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  pod_test: true
+  pod_test: false
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
