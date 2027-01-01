@@ -82,17 +82,22 @@ def ensure_claim(namespace, claim):
 
 def start_first_backup(namespace):
     jobs = "/apis/batch/v1/namespaces/%s/jobs" % namespace
+    cron = get("/apis/batch/v1/namespaces/%s/cronjobs/%s" % (namespace, CRON))
+    if cron is None:
+        raise RuntimeError("cronjob %s is not there" % CRON)
     found = get(jobs + "/" + FIRST)
     if found is not None:
+        # After a quick reinstall the Job of the removed CronJob can still be there. Kubernetes deletes it with its owner, so it
+        # must not pass for this install's first backup. The next attempt finds it gone.
+        owners = [o.get("uid") for o in found["metadata"].get("ownerReferences") or []]
+        if owners and cron["metadata"]["uid"] not in owners:
+            raise RuntimeError("job %s belongs to a removed CronJob and is about to be deleted" % FIRST)
         conditions = (found.get("status") or {}).get("conditions") or []
         if not any(c.get("type") == "Failed" and c.get("status") == "True" for c in conditions):
             print("job %s is there and has not failed: left alone" % FIRST)
             return
         call("DELETE", jobs + "/" + FIRST, {"apiVersion": "v1", "kind": "DeleteOptions", "propagationPolicy": "Background"})
         print("job %s had failed: deleted, to try again" % FIRST)
-    cron = get("/apis/batch/v1/namespaces/%s/cronjobs/%s" % (namespace, CRON))
-    if cron is None:
-        raise RuntimeError("cronjob %s is not there" % CRON)
     template = cron["spec"]["jobTemplate"]
     spec = template["spec"]
     spec.setdefault("activeDeadlineSeconds", DEADLINE)

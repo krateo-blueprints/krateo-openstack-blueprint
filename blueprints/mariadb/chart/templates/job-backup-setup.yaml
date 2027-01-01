@@ -10,7 +10,8 @@
        can still hold up the install is this hook's own pod: it mounts no claim, and its image is the one mariadb-controller
        runs, without which there is no working database anyway.
 
-       The Role may create Jobs in this namespace, because Kubernetes cannot narrow `create` to a name. */ -}}
+       The Role may create Jobs in this namespace, because Kubernetes cannot narrow `create` to a name, and a patch on a named
+       CronJob could change its pod just the same. */ -}}
 {{- if .Values.manifests.cron_job_mariadb_backup }}
 {{- $envAll := . }}
 {{- $name := "mariadb-backup-setup" }}

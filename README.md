@@ -860,15 +860,42 @@ kubectl -n openstack logs job/mariadb-first-backup -c mariadb-backup | grep run_
 - A pod that can't start makes the Job fail after 6 hours, or after `jobs.mariadb_backup.activeDeadlineSeconds` if you set it.
 - A failed first backup is tried again at the next upgrade, or when you change `rerunHooks.mariadb`.
 - A claim with a wrong class: set `volume.backup.class_name`, delete the Job and the claim, then change `rerunHooks.mariadb`.
+  **Delete the claim only while it is `Pending`:** a `Bound` one holds your backups.
 
 **What counts as a backup.** An archive counts only when it has a `.passed` file next to it: it was restored into a throwaway
 server. A run that ends without one fails, the first and the scheduled one alike, and its pod says `BACKUP FAILED`. An archive that
 doesn't pass is moved to `quarantine/`, which keeps three. Of the archives that failed runs leave unchecked, only the newest whole
 one is kept. Watch `.status.lastSuccessfulTime` of the CronJob `mariadb-backup`: a schedule that fails tells nobody by itself.
 
+**What is deleted.** Archives older than `conf.backup.days_to_keep` days (3) go, but at least that many days with an archive stay, and
+nothing goes while an archive is still unchecked. `0` keeps every archive. `1` is refused: the last checked backup would be deleted
+before the new one is checked.
+
+**Archives of an earlier database are set aside and never deleted.** The claim outlives the database. When a database that was
+never backed up here finds archives in the claim, after a reinstall or after the loss of its volume, its first backup renames the
+folder `archive` to `archive-before-<date>`, next to the new `archive`. These folders can fill the claim, so every run reports
+how much they take and how full the volume is, in its log and in `kubectl -n openstack describe pod -l application=mariadb-backup`.
+On a full volume the backup fails, with the same message. To see them, and to remove one that you **no longer need**, make the pod
+`mariadb-restore` from the next section and run:
+
+```bash
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'du -sh /var/backup/db/*/mariadb/archive-before-*'
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'rm -r /var/backup/db/openstack/mariadb/archive-before-20270101T000000Z'
+```
+
 `pvc_backup` does nothing without `cron_job_mariadb_backup`.
 
 ### Restore MariaDB from a backup
+
+These steps have not been tried on a cluster yet.
+
+First pause the schedule, or a backup that starts meanwhile saves a half restored database. Wait until no backup runs: the second
+command must list no pod that is `Running` or `Pending`.
+
+```bash
+kubectl -n openstack patch cronjob mariadb-backup -p '{"spec":{"suspend":true}}'
+kubectl -n openstack get pods -l application=mariadb-backup
+```
 
 Make a pod from the CronJob. It has the archives, the login and the restore script:
 
@@ -879,16 +906,30 @@ kubectl -n openstack get cronjob mariadb-backup -o json | jq '{
       | .containers[0].command = ["sleep"] | .containers[0].args = ["infinity"])
   }' | kubectl -n openstack apply -f -
 kubectl -n openstack wait --for=condition=Ready pod/mariadb-restore --timeout=10m
-kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'ls /var/backup/db/*/mariadb/archive'
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'ls /var/backup/db/*/mariadb/archive*'
 ```
 
-Take an archive that has a `.passed` file. Then restore one database, or all of them:
+Take an archive that has a `.passed` file. The restore script reads only the folder `archive`. If yours is in an
+`archive-before-<date>` folder, link it there first (`cp` instead of `ln` if the volume has no links):
+
+```bash
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'cd /var/backup/db/openstack/mariadb &&
+  ln archive-before-20270101T000000Z/mariadb.openstack.all.2026-12-31T00:00:00Z.tar.gz* archive/'
+```
+
+The original stays where it is, whatever happens to the link. Then restore one database, or all of them:
 
 ```bash
 ARCHIVE=mariadb.openstack.all.2027-01-01T00:00:00Z.tar.gz
 kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" keystone
 kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" ALL
+```
+
+When the data is right, remove the pod and **start the schedule again**. Until then there are no backups.
+
+```bash
 kubectl -n openstack delete pod mariadb-restore
+kubectl -n openstack patch cronjob mariadb-backup -p '{"spec":{"suspend":false}}'
 ```
 
 - **A restore replaces.** Each database it restores is dropped and made again, so everything written since the backup is lost.
@@ -900,7 +941,7 @@ kubectl -n openstack delete pod mariadb-restore
 
 **After the loss of the database volume**, the server needs an empty volume, and its state ConfigMap has to go as well: as long as
 that says the cluster is live, the server looks for its old data and doesn't start. With one server, and only when the volume is
-really lost, because this deletes it:
+really lost, because this deletes it. Pause the schedule first, as above:
 
 ```bash
 kubectl -n openstack scale statefulset mariadb-server --replicas=0

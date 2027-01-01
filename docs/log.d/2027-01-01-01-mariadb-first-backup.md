@@ -13,7 +13,11 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **A backup counts only with its `.passed` file.** Without one for the new archive the first and the scheduled Job fail. Unchecked
   archives of failed runs no longer pile up, and two backups at the same time wait for each other.
 - **Changed:** the claim stays when the component is removed. Delete it by hand.
-- **Refused:** `manifests.cron_job_mariadb_backup: true` without `conf.backup.enabled: true`. Its scripts are only there
-  with it, so every run failed.
+- **Backups of an earlier database stay:** the claim outlives the database, and old archives are deleted by age. A new database
+  that finds archives of an earlier one renames their folder to `archive-before-<date>`. Nothing deletes it, and every run reports
+  how much room it takes.
+- **Refused:** `conf.backup.days_to_keep: 1`, which would delete the last checked backup before the new one is checked; and
+  `manifests.cron_job_mariadb_backup: true` without `conf.backup.enabled: true`. Its scripts are only there with it, so every run
+  failed.
 - **README:** how to look at the first backup, and how to restore one.
 - With backups off (the default), nothing changes.

@@ -19,6 +19,10 @@ limitations under the License.
 {{- if not .Values.conf.backup.enabled }}
 {{- fail "manifests.cron_job_mariadb_backup needs conf.backup.enabled: true: without it mariadb-bin holds no backup scripts and no backup can run. Set conf.backup.enabled to true, or manifests.cron_job_mariadb_backup to false." }}
 {{- end }}
+{{- /* backup_mariadb.sh deletes by age before it checks the new archive. */}}
+{{- if eq (int .Values.conf.backup.days_to_keep) 1 }}
+{{- fail "conf.backup.days_to_keep must be 2 or more, or 0 to keep every archive: with 1, the last checked backup is deleted before the new one is checked." }}
+{{- end }}
 
 {{- $serviceAccountName := "mariadb-backup" }}
 {{ tuple $envAll "mariadb_backup" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}

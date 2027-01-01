@@ -11,11 +11,17 @@
 # A run that is cut off leaves an archive that nobody has checked. Retries must not fill the volume with them, so a run
 # first removes what earlier failed runs left, except the newest whole archive: it may be the only backup there is, and the
 # next run checks it again. Archives that were there before the first failed run are never removed here.
+#
+# The volume outlives the database, and backup_mariadb.sh deletes archives by age. So a few backups of a new, empty database
+# would push out the last good ones of a lost one. The table krateo_backup_check.first_backup says that this database was backed
+# up here before. A database without it that finds archives has the whole folder renamed to archive-before-<date>. Nothing
+# deletes that folder, and every run says how much room it takes.
 set -u
 
 MODE="${1:-scheduled}"
 BASE="${MARIADB_BACKUP_BASE_DIR}"
-ARCHIVE_PATH="${BASE}/db/${MARIADB_POD_NAMESPACE}/mariadb/archive"
+FOLDER="${BASE}/db/${MARIADB_POD_NAMESPACE}/mariadb"
+ARCHIVE_PATH="${FOLDER}/archive"
 # The archives that were there before the first run that has not ended well. It exists only after such a run.
 KNOWN="${BASE}/.krateo-backup-known"
 
@@ -23,10 +29,25 @@ say() {
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) run_backup: $*"
 }
 
+# Shown by `kubectl describe pod`, also when the log is gone.
+note() {
+  echo "$*" 2>/dev/null > /dev/termination-log || true
+}
+
+# What the folders set aside take, or nothing when there are none.
+earlier() {
+  local folders
+  folders="$(find "${FOLDER}" -maxdepth 1 -type d -name 'archive-before-*' 2>/dev/null)"
+  [ -n "${folders}" ] || return 0
+  echo "Archives of an earlier database take $(du -shc ${folders} 2>/dev/null | awk 'END {print $1}') in ${FOLDER}/archive-before-*," \
+    "and the volume is $(df -P "${BASE}" 2>/dev/null | awk 'END {print $5}') full. Nothing deletes them: remove them by hand when they are no longer needed."
+}
+
 failed() {
-  say "BACKUP FAILED: $*"
-  # Shown by `kubectl describe pod`, also when the log is gone.
-  echo "BACKUP FAILED: $*" 2>/dev/null > /dev/termination-log || true
+  local message
+  message="BACKUP FAILED: $* $(earlier)"
+  say "${message}"
+  note "${message}"
   exit 1
 }
 
@@ -47,10 +68,34 @@ if exec 9> "${BASE}/.krateo-backup.lock"; then
     LOCKED=yes
   else
     say "another backup is running, or the volume has no locks: waiting for it"
-    if flock -w 21600 9; then LOCKED=yes; fi
+    # Shorter than the 6 hours after which mariadb-first-backup is stopped, so that it can still end with a reason.
+    if flock -w 18000 9; then LOCKED=yes; fi
   fi
 fi
 [ "${LOCKED}" = yes ] || say "WARNING: no lock on this volume, so nothing that earlier runs left is removed"
+
+# An error is not an answer: only a clear "no such table" may move archives.
+marked="$(sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'krateo_backup_check' AND table_name = 'first_backup'")" \
+  || failed "the database does not answer, or refuses the login"
+case "${marked}" in
+  1) ;;
+  0)
+    if [ -n "$(find "${ARCHIVE_PATH}" -name '*.tar.gz' 2>/dev/null | head -n 1)" ]; then
+      [ "${LOCKED}" = yes ] || failed "${ARCHIVE_PATH} holds archives of another database, and without a lock they cannot be moved safely. Rename that folder by hand."
+      aside="${FOLDER}/archive-before-$(date -u +%Y%m%dT%H%M%SZ)"
+      # One rename, quarantine included: a run that is cut off here leaves either the old folder or the new one.
+      mv -T -- "${ARCHIVE_PATH}" "${aside}" || failed "cannot rename ${ARCHIVE_PATH}, which holds archives of another database"
+      mkdir -p "${ARCHIVE_PATH}" || failed "cannot write to the backup volume ${BASE}"
+      rm -f "${KNOWN}"
+      say "this database was never backed up here: the archives of another one are now in ${aside}"
+    fi
+    # Only after the move. It is also the database that backup_mariadb.sh needs: it fails on a server without one.
+    sql "CREATE DATABASE IF NOT EXISTS krateo_backup_check;
+      CREATE TABLE IF NOT EXISTS krateo_backup_check.first_backup (id INT PRIMARY KEY);" \
+      || failed "the database refuses to note that it is backed up here"
+    ;;
+  *) failed "the database gave no clear answer: ${marked}" ;;
+esac
 
 if [ "${MODE}" = first ]; then
   done_before="$(sql 'SELECT COUNT(*) FROM krateo_backup_check.first_backup WHERE id = 2' 2>/dev/null)"
@@ -58,11 +103,6 @@ if [ "${MODE}" = first ]; then
     say "this database has a checked backup already: nothing to do"
     exit 0
   fi
-  # backup_mariadb.sh fails on a server without a database, which is what a new install is.
-  sql "CREATE DATABASE IF NOT EXISTS krateo_backup_check;
-    CREATE TABLE IF NOT EXISTS krateo_backup_check.first_backup (id INT PRIMARY KEY);
-    REPLACE INTO krateo_backup_check.first_backup VALUES (1);" \
-    || failed "the database does not answer, or refuses the login"
 fi
 
 kept=""
@@ -81,12 +121,21 @@ if [ "${LOCKED}" = yes ]; then
       fi
     done
   fi
-  # Without the kept one, so that the next run can still remove it.
-  { archives | grep -vxF -- "${kept:-none}" || true; } > "${KNOWN}.new" && mv -f "${KNOWN}.new" "${KNOWN}" \
+  # Without the kept one, so that the next run can still remove it. grep ends with 1 when no line is left, with 2 on a full volume.
+  { archives | grep -vxF -- "${kept:-none}" || [ $? = 1 ]; } > "${KNOWN}.new" && mv -f "${KNOWN}.new" "${KNOWN}" \
     || failed "cannot write to the backup volume ${BASE}: is it full?"
 fi
 
 before="$(archives)"
+# backup_mariadb.sh deletes by age BEFORE it checks, and counts an archive that nobody checked like a good one. So while there is
+# one, this run deletes nothing: otherwise the last checked archive could go, and the unchecked ones fail afterwards.
+for archive in ${before}; do
+  if [ ! -f "${archive}.passed" ]; then
+    say "${archive} is not checked yet: this run deletes no archive by age"
+    export MARIADB_LOCAL_BACKUP_DAYS_TO_KEEP=0
+    break
+  fi
+done
 /tmp/start_verification_server.sh 9>&- &
 /tmp/backup_mariadb.sh 9>&-
 code=$?
@@ -103,4 +152,9 @@ if [ "${MODE}" = first ]; then
   sql "REPLACE INTO krateo_backup_check.first_backup VALUES (2);" || say "WARNING: could not note the first backup; the next upgrade makes one more"
 fi
 say "BACKUP OK:" ${new}
+notice="$(earlier)"
+if [ -n "${notice}" ]; then
+  say "WARNING: ${notice}"
+  note "BACKUP OK. WARNING: ${notice}"
+fi
 exit 0
