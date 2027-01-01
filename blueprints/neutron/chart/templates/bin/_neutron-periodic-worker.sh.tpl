@@ -14,5 +14,16 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-set -x
-exec bagpipe-bgp
+set -ex
+COMMAND="${@:-start}"
+
+function start () {
+  exec neutron-periodic-workers \
+{{ include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "neutron.config_args.periodic_worker" . | fromYamlArray) "format" "shell" "indent" 8) }}
+}
+
+function stop () {
+  kill -TERM 1
+}
+
+$COMMAND

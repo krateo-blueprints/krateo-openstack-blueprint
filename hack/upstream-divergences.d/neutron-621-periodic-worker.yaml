@@ -1,0 +1,15 @@
+component: neutron
+issue: 621
+reason: >-
+  The periodic tasks run in a pod of their own, neutron-periodic-worker. Before 2026.2 this chart started none of them, so
+  upstream's allow_automatic_l3agent_failover had no effect. Now it would move routers whenever an L3 agent is silent for
+  150 s, also when only the agent is down and its node goes on answering for the same addresses.
+assertions:
+  - file: templates/deployment-workers.yaml
+    present: "type: Recreate"
+    why: >-
+      Upstream's rolling update runs two workers side by side for a moment, and both may move the same router.
+  - file: values.yaml
+    present: "allow_automatic_l3agent_failover: false"
+    why: >-
+      Whoever runs the platform decides this, with the README's conditions. It is not switched on by a merge from upstream.

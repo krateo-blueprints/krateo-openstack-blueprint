@@ -2706,6 +2706,43 @@ read from its source and checked offline), the controller's RBAC to create and r
 `hack/validate-external-network.py` checks every rendered object and runs the init refusals against stand-ins for `ip` and
 `ovs-vsctl`.
 
+### When a network node or its agents stop
+
+**Routers don't move by themselves.** A router runs on one network node. While that node is down, its floating addresses and
+the outgoing traffic of its networks stop. With only the L3 agent stopped and the node alive, the router keeps working as it is:
+changes don't reach it, and machines behind it get no metadata until the agent is back. So start the agent again first.
+
+**To move a router by hand**, as an administrator:
+
+1. Find the agents: `openstack network agent list --router <router>` shows where it is,
+   `openstack network agent list --agent-type l3` shows which agents are alive.
+2. Make sure the old node no longer answers for the router. It is switched off, or you run
+   `ip netns delete qrouter-<router id>` on it. Otherwise two nodes answer for the same addresses.
+3. `openstack network agent remove router --l3 <old agent> <router>`
+4. `openstack network agent add router --l3 <new agent> <router>`
+
+**To have routers moved automatically**, order:
+
+```yaml
+componentValues:
+  neutron:
+    conf:
+      neutron:
+        DEFAULT:
+          allow_automatic_l3agent_failover: true
+```
+
+`neutron-periodic-worker` then moves every router whose L3 agent has not reported for 150 seconds to a live one. It cannot tell a
+dead node from a stopped agent. **If only the agent is down**, for example during a slow image pull or a RabbitMQ fault, the router
+still runs on the old node and answers there too, until that agent is back and cleans up. Connections can break in that time.
+Routers aren't moved back.
+
+**DHCP moves by itself** (`allow_automatic_dhcp_failover`, on by default, as in Neutron). A network whose DHCP agent has not
+reported for 150 seconds gets another one, so new machines still get an address. This is safe with the old node alive: both answer
+with the address that Neutron recorded for the machine.
+
+This section is read from Neutron's source. It is not measured on a cluster yet.
+
 ### Running guests on KVM
 
 By default (`compute.virtType: qemu`) nova runs guests in QEMU software emulation. That works on any node, slowly.

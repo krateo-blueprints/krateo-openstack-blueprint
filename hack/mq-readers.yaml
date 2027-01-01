@@ -124,8 +124,10 @@ charts:
       - neutron-l2gw-agent
       - neutron-l3-agent
       - neutron-metadata-agent
+      - neutron-ovn-maintenance-worker
       - neutron-ovn-vpn-agent
       - neutron-ovs-agent
+      - neutron-periodic-worker
       - neutron-rpc-server
       - neutron-server
       - neutron-sriov-agent

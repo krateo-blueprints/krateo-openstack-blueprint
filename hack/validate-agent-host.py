@@ -71,9 +71,9 @@ CASES = [
         ("neutron-sriov-agent", "neutron-sriov-agent-init", 1)]),
     ("neutron", "ovn agents + ironic agent", {"network": {"backend": ["ovn"]}, "manifests": {
         "daemonset_ovn_agent": True, "daemonset_ovn_metadata_agent": True, "daemonset_ovn_vpn_agent": True,
-        "deployment_ironic_agent": True}}, [
-        ("neutron-ovn-agent", "neutron-metadata-agent-init", 1),
-        ("neutron-ovn-metadata-agent", "neutron-metadata-agent-init", 1),
+        "statefulset_ironic_agent": True}}, [
+        ("neutron-ovn-agent", "neutron-ovn-agent-init", 1),
+        ("neutron-ovn-metadata-agent", "neutron-ovn-metadata-agent-init", 1),
         ("neutron-ovn-vpn-agent", "ovn-vpn-agent-init", 1),
         ("neutron-ironic-agent", "neutron-ironic-agent-init", 1)]),
     ("neutron", "byLabel override DaemonSets", {

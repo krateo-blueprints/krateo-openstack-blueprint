@@ -64,7 +64,9 @@ accepts:
   - neutron-l3-agent
   - neutron-metadata-agent
   - neutron-netns-cleanup
+  - neutron-ovn-maintenance-worker
   - neutron-openvswitch-agent
+  - neutron-periodic-workers
   - neutron-rpc-server
   - nova-compute
   - nova-conductor
