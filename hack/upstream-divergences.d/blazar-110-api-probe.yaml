@@ -1,0 +1,13 @@
+component: blazar
+issue: 110
+reason: >-
+  Blazar's API runs under uwsgi from 2026.2 on, and upstream probes it with a bare tcpSocket, which the listening socket
+  answers with every worker stuck. Blazar has no address that works without a token, so the probe sends a request without one
+  and accepts only 401, which the loaded application gives inside a worker.
+assertions:
+  - file: templates/deployment-api.yaml
+    absent: tcpSocket
+    why: A tcpSocket probe passes with every worker stuck (#110, #149).
+  - file: templates/deployment-api.yaml
+    present: "if status != 401:"
+    why: Only the refusal of the loaded application counts as healthy; any other answer, or none, fails the probe.

@@ -1,0 +1,10 @@
+component: masakari
+issue: 661
+reason: >-
+  The host monitor's kubernetes driver lists the nodes of the cluster, and upstream's chart gives its service account no right
+  to do so, so switched on it gets 403 and watches nothing. The right is list on nodes and nothing else, rendered only with
+  manifests.host_monitor.
+assertions:
+  - file: templates/deployment-host-monitor.yaml
+    present: "    resources:\n      - nodes\n    verbs:\n      - list\n---"
+    why: Without it the host monitor watches nothing; with more than list on nodes it holds a right it does not use.

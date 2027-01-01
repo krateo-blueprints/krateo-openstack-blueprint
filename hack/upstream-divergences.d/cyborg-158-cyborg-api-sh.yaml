@@ -23,12 +23,12 @@ assertions:
     why: >-
       uwsgi is in the image and is how every other API chart here is served. The ini path is
       asserted too: the script and the mount below are two halves of one fix.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: "cyborg-api-uwsgi.ini:"
     why: >-
       Produces the ini. Without this key the secret has nothing to project and the mount
       renders a path that cannot resolve, which is exactly the shape of #147.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: http-socket
     why: >-
       The listen socket is derived from endpoints.accelerator rather than written as a
