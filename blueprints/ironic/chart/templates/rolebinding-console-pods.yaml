@@ -12,7 +12,18 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */}}
 
-{{- if and .Values.manifests.ingress_api .Values.network.api.ingress.public }}
-{{- $ingressOpts := dict "envAll" . "backendServiceType" "container-infra" "backendPort" "m-api" -}}
-{{ $ingressOpts | include "helm-toolkit.manifests.ingress" }}
+{{- if .Values.manifests.rolebinding_console_pods }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ironic-console-pods
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ironic-console-pods
+subjects:
+  - kind: ServiceAccount
+    name: ironic-conductor
+    namespace: {{ .Release.Namespace }}
 {{- end }}

@@ -17,6 +17,15 @@ limitations under the License.
 
 {{- $mounts_ironic_conductor := .Values.pod.mounts.ironic_conductor.ironic_conductor }}
 {{- $mounts_ironic_conductor_init := .Values.pod.mounts.ironic_conductor.init_container }}
+{{- $etcSources := .Values.pod.etcSources.ironic_conductor }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "ironic-db-conn")) }}
+{{- end }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "ironic.transport_dropin_entries" . | fromJsonArray) "ironic") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "ironic") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "ironic.identity_dropin_entries" . | fromJsonArray) "ironic") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "ironic.db_dropin_entries" . | fromJsonArray) "ironic") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $mounts_ironic_conductor_init = dict "envAll" $envAll "component" "conductor" "mounts" $mounts_ironic_conductor_init "volume" "ironic-etc-snippets" "mountPath" "/etc/ironic/ironic.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_ironic_conductor_init }}
 
 {{- $serviceAccountName := "ironic-conductor" }}
 {{ tuple $envAll "conductor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -35,6 +44,7 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "ironic" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
   template:
     metadata:
       labels:
@@ -42,7 +52,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "ironic_conductor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "ironic_conductor" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -129,7 +139,7 @@ spec:
           env:
             - name: OS_SWIFT_API_VERSION
               value: {{ .Values.conf.ironic.glance.swift_api_version | quote }}
-{{- with $env := dict "ksUserSecret" .Values.secrets.identity.glance }}
+{{- with $env := dict "ksUserSecret" .Values.secrets.identity.glance "envAll" $envAll }}
 {{- include "helm-toolkit.snippets.keystone_openrc_env_vars" $env | indent 12 }}
 {{- end }}
           command:
@@ -140,27 +150,6 @@ spec:
             - name: ironic-bin
               mountPath: /tmp/retreive-swift-config.sh
               subPath: retreive-swift-config.sh
-              readOnly: true
-            - name: pod-shared
-              mountPath: /tmp/pod-shared
-{{- end }}
-{{- if and (.Values.bootstrap.network.enabled) (.Values.bootstrap.network.openstack.enabled) }}
-        - name: ironic-retrive-cleaning-net
-{{ tuple $envAll "ironic_retrive_cleaning_network" | include "helm-toolkit.snippets.image" | indent 10 }}
-{{ tuple $envAll $envAll.Values.pod.resources.conductor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
-          env:
-{{- with $env := dict "ksUserSecret" .Values.secrets.identity.ironic }}
-{{- include "helm-toolkit.snippets.keystone_openrc_env_vars" $env | indent 12 }}
-{{- end }}
-{{ include "helm-toolkit.utils.to_k8s_env_vars" $envAll.Values.network.pxe | indent 12 }}
-          command:
-            - /tmp/retreive-cleaning-network.sh
-          volumeMounts:
-            - name: pod-tmp
-              mountPath: /tmp
-            - name: ironic-bin
-              mountPath: /tmp/retreive-cleaning-network.sh
-              subPath: retreive-cleaning-network.sh
               readOnly: true
             - name: pod-shared
               mountPath: /tmp/pod-shared
@@ -184,6 +173,8 @@ spec:
               readOnly: true
             - name: pod-tmp
               mountPath: /tmp
+            - name: oslo-lock-path
+              mountPath: {{ .Values.conf.ironic.oslo_concurrency.lock_path }}
             - name: ironic-bin
               mountPath: /tmp/ironic-conductor.sh
               subPath: ironic-conductor.sh
@@ -192,13 +183,12 @@ spec:
               mountPath: /tmp/pod-shared
             - name: pod-var-cache-ironic
               mountPath: /var/cache/ironic
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "ironic") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "ironic.identity_dropin_entries" . | fromJsonArray) "ironic") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "ironic.db_dropin_entries" . | fromJsonArray) "ironic") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "ironic.transport_dropin_entries" . | fromJsonArray) "ironic") }}{{ . | nindent 12 }}{{- end }}
             - name: ironic-etc
               mountPath: /etc/ironic/ironic.conf
               subPath: ironic.conf
+              readOnly: true
+            - name: ironic-etc-snippets
+              mountPath: /etc/ironic/ironic.conf.d/
               readOnly: true
             {{- if .Values.conf.ironic.DEFAULT.log_config_append }}
             - name: ironic-etc
@@ -212,12 +202,6 @@ spec:
               readOnly: true
             - name: host-var-lib-ironic
               mountPath: /var/lib/ironic
-            - name: host-run
-              mountPath: /var/run
-            - name: host-dev
-              mountPath: /dev
-            - name: host-sys
-              mountPath: /sys
             - name: pod-data
               mountPath: /var/lib/openstack-helm
 {{ if $mounts_ironic_conductor.volumeMounts }}{{ toYaml $mounts_ironic_conductor.volumeMounts | indent 12 }}{{ end }}
@@ -277,6 +261,8 @@ spec:
       volumes:
         - name: pod-tmp
           emptyDir: {}
+        - name: oslo-lock-path
+          emptyDir: {}
         - name: pod-shared
           emptyDir: {}
         - name: pod-var-cache-ironic
@@ -285,26 +271,21 @@ spec:
           configMap:
             name: ironic-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "ironic") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "ironic.identity_dropin_entries" . | fromJsonArray) "ironic") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "ironic.db_dropin_entries" . | fromJsonArray) "ironic") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "ironic.transport_dropin_entries" . | fromJsonArray) "ironic") }}{{ . | nindent 8 }}{{- end }}
         - name: ironic-etc
           secret:
             secretName: ironic-etc
             defaultMode: 0444
+        - name: ironic-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{ end }}
         - name: host-var-lib-ironic
           hostPath:
             path: /var/lib/ironic
-        - name: host-run
-          hostPath:
-            path: /var/run
-        - name: host-dev
-          hostPath:
-            path: /dev
-        - name: host-sys
-          hostPath:
-            path: /sys
         - name: pod-data
           emptyDir: {}
 {{ if $mounts_ironic_conductor.volumes }}{{ toYaml $mounts_ironic_conductor.volumes | indent 8 }}{{ end }}

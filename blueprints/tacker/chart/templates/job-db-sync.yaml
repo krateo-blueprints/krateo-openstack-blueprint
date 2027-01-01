@@ -16,11 +16,19 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_sync }}
+{{- /* Wait for the Connection to report Ready. The dependency resolver reads
+the values, so add it there. job_db_sync reads pod.etcSources itself, so add
+the connection secret there too. */}}
+{{- if .Values.manifests.mariadb_db }}
+{{- $_ := set .Values.pod.etcSources "tacker_db_sync" (append .Values.pod.etcSources.tacker_db_sync (dict "secret" (dict "name" "tacker-db-conn"))) }}
+{{- $connection := dict "apiVersion" (printf "%s/v1alpha1" .Values.mariadb_db.api_group) "kind" "Connection" "name" "tacker-db-conn" "conditions" (list (dict "type" "Ready")) }}
+{{- $_ := set .Values.dependencies.static.db_sync "custom_resources" (append (.Values.dependencies.static.db_sync.custom_resources | default list) $connection) }}
+{{- end }}
 {{- $serviceName := "tacker" }}
 {{- $dbSyncJob := dict "envAll" . "serviceName" $serviceName "podVolMounts" .Values.pod.mounts.tacker_db_sync.tacker_db_sync.volumeMounts "podVols" .Values.pod.mounts.tacker_db_sync.tacker_db_sync.volumes -}}
 {{- $_ := set $dbSyncJob "etcSources" (include "tacker.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.secrets.tls.client.tacker -}}
 {{- end -}}
 {{- $_ := set $dbSyncJob "jobAnnotations" (include "metadata.annotations.job.db_sync" . | fromYaml) }}
 {{- if .Values.pod.tolerations.tacker.enabled -}}

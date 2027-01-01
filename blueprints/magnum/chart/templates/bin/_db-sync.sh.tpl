@@ -16,4 +16,7 @@ limitations under the License.
 
 set -ex
 
-magnum-db-manage $([ -d /etc/magnum/magnum.conf.d ] && echo --config-dir /etc/magnum/magnum.conf.d) upgrade
+magnum-db-manage \
+  --config-file /etc/magnum/magnum.conf \
+  --config-dir /etc/magnum/magnum.conf.d \
+  upgrade

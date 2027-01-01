@@ -31,6 +31,15 @@ httpGet:
 
 {{- $mounts_trove_api := .Values.pod.mounts.trove_api.trove_api }}
 {{- $mounts_trove_api_init := .Values.pod.mounts.trove_api.init_container }}
+{{- $etcSources := .Values.pod.etcSources.trove_api }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "trove-db-conn")) }}
+{{- end }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $mounts_trove_api_init = dict "envAll" $envAll "component" "api" "mounts" $mounts_trove_api_init "volume" "trove-etc-snippets" "mountPath" "/etc/trove/trove.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_trove_api_init }}
 
 {{- $serviceAccountName := "trove-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -56,9 +65,8 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "trove_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
-{{ dict "envAll" $envAll "podName" "trove-api" "containerNames" (list "trove-api" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
     spec:
 {{ tuple "trove_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
 {{ tuple "trove_api" . | include "helm-toolkit.snippets.kubernetes_pod_runtime_class" | indent 6 }}
@@ -79,13 +87,12 @@ spec:
 {{ tuple $envAll "trove_api" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "trove_api" "container" "trove_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
-          env:
-{{- with $env := dict "ksUserSecret" .Values.secrets.identity.trove }}
-{{- include "helm-toolkit.snippets.keystone_openrc_env_vars" $env | indent 12 }}
-{{- end }}
           command:
-            - /tmp/trove-api.sh
-            - start
+            - trove-api
+            - --config-file
+            - /etc/trove/trove.conf
+            - --config-dir
+            - /etc/trove/trove.conf.d
           ports:
             - name: t-api
               containerPort: {{ tuple "database" "service" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
@@ -96,18 +103,14 @@ spec:
               mountPath: /tmp
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.trove.oslo_concurrency.lock_path }}
-            - name: trove-bin
-              mountPath: /tmp/trove-api.sh
-              subPath: trove-api.sh
-              readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "trove") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{ . | nindent 12 }}{{- end }}
             - name: trove-etc
               mountPath: /etc/trove/trove.conf
               subPath: trove.conf
               readOnly: true
+            - name: trove-etc-snippets
+              mountPath: /etc/trove/trove.conf.d/
+              readOnly: true
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
             - name: trove-etc
               mountPath: {{ .Values.conf.trove.DEFAULT.log_config_append }}
               subPath: {{ base .Values.conf.trove.DEFAULT.log_config_append }}
@@ -130,13 +133,18 @@ spec:
           configMap:
             name: trove-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "trove") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "trove.identity_dropin_entries" . | fromJsonArray) "trove") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "trove.db_dropin_entries" . | fromJsonArray) "trove") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "trove.transport_dropin_entries" . | fromJsonArray) "trove") }}{{ . | nindent 8 }}{{- end }}
         - name: trove-etc
           secret:
             secretName: trove-etc
             defaultMode: 0444
+        - name: trove-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "secretName" .Values.secrets.tls.client.trove | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_trove_api.volumes }}{{ toYaml $mounts_trove_api.volumes | indent 8 }}{{ end }}
 {{- end }}

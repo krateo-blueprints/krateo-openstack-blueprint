@@ -13,10 +13,20 @@ limitations under the License.
 */}}
 {{- if .Values.manifests.job_db_drop }}
 {{- $serviceName := "tacker" -}}
-{{- $dbToDrop := dict "adminSecret" .Values.secrets.oslo_db.admin "configFile" (printf "/etc/%s/%s.conf" $serviceName "tacker" ) "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName ) "configDbSection" "database" "configDbKey" "connection" -}}
-{{- $dbDropJob := dict "envAll" . "serviceName" $serviceName "dbToDrop" $dbToDrop -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbToDrop "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- $dbToDrop := dict
+  "adminSecret" .Values.secrets.oslo_db.admin
+  "configFile" (printf "/etc/%s/%s.conf" $serviceName "tacker" )
+  "logConfigFile" (printf "/etc/%s/logging.conf" $serviceName )
+  "configDbSection" "database"
+  "configDbKey" "connection"
+-}}
+{{- $dbDropJob := dict
+  "envAll" .
+  "serviceName" $serviceName
+  "dbToDrop" $dbToDrop
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbToDrop "dbAdminTlsSecret" .Values.secrets.tls.client.tacker -}}
 {{- end -}}
 {{- if .Values.pod.tolerations.tacker.enabled -}}
 {{- $_ := set $dbDropJob "tolerationsEnabled" true -}}

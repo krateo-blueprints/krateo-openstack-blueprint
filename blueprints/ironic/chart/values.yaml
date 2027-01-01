@@ -1,24 +1,4 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for ironic.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
-
-helm3_hook: true
 
 labels:
   api:
@@ -31,38 +11,34 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
 
+  novncproxy:
+    node_selector_key: openstack-control-plane
+    node_selector_value: enabled
 images:
   tags:
-    ironic_manage_cleaning_network: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ironic_retrive_cleaning_network: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ironic_retrive_swift_config: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
+    ironic_manage_cleaning_network: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ironic_retrive_swift_config: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     # Bootstrap image requires curl
-    bootstrap: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ironic_db_sync: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ironic_api: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
-    ironic_conductor: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
-    ironic_pxe: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
-    ironic_pxe_init: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ironic_db_sync: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ironic_api: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
+    ironic_conductor: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
+    ironic_pxe: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
+    ironic_pxe_init: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
     ironic_pxe_http: docker.io/nginx:1.30.9
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    ironic_novncproxy: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 conf:
   paste:
-    override:
-    append:
+    override: null
+    append: null
   policy: {}
   tftp_map_file: |
     re ^(/tftpboot/) /tftpboot/\2
@@ -133,7 +109,7 @@ conf:
       automated_clean: false
     database:
       max_retries: -1
-      connection: null
+      connection: ""
     deploy:
       http_root: /var/lib/openstack-helm/httpboot
     glance:
@@ -154,18 +130,18 @@ conf:
     neutron:
       auth_type: password
     pxe:
-      pxe_append_params: "nofb nomodeset vga=normal ipa-debug=1"
       images_path: /var/lib/openstack-helm/ironic/images
       instance_master_path: /var/lib/openstack-helm/ironic/master_images
-      pxe_config_template: $pybasedir/drivers/modules/ipxe_config.template
-      uefi_pxe_config_template: $pybasedir/drivers/modules/ipxe_config.template
       tftp_root: /var/lib/openstack-helm/tftpboot
       tftp_master_path: /var/lib/openstack-helm/tftpboot/master_images
-      pxe_bootfile_name: undionly.kpxe
-      uefi_pxe_bootfile_name: ipxe.efi
-      ipxe_enabled: true
+      kernel_append_params: "nofb nomodeset vga=normal ipa-debug=1"
     service_catalog:
       auth_type: password
+      # -- The address of the Ironic API that the deploy agent on a bare-metal server calls. Set it for real servers: a server
+      ## has no cluster DNS and no route to a Service, and without this it gets the catalog's internal address, boots the
+      ## agent and then waits until the timeout. Use a node port (network.api.node_port) or another address the servers
+      ## reach from the provisioning network, for example http://172.24.6.10:30511. Empty: a warning in the conductor's log.
+      endpoint_override: null
     service_user:
       auth_type: password
       send_service_user_token: true
@@ -177,27 +153,34 @@ conf:
       auth_url: null
     oslo_policy:
       policy_file: /etc/ironic/policy.yaml
+    cinder:
+      auth_type: password
+    nova:
+      auth_type: password
+    oslo_concurrency:
+      lock_path: /var/lock
   logging:
     loggers:
       keys:
-        - root
-        - ironic
+      - root
+      - ironic
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+      - stdout
     logger_ironic:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: ironic
       propagate: 0
     logger_amqp:
@@ -239,6 +222,32 @@ conf:
       format: "%(message)s"
       datefmt: "%Y-%m-%d %H:%M:%S"
 
+  ironic_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      module: ironic.wsgi:application
+      need-app: true
+      procname-prefix-spaced: "ironic-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      thunder-lock: true
+      worker-reload-mercy: 80
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. One stuck request beside healthy ones is not ended by this.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 conductor:
   # -- Additional containers to add to the conductor pods
   ## Note: Supports use of custom Helm templates
@@ -332,17 +341,14 @@ network:
     # from the cleaning network. A cluster DNS address belongs to one cluster, so the chart refuses to render without it.
     neutron_subnet_dns_nameserver: ""
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "nginx"
-        cluster: "nginx-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
     node_port:
       enabled: false
       port: 30511
 
+  novncproxy:
+    node_port:
+      enabled: false
+      port: 30690
 bootstrap:
   image:
     enabled: true
@@ -350,20 +356,16 @@ bootstrap:
       enabled: true
       ks_user: ironic
     # NOTE: if source_base is null the source will be used as is
-    source_base: http://tarballs.openstack.org/ironic-python-agent/tinyipa/files
+    source_base: https://tarballs.opendev.org/openstack/ironic-python-agent/dib/files
     structured:
       ironic-agent.initramfs:
-        source: tinyipa-stable-wallaby.gz
+        source: ipa-debian-stable-2026.2.initramfs
         disk_format: ari
         container_format: ari
       ironic-agent.kernel:
-        source: tinyipa-stable-wallaby.vmlinuz
+        source: ipa-debian-stable-2026.2.kernel
         disk_format: aki
         container_format: aki
-  network:
-    enabled: true
-    openstack:
-      enabled: true
   object_store:
     # Disabled: this blueprint's Glance is file-backed (no Swift in the stack),
     # so there is no object store to bootstrap. On real infra with Swift/Ceph
@@ -373,96 +375,95 @@ bootstrap:
       enabled: false
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - ironic-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
-        - ironic-db-sync
-        - ironic-ks-user
-        - ironic-ks-endpoints
-        - ironic-manage-cleaning-network
-        - ironic-rabbit-init
+      - ironic-db-sync
+      - ironic-ks-user
+      - ironic-ks-endpoints
+      - ironic-manage-cleaning-network
+      - ironic-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
     bootstrap:
       jobs: null
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: image
-        - endpoint: internal
-          service: baremetal
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: image
+      - endpoint: internal
+        service: baremetal
     conductor:
       jobs:
-        - ironic-db-sync
-        - ironic-ks-user
-        - ironic-ks-endpoints
-        - ironic-manage-cleaning-network
-        - ironic-rabbit-init
+      - ironic-db-sync
+      - ironic-ks-user
+      - ironic-ks-endpoints
+      - ironic-manage-cleaning-network
+      - ironic-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: baremetal
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: baremetal
+      - endpoint: internal
+        service: oslo_messaging
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - ironic-db-init
+      - ironic-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     ks_endpoints:
       jobs:
-        - ironic-ks-service
+      - ironic-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
       - endpoint: internal
         service: oslo_messaging
     manage_cleaning_network:
       services:
-        - endpoint: internal
-          service: network
-    image_repo_sync:
+      - endpoint: internal
+        service: network
+    novncproxy:
+      jobs:
+      - ironic-db-sync
+      - ironic-ks-user
+      - ironic-ks-endpoints
+      - ironic-rabbit-init
       services:
-        - endpoint: internal
-          service: local_image_registry
-
-# Names of secrets used by bootstrap and environmental checks
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
 secrets:
   identity:
     admin: ironic-keystone-admin
@@ -470,7 +471,6 @@ secrets:
     glance: ironic-glance-keystone-user
   oslo_db:
     admin: ironic-db-admin
-    ironic: ironic-db-user
   oslo_messaging:
     admin: ironic-rabbitmq-admin
     ironic: ironic-rabbitmq-user
@@ -487,18 +487,6 @@ secrets:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -666,7 +654,8 @@ endpoints:
     namespace: ceph
     auth:
       glance:
-        tmpurlkey: supersecret
+        # The key that signs Swift temporary URLs. No default; needed only when ironic takes images from Swift.
+        tmpurlkey: ""
     hosts:
       default: ceph-rgw
     host_fqdn_override:
@@ -694,6 +683,54 @@ endpoints:
       metrics:
         default: 24220
 
+  baremetal_vnc_proxy:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: ironic-novncproxy
+      public: ironic-novncproxy
+    name: ironic-novncproxy
+    path:
+      default: /vnc_auto.html
+    port:
+      novncproxy:
+        default: 6090
+        public: 80
+    scheme:
+      default: http
+  compute:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: nova-api
+      public: nova
+    name: nova
+    path:
+      default: "/v2.1/%(tenant_id)s"
+    port:
+      api:
+        default: 8774
+        public: 80
+      novncproxy:
+        default: 6080
+    scheme:
+      default: 'http'
+  volumev3:
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: cinder-api
+      public: cinder
+    name: cinderv3
+    path:
+      default: '/v3/%(tenant_id)s'
+      healthcheck: /healthcheck
+    port:
+      api:
+        default: 8776
+        public: 80
+    scheme:
+      default: http
 pod:
   probes:
     conductor:
@@ -730,35 +767,38 @@ pod:
     ironic:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
-        - key: node-role.kubernetes.io/control-plane
-          operator: Exists
-          effect: NoSchedule
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
   mounts:
     ironic_api:
       init_container: null
       ironic_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ironic_conductor:
       init_container: null
       ironic_conductor:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ironic_bootstrap:
       init_container: null
       ironic_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     ironic_db_sync:
       ironic_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
+    ironic_novncproxy:
+      init_container: null
+      ironic_novncproxy:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
     conductor: 1
+    novncproxy: 1
   lifecycle:
     upgrades:
       deployments:
@@ -767,9 +807,14 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
+      novncproxy:
+        min_available: 0
     termination_grace_period:
       api:
         timeout: 30
@@ -779,6 +824,8 @@ pod:
   # no per-container usage has been measured yet (README, "Cluster size"). Override any of them, or set enabled: false,
   # with componentValues.ironic.pod.resources.
   # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
+      novncproxy:
+        timeout: 30
   resources:
     enabled: true
     api:
@@ -855,12 +902,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
       manage_cleaning_network:
         requests:
           cpu: 100m
@@ -873,17 +914,29 @@ pod:
         memory: 32Mi
       limits:
         memory: 128Mi
+    novncproxy:
+      limits:
+        memory: "1024Mi"
+      requests:
+        cpu: "100m"
+        memory: "128Mi"
   useHostNetwork:
     conductor: true
+    novncproxy: false
   useHostIPC:
-    conductor: true
+    conductor: false
 
+  etcSources:
+    ironic_api: []
+    ironic_conductor: []
+    ironic_db_sync: []
+    ironic_novncproxy: []
 network_policy:
   ironic:
     ingress:
-      - {}
+    - {}
     egress:
-      - {}
+    - {}
 
 manifests:
   # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
@@ -891,12 +944,10 @@ manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_db_drop: false
   job_db_init: true
   job_db_sync: true
-  job_image_repo_sync: true
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -909,14 +960,20 @@ manifests:
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
   statefulset_conductor: true
 
 # Krateo blueprint addition (#297): controls that belong to the blueprint, not to OpenStack-Helm.
+  deployment_novncproxy: false
+  role_console_pods: false
+  rolebinding_console_pods: false
+  service_novncproxy: false
 krateo:
   # rerunHooksToken: rendered nowhere. The umbrella sets it from rerunHooks.<component>. Changing it changes this
   # component's values, so core-provider runs a real helm upgrade, which runs every hook again (each install hook is an
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
+identity:
+  openrc:
+    exclude_vars: []
+    extra_vars: []

@@ -1350,8 +1350,8 @@ components:
       - rabbitmq
       - mariadb
       # magnum-api and magnum-conductor both wait on the heat-api and barbican-api Services
-      # in their own rendered entrypoints -- magnum drives cluster creation through heat and
-      # stores certificates in barbican. Found by
+      # in their own rendered entrypoints. Magnum stores certificates in barbican. Since 2026.2 it makes no
+      # cluster through heat, and has no cluster driver built in (docs/api.md); the wait is upstream's. Found by
       # hack/validate-component-config-closure.py.
       - heat
       - barbican

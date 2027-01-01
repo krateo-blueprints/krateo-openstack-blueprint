@@ -24,6 +24,11 @@ limitations under the License.
 {{ tuple $envAll "housekeeping" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 
 {{- $etcSources := .Values.pod.etcSources.octavia_housekeeping }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-db-conn")) }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-persistence-db-conn")) }}
+{{- end }}
+{{- $mounts_octavia_housekeeping_init = dict "envAll" $envAll "component" "housekeeping" "mounts" $mounts_octavia_housekeeping_init "volume" "octavia-etc-snippets" "mountPath" "/etc/octavia/octavia.conf.d/" "files" (list "database.conf" "task_flow.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_octavia_housekeeping_init }}
 {{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "octavia.identity_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "octavia.db_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
@@ -52,7 +57,7 @@ spec:
 {{ tuple $envAll "octavia" "housekeeping" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "octavia_housekeeping" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "octavia_housekeeping" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -76,23 +81,16 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.housekeeping | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "octavia_housekeeping" "container" "octavia_housekeeping" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - /tmp/octavia-housekeeping.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/octavia-housekeeping.sh
-                  - stop
+            - octavia-housekeeping
+            - --config-file
+            - /etc/octavia/octavia.conf
+            - --config-dir
+            - /etc/octavia/octavia.conf.d
           volumeMounts:
             - name: oslo-lock-path
               mountPath: {{ .Values.conf.octavia.oslo_concurrency.lock_path }}
             - name: pod-etc-octavia
               mountPath: /etc/octavia
-            - name: octavia-bin
-              mountPath: /tmp/octavia-housekeeping.sh
-              subPath: octavia-housekeeping.sh
-              readOnly: true
             - name: octavia-etc
               mountPath: /etc/octavia/octavia.conf
               subPath: octavia.conf

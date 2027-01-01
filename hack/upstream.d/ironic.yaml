@@ -1,5 +1,18 @@
 chart: blueprints/ironic/chart
 upstream: ironic
-commit: 24d1f3d0080c4603bce94ad153ba93507ec9012a
-date: "2025-10-17"
-basis: nearest
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "bootstrap.image.structured.ironic-agent.initramfs.source"
+    value: ipa-debian-stable-2026.2.initramfs
+    why: The deploy agent of the release we run; upstream still names 2026.1.
+  - path: "bootstrap.image.structured.ironic-agent.kernel.source"
+    value: ipa-debian-stable-2026.2.kernel
+    why: As above.
+  - path: "endpoints.object_store.auth.glance.tmpurlkey"
+    value: ""
+    why: No default; only an install that takes images from Swift needs one.

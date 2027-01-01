@@ -16,11 +16,18 @@ limitations under the License.
 {{- end }}
 
 {{- if .Values.manifests.job_db_sync }}
-{{- $dbSyncJob := dict "envAll" . "serviceName" "ironic" "podVolMounts" .Values.pod.mounts.ironic_db_sync.ironic_db_sync.volumeMounts "podVols" .Values.pod.mounts.ironic_db_sync.ironic_db_sync.volumes -}}
-{{- $_ := set $dbSyncJob "etcSources" (include "ironic.dropin_etc_sources" . | fromJsonArray) -}}
-{{- if .Values.helm3_hook }}
-{{- $_ := set $dbSyncJob "jobAnnotations" (include "metadata.annotations.job.db_sync" . | fromYaml) }}
+{{- /* job_db_sync reads pod.etcSources itself, so add to the values. */}}
+{{- if .Values.manifests.mariadb_db }}
+{{- $_ := set .Values.pod.etcSources "ironic_db_sync" (append .Values.pod.etcSources.ironic_db_sync (dict "secret" (dict "name" "ironic-db-conn"))) }}
 {{- end }}
+{{- $dbSyncJob := dict
+  "envAll" .
+  "serviceName" "ironic"
+  "podVolMounts" .Values.pod.mounts.ironic_db_sync.ironic_db_sync.volumeMounts
+  "podVols" .Values.pod.mounts.ironic_db_sync.ironic_db_sync.volumes
+-}}
+{{- $_ := set $dbSyncJob "jobAnnotations" (include "metadata.annotations.job.db_sync" . | fromYaml) }}
+{{- $_ := set $dbSyncJob "etcSources" (include "ironic.dropin_etc_sources" . | fromJsonArray) -}}
 {{- if .Values.pod.tolerations.ironic.enabled -}}
 {{- $_ := set $dbSyncJob "tolerationsEnabled" true -}}
 {{- end -}}

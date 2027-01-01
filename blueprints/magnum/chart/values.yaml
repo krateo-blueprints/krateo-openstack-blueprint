@@ -1,21 +1,3 @@
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#     http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
-# Default values for magnum.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
 
 labels:
@@ -31,25 +13,18 @@ labels:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    magnum_db_sync: quay.io/airshipit/magnum:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    magnum_api: quay.io/airshipit/magnum:2026.1-ubuntu_noble-20261228
-    magnum_conductor: quay.io/airshipit/magnum:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    magnum_db_sync: quay.io/airshipit/magnum:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    magnum_api: quay.io/airshipit/magnum:2026.2-ubuntu_resolute-20261228
+    magnum_conductor: quay.io/airshipit/magnum:2026.2-ubuntu_resolute-20261228
     dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 conf:
   capi:
     enabled: false
@@ -81,7 +56,7 @@ conf:
     app:healthcheck:
       paste.app_factory: oslo_middleware:Healthcheck.app_factory
       backends: disable_by_file
-      disable_by_file_path: /etc/magnum/healthcheck_disable
+      disable_by_file_path: /tmp/healthcheck_disable
     filter:authtoken:
       acl_public_routes: /, /v1
       paste.filter_factory: magnum.api.middleware.auth_token:AuthTokenMiddleware.factory
@@ -105,7 +80,8 @@ conf:
       transport_url: null
     cluster:
       temp_cache_dir: /var/lib/magnum/certificate-cache
-    capi-helm:
+    # The section name the Cluster API Helm driver reads. The default image has no driver.
+    capi_helm:
       kubeconfig_file: /etc/magnum/kubeconfig.conf
     oslo_messaging_notifications:
       driver: messaging
@@ -150,12 +126,16 @@ conf:
       auth_version: v3
       memcache_security_strategy: ENCRYPT
       service_type: container-infra
+    # The account magnum itself calls other services with. Magnum 23 (2026.2) reads it here only and no longer falls
+    # back to [keystone_authtoken]; templates/secret-etc.yaml fills what is empty from that section.
+    keystone_auth:
+      auth_type: password
     api:
       # NOTE(portdirect): the bind port should not be defined, and is manipulated
       # via the endpoints section.
       port: null
       host: 0.0.0.0
-      # configmap-etc.yaml copies this into magnum-api-uwsgi.ini's `processes`. With no value
+      # secret-etc.yaml copies this into magnum-api-uwsgi.ini's `processes`. With no value
       # uWSGI started in "Operational MODE: no-workers", its listen queue filled, and
       # magnum-api never became Ready (#202). 1, as heat, glance and cinder use: the chart
       # scales through pod replicas, not workers per pod.
@@ -176,7 +156,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_magnum:
       level: INFO
       handlers:
@@ -240,19 +221,19 @@ conf:
       ## magnum.wsgi.api:application is the same pattern the other API charts here
       ## use and it is what the image provides.
       module: magnum.wsgi.api:application
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. One stuck request beside healthy ones is not ended by this.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 
+      listen: 1024
+      need-app: true
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
@@ -265,14 +246,6 @@ bootstrap:
     openstack token issue
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - magnum-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
@@ -342,12 +315,6 @@ dependencies:
       services:
         - endpoint: internal
           service: oslo_messaging
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
-# Names of secrets used by bootstrap and environmental checks
 secrets:
   identity:
     admin: magnum-keystone-admin
@@ -355,7 +322,6 @@ secrets:
     magnum_stack_user: magnum-keystone-stack-user
   oslo_db:
     admin: magnum-db-admin
-    magnum: magnum-db-user
   oslo_messaging:
     admin: magnum-rabbitmq-admin
     magnum: magnum-rabbitmq-user
@@ -372,18 +338,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -445,6 +399,7 @@ endpoints:
       default: null
     path:
       default: /v1
+      healthcheck: /healthcheck
     scheme:
       default: http
     port:
@@ -591,22 +546,22 @@ pod:
     magnum_api:
       init_container: null
       magnum_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     magnum_conductor:
       init_container: null
       magnum_conductor:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     magnum_bootstrap:
       init_container: null
       magnum_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     magnum_db_sync:
       magnum_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
     conductor: 1
@@ -618,6 +573,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -706,12 +664,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -720,6 +672,10 @@ pod:
         memory: 128Mi
 
 
+  etcSources:
+    magnum_api: []
+    magnum_conductor: []
+    magnum_db_sync: []
 network_policy:
   magnum:
     ingress:
@@ -731,12 +687,10 @@ manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user_domain: true
@@ -749,7 +703,6 @@ manifests:
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
   statefulset_conductor: true
 
 # -- Array of extra K8s manifests to deploy
@@ -788,4 +741,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
