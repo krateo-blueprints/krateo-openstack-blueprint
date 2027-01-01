@@ -62,3 +62,9 @@ pod.mandatory_access_control, fail rather than silently dropping them.
 {{- if gt (int64 .Values.pod.replicas.volume) 1 }}
 {{- fail (printf "pod.replicas.volume is %v, but only one cinder-volume may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), so two would change the same volumes at the same time. Set pod.replicas.volume to 1." .Values.pod.replicas.volume) }}
 {{- end }}
+
+{{- /* Krateo: cinder-backup has the same fixed name. When one starts, it takes every unfinished backup and restore of that name for
+       one that its predecessor left behind, and resets it (cinder/backup/manager.py, _cleanup_incomplete_backup_operations). */}}
+{{- if gt (int64 .Values.pod.replicas.backup) 1 }}
+{{- fail (printf "pod.replicas.backup is %v, but only one cinder-backup may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), and one that starts marks the backups and restores the other is working on as failed. Set pod.replicas.backup to 1." .Values.pod.replicas.backup) }}
+{{- end }}

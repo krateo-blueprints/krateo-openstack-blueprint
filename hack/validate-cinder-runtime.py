@@ -9,7 +9,7 @@
      cannot read (stats as a socket file, stats-http off, `cheaper`) is refused with the name of the field.
   3. helper_command of both privsep contexts, completed as oslo.privsep does it, matches FILTERS. Those two lines are copied
      from etc/cinder/rootwrap.d/volume.filters of Cinder 2026.2; the image carries that file, and this gate cannot see it.
-  4. Two pods of cinder-volume or manila-share are refused, by the form and by the chart itself, because all have one host name.
+  4. Two pods of cinder-volume, cinder-backup or manila-share are refused, by the form and by the chart itself, because all have one host name.
 
 --self-test plants a fault in a copy of the chart, one at a time, and requires a finding for each.
 """
@@ -201,7 +201,8 @@ def judge(chart):
     conf, command, timeout, script = read(docs)
     if conf is None:
         return ["no cinder.conf in the render, so nothing was checked"]
-    return judge_helper(conf) + judge_probe(command, timeout, script) + judge_overrides(chart) + judge_replicas(chart, "volume")
+    return judge_helper(conf) + judge_probe(command, timeout, script) + judge_overrides(chart) + \
+        judge_replicas(chart, "volume") + judge_replicas(chart, "backup")
 
 
 def copy_chart(dst, name="cinder"):
@@ -216,6 +217,7 @@ def copy_chart(dst, name="cinder"):
 
 VALUES, DEPLOY, LIVE = "values.yaml", "templates/deployment-api.yaml", "templates/bin/_cinder-live.py.tpl"
 COMMAND = "      helper_command: sudo cinder-rootwrap /etc/cinder/rootwrap.conf privsep-helper --config-file /etc/cinder/cinder.conf\n"
+BACKUP = 'the other is working on.",\n              "minimum": 1,\n              '
 SCHEMA = 'change the same volumes at the same time.",\n              "minimum": 1,\n              '
 # name, file, text, its replacement, words of the finding
 FAULTS = [
@@ -231,6 +233,8 @@ FAULTS = [
     ("cheaper is not checked", DEPLOY, 'if not (has (index $uwsgi "cheaper" | default "0" | toString) (list "0" "false"))', "if false", "cheaper: 1"),
     ("the chart allows two cinder-volume", "templates/validate.yaml", "if gt (int64 .Values.pod.replicas.volume) 1", "if false", "the chart does not refuse"),
     ("the form allows two cinder-volume", "values.schema.json", SCHEMA + '"maximum": 1', SCHEMA + '"maximum": 5', "the schema does not refuse"),
+    ("the chart allows two cinder-backup", "templates/validate.yaml", "if gt (int64 .Values.pod.replicas.backup) 1", "if false", "the chart does not refuse"),
+    ("the form allows two cinder-backup", "values.schema.json", BACKUP + '"maximum": 1', BACKUP + '"maximum": 5', "the schema does not refuse"),
 ]
 
 
@@ -273,7 +277,7 @@ def main():
     for b in bad:
         print("FAIL: " + b)
     if not bad:
-        print("OK: cinder-api's liveness passed %d cases, and both helper commands pass the filter; a second cinder-volume or manila-share is refused" % len(CASES))
+        print("OK: cinder-api's liveness passed %d cases, and both helper commands pass the filter; a second cinder-volume, cinder-backup or manila-share is refused" % len(CASES))
     return 1 if bad else 0
 
 

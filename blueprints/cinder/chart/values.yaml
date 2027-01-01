@@ -623,8 +623,8 @@ conf:
       os_region_name: RegionOne
       # NOTE: A static `host` value pins the cinder-volume service identity so it survives pod restarts. Every pod would
       # register under this name and compete for the same RPC queue and periodic tasks, with locks that hold inside one pod
-      # only. Krateo: so the chart refuses `pod.replicas.volume` above 1. Do not change or empty this value later: what exists
-      # belongs to the service of this name.
+      # only. cinder-backup uses the name too. Krateo: so the chart refuses `pod.replicas.volume` and `pod.replicas.backup`
+      # above 1. Do not change or empty this value later: what exists belongs to the service of this name.
       host: cinder-volume-worker
       # NOTE(portdirect): the bind port should not be defined, and is manipulated
       # via the endpoints section.

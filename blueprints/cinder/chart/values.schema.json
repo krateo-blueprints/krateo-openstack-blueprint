@@ -52,7 +52,12 @@
               "default": 1
             },
             "backup": {
-              "type": "integer"
+              "type": "integer",
+              "title": "Cinder backup replicas",
+              "description": "Always 1: every cinder-backup pod has the same fixed host name, and one that starts resets the backups and restores the other is working on.",
+              "minimum": 1,
+              "maximum": 1,
+              "default": 1
             }
           },
           "x-kubernetes-preserve-unknown-fields": true

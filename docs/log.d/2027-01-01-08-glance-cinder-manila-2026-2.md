@@ -28,6 +28,8 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   gets a 403: add `member` or `reader`, or write your rule in `conf.policy`.
 - **One `cinder-volume`, one `manila-share`:** `pod.replicas.volume` and `pod.replicas.share` above 1 are refused. All pods have the
   same fixed host name, so two would change the same volumes or shares at the same time. Before, the form allowed up to 5.
+  `pod.replicas.backup` above 1 is refused too: a `cinder-backup` that starts marks the unfinished backups and restores of its
+  host name as failed, also those another pod is working on (read in the source).
 - **When a node dies:** Kubernetes does not replace the pod of a StatefulSet by itself, because it cannot know whether the old one
   still runs. Machines keep their disks and mounted shares; new volumes, attachments, snapshots and shares wait. Two
   `cinder-volume` or two `manila-share` pods with the same host name must never run at the same time: both would change the same
@@ -37,11 +39,14 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
      another node. If the node never comes back, `kubectl delete node <node>` does the same.
   3. When the node is back, remove the taint: the same command with a `-` at the end.
 
+  These steps follow Kubernetes' documentation; they have not been tried here on a node that failed.
+
   Never use `kubectl delete pod --force` while the node may still run.
 - **After a restart of `cinder-volume`:** a volume or snapshot that was just being made can end in `error`, and an attachment can
   stay unfinished. Delete the new volume or snapshot that says `error` and ask again. Do not delete a volume that stays
-  `reserved` or `attaching`, it holds data: an administrator checks that no machine uses it and sets it back with
-  `openstack volume set --state available <volume>`.
+  `reserved` or `attaching`, it holds data. An administrator first checks that no machine uses it: `openstack volume show <volume>`
+  lists no attachment, and `openstack server show` of no machine lists the volume. Only then
+  `openstack volume set --state available <volume>`. Without this check a second machine could write to the same volume.
 - **Cinder's root helper** starts with the one configuration file that the image's filter allows. Read in the source: with
   more files it is refused, and a volume from a qcow2 image fails. The filter and the root rights are unchanged.
 - **Against upstream:** liveness of `cinder-api` is a script: an API whose threads all wait for `cinder-volume` is busy, not dead,
