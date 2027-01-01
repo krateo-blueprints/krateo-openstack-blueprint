@@ -31,6 +31,11 @@ of the component charts and the umbrella (helm-toolkit snippets/_platform_limits
        - a value of another shape where a path needs a map (null, a list, a string) is refused at every depth unless it
          is unchanged; below a "*" such a value passes, unless it is null, "" or [];
        - the timing keys of a probe pass with an integer, anything else below the probe is refused;
+       - a closed part (openstackClosedFields: blueprintContract): the fields it leaves open are those orderLimits
+         releases, and exist in the umbrella's schema; every other field the schema declares, at every level, and a key
+         the schema does not have, is refused when set, changed or removed, as is a null, "", [] or a replaced map above
+         it; the open fields and the schema's defaults pass, on create and on update, also beside values the platform
+         set; a holder passes;
        - the must-pass orders (hack/fixtures/privileged-fields) are refused without the right and pass with it, among
          others by conf.software.apache2, which they set.
      Wrong policies must each fail a case.
@@ -757,9 +762,39 @@ try:
     check("5 CREATE and UPDATE of every resource of composition.krateo.io, failurePolicy Fail",
           s["failurePolicy"] == "Fail" and rules == [{"apiGroups": ["composition.krateo.io"], "apiVersions": ["*"],
                                                       "operations": ["CREATE", "UPDATE"], "resources": ["*"]}], rules)
+    closed = pf["openstackClosedFields"]
     check(f"5 one validation per listed field ({len(fields_all)} of components, of which {len(script_file['fields'])} "
-          f"generated, and {len(pf['openstackFields'])} of Openstack)",
-          len(s["validations"]) == len(fields_all) + len(pf["openstackFields"]), len(s["validations"]))
+          f"generated, {len(pf['openstackFields'])} of Openstack and {len(closed)} closed parts)",
+          len(s["validations"]) == len(fields_all) + len(pf["openstackFields"]) + len(closed), len(s["validations"]))
+    umbrella_schema = json.loads((UMBRELLA / "values.schema.json").read_text())
+
+    def below(node, path=()):
+        """[(path, whether the schema declares fields below it)] of every field the schema declares below `node`."""
+        for key, prop in (node.get("properties") or {}).items():
+            yield path + (key,), bool(prop.get("properties"))
+            yield from below(prop, path + (key,))
+
+    contract = list(below(umbrella_schema["properties"]["blueprintContract"]))
+    contract_open = closed.get("blueprintContract") or []
+    released = [p.split(".", 1)[1] for p in caps_values["orderLimits"]["allowedFields"]
+                if p.startswith("blueprintContract.")]
+    check("5 blueprintContract is closed, open are the fields of it that orderLimits.allowedFields releases",
+          contract_open and sorted(contract_open) == sorted(released), f"open {contract_open}, released {released}")
+    check("5 every open field of blueprintContract is a field of the umbrella's schema with no field below it",
+          all((tuple(p.split(".")), False) in contract for p in contract_open), contract_open)
+    closed_console = {p[0] for p, _ in below(umbrella_schema["properties"]["console"])} - set(closed.get("console") or [])
+    check("5 of console, horizonUrl alone is the platform's", "console" in closed and closed_console == {"horizonUrl"},
+          closed_console)
+    nullable = sorted(f for f in closed if "null" in (umbrella_schema["properties"][f].get("type") or []))
+    null_empty = tpl_json(CAPS / "templates/_privileged-fields.tpl", "privilegedFields.nullIsEmpty")
+    check("5 the closed parts whose null is an empty part are the ones the umbrella's schema lets be null",
+          nullable and sorted(null_empty) == nullable, f"template {null_empty}, schema {nullable}")
+    check("5 the contract's schema is read whole (sections and fields below them)",
+          len(contract) > 30 and {("sso", "logout", "backchannelLogoutUrl"), ("ticketing", "routing", "queue")}
+          <= {p for p, _ in contract}, len(contract))
+    readme_ = (ROOT / "README.md").read_text()
+    unlisted = [p for p in [*pf["openstackFields"], *closed] if f"\n| `{p}` | platform" not in readme_]
+    check("5 README's table names every field and closed part of an Openstack object", not unlisted, unlisted)
     vb = by.get(("ValidatingAdmissionPolicyBinding", NAME))
     check("5 the binding denies", vb is not None and vb["spec"]["validationActions"] == ["Deny"])
     role = by.get(("ClusterRole", NAME))
@@ -833,18 +868,166 @@ try:
             add(f"Openstack {path}: a holder passes", policy.decide("Openstack", o, granted=True), [])
             add(f"Openstack {path}: unchanged with another change passes",
                 policy.decide("Openstack", {**o, "profile": "full"}, old=o), [])
-            keep = path in pf["openstackKeepFields"]
-            add(f"Openstack {path}: removed " + ("is refused without the right" if keep else "passes"),
-                policy.decide("Openstack", base, old=o), [path] if keep else [])
-            if keep:
-                add(f"Openstack {path}: a holder may remove it",
-                    policy.decide("Openstack", base, old=o, granted=True), [])
-                add(f"Openstack {path}: changed is refused",
-                    policy.decide("Openstack", {**o, path: "w"}, old=o), [path])
-                add(f"Openstack {path}: emptied to {{}} is refused",
-                    policy.decide("Openstack", {**o, path: {}}, old=o), [path])
-                add(f"Openstack {path}: added to an order without it is refused",
-                    policy.decide("Openstack", o, old=base), [path])
+            add(f"Openstack {path}: removed passes", policy.decide("Openstack", base, old=o), [])
+        # A closed part that is one value, with nothing open below it: its removal is the platform's too.
+        for path in (f for f, open_ in closed.items() if not open_):
+            o = {**copy.deepcopy(base), path: "v"}
+            add(f"Openstack {path}: refused without the right", policy.decide("Openstack", o), [path])
+            add(f"Openstack {path}: a holder passes", policy.decide("Openstack", o, granted=True), [])
+            add(f"Openstack {path}: unchanged with another change passes",
+                policy.decide("Openstack", {**o, "profile": "full"}, old=o), [])
+            add(f"Openstack {path}: removed is refused", policy.decide("Openstack", base, old=o), [path])
+            add(f"Openstack {path}: a holder may remove it", policy.decide("Openstack", base, old=o, granted=True), [])
+            add(f"Openstack {path}: added to an order without it is refused", policy.decide("Openstack", o, old=base), [path])
+            for value in ("w", {}, None, "", []):
+                add(f"Openstack {path}: changed to {value!r} is refused",
+                    policy.decide("Openstack", {**o, path: value}, old=o), [path])
+        # blueprintContract, a closed part. `full` is an order that holds the contract as the platform sets it: the
+        # chart's own, and a value for each field of the schema that the chart leaves out.
+        def contract_of(tree):
+            return {**{k: v for k, v in base.items() if k != "blueprintContract"}, "blueprintContract": tree}
+
+        def without(tree, path):
+            tree = copy.deepcopy(tree)
+            node = tree
+            for part in path[:-1]:
+                node = node[part]
+            del node[path[-1]]
+            return tree
+
+        def with_(tree, path, value):
+            tree = copy.deepcopy(tree)
+            put(tree, ".".join(path), value)
+            return tree
+
+        def at(tree, path):
+            for part in path:
+                if not isinstance(tree, dict) or part not in tree:
+                    return None
+                tree = tree[part]
+            return tree
+
+        BC = ["blueprintContract"]
+        bare = {"profile": "identity"}
+        full = {k: v for k, v in copy.deepcopy(umbrella_values["blueprintContract"]).items() if k != "capabilities"}
+        for path, inner in contract:
+            if not inner and at(full, path) is None:
+                put(full, ".".join(path), "set")
+        filled = defaults["blueprintContract"]
+        for path, inner in contract:
+            name = ".".join(path)
+            free = name in contract_open
+            holds_open = any(p.startswith(name + ".") for p in contract_open)
+            value = {"x": "v"} if inner else "v"
+            want = [] if free else BC
+            add(f"contract {name} set in a new order: " + ("passes" if free else "refused"),
+                policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, value)}), want)
+            add(f"contract {name} added to an order without a contract: " + ("passes" if free else "refused"),
+                policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, value)}, old=bare), want)
+            add(f"contract {name} set beside the schema's defaults: " + ("passes" if free else "refused"),
+                policy.decide("Openstack", contract_of(with_(filled, path, value)), old=base), want)
+            add(f"contract {name} set by a holder passes",
+                policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, value)}, granted=True), [])
+            add(f"contract {name} set by a holder later passes",
+                policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, value)}, old=bare,
+                              granted=True), [])
+            if at(full, path) is None:
+                continue
+            add(f"contract {name} changed: " + ("passes" if free else "refused"),
+                policy.decide("Openstack", contract_of(with_(full, path, value)), old=contract_of(full)), want)
+            for empty in (None, "", []):
+                if at(full, path) == empty:
+                    continue
+                add(f"contract {name} {empty!r} over the platform's value: " + ("passes" if free else "refused"),
+                    policy.decide("Openstack", contract_of(with_(full, path, empty)), old=contract_of(full)), want)
+                add(f"contract {name} {empty!r} in a new order: " + ("passes" if free else "refused"),
+                    policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, empty)}), want)
+            # Removed: back to the chart's value, which is not the platform's. The value the schema fills in is the same
+            # present and absent.
+            kept = free or (at(filled, path) is not None and at(filled, path) == at(full, path))
+            add(f"contract {name} removed: " + ("passes" if kept else "refused"),
+                policy.decide("Openstack", contract_of(without(full, path)), old=contract_of(full)), [] if kept else BC)
+            if inner:
+                add(f"contract {name} replaced by a map with one other key: refused",
+                    policy.decide("Openstack", contract_of(with_(full, path, {"planted": "v"})), old=contract_of(full)), BC)
+                add(f"contract {name}: a key the schema does not have is refused",
+                    policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path + ("planted",), "v")}), BC)
+                # {} is nothing set. Below a section that is compared as a whole it is a key the old section lacks.
+                walked = (len(path) == 1 or isinstance(at(filled, path[:-1]), dict)
+                          or any(p.startswith(".".join(path[:-1]) + ".") for p in contract_open))
+                add(f"contract {name} {{}} in a new order " + ("passes" if walked else "is refused"),
+                    policy.decide("Openstack", {**bare, "blueprintContract": with_({}, path, {})}),
+                    [] if walked else BC)
+        add("contract: a section the schema does not have is refused",
+            policy.decide("Openstack", {**bare, "blueprintContract": {"planted": {"a": "v"}}}), BC)
+        for empty in (None, "", [], "x", ["x"]):
+            add(f"contract {empty!r} in place of the map, new order: refused",
+                policy.decide("Openstack", {**bare, "blueprintContract": empty}), BC)
+            add(f"contract {empty!r} in place of the platform's: refused",
+                policy.decide("Openstack", contract_of(empty), old=contract_of(full)), BC)
+            add(f"contract {empty!r} held already, another field changed: passes",
+                policy.decide("Openstack", {**contract_of(empty), "profile": "full"}, old=contract_of(empty)), [])
+        three = {"ticketing": {"category": "a", "subcategory": "b", "routing": {"defaultPriority": "high"}}}
+        add("contract: a new order with the three open fields alone passes",
+            policy.decide("Openstack", {**bare, "blueprintContract": three}), [])
+        add("contract: a new order with the three open fields and the schema's defaults passes",
+            policy.decide("Openstack", contract_of(merge(filled, three))), [])
+        add("contract: a new order with the three open fields and one other is refused",
+            policy.decide("Openstack", {**bare, "blueprintContract": {**three, "tagging": {"native": True}}}), BC)
+        add("contract: held already, another field changed passes",
+            policy.decide("Openstack", {**contract_of(full), "profile": "full"}, old=contract_of(full)), [])
+        add("contract: held already, the three open fields changed pass",
+            policy.decide("Openstack", contract_of(merge(full, three)), old=contract_of(full)), [])
+        add("contract: held already, removed whole is refused", policy.decide("Openstack", bare, old=contract_of(full)), BC)
+        add("contract: removed whole by a holder passes",
+            policy.decide("Openstack", bare, old=contract_of(full), granted=True), [])
+        add("contract: an order that holds the three open fields alone may drop it",
+            policy.decide("Openstack", bare, old={**bare, "blueprintContract": three}), [])
+        url = {"sso": {"logout": {"backchannelLogoutUrl": "https://horizon.example.com/l/"}}}
+        add("contract: one address of the platform held already, the three added pass",
+            policy.decide("Openstack", {**bare, "blueprintContract": {**url, **three}},
+                          old={**bare, "blueprintContract": url}), [])
+        add("contract: one address of the platform held already, the part replaced by the three is refused",
+            policy.decide("Openstack", {**bare, "blueprintContract": three}, old={**bare, "blueprintContract": url}), BC)
+        # console: horizonUrl is the platform's, its neighbours are open.
+        own_ = {"horizonUrl": "https://horizon.test"}
+        opened = {"url": "https://c.test/", "label": "L", "projectId": "p", "requiresAcr": "1"}
+        CO = ["console"]
+        add("console.horizonUrl in a new order: refused", policy.decide("Openstack", {**bare, "console": own_}), CO)
+        add("console.horizonUrl in a new order: a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, granted=True), [])
+        add("console.horizonUrl added: refused", policy.decide("Openstack", {**bare, "console": own_}, old=bare), CO)
+        add("console.horizonUrl added later: a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, old=bare, granted=True), [])
+        add("console's other fields in a new order pass", policy.decide("Openstack", {**bare, "console": opened}), [])
+        add("console with the schema's defaults passes", policy.decide("Openstack", {**bare, "console": defaults["console"]}), [])
+        held_ = {**bare, "console": own_}
+        add("console.horizonUrl held already, the other fields changed pass",
+            policy.decide("Openstack", {**bare, "console": {**own_, **opened}}, old=held_), [])
+        for label_, value_ in (("changed", {"horizonUrl": "https://other.test"}), ("emptied", {"horizonUrl": ""}),
+                               ("null", {"horizonUrl": None}), ("removed", {}), ("with console null", None)):
+            add(f"console.horizonUrl held already, {label_}: refused",
+                policy.decide("Openstack", {**bare, "console": value_}, old=held_), CO)
+        # console is null or a map in the umbrella's schema: null is an empty console, on both sides.
+        empty_ = {**bare, "console": None}
+        add("console null in a new order passes", policy.decide("Openstack", empty_), [])
+        add("console null added passes", policy.decide("Openstack", empty_, old=bare), [])
+        add("console null removed passes", policy.decide("Openstack", bare, old=empty_), [])
+        for label_, value_ in (("{}", {}), ("the open fields", opened), ("the schema's defaults", defaults["console"])):
+            add(f"console null held already, set to {label_}: passes",
+                policy.decide("Openstack", {**bare, "console": value_}, old=empty_), [])
+        add("console null in place of the open fields alone passes",
+            policy.decide("Openstack", empty_, old={**bare, "console": opened}), [])
+        add("console null held already, horizonUrl set: refused",
+            policy.decide("Openstack", {**bare, "console": own_}, old=empty_), CO)
+        add("console null held already, horizonUrl set beside url: refused",
+            policy.decide("Openstack", {**bare, "console": {**own_, **opened}}, old=empty_), CO)
+        add("console null held already, horizonUrl set by a holder passes",
+            policy.decide("Openstack", {**bare, "console": own_}, old=empty_, granted=True), [])
+        for value_ in ("", [], "x"):
+            add(f"console {value_!r} is refused, in a new order and over null",
+                (policy.decide("Openstack", {**bare, "console": value_}),
+                 policy.decide("Openstack", {**bare, "console": value_}, old=empty_)), (CO, CO))
         pod_fields = sorted(f for f in fields_all if f.startswith("pod."))
         # null, "" and []: Helm deletes or replaces a chart's default with them, so they count as set; {} is merged.
         add("extraObjects {} passes", policy.decide("Keystone", {"extraObjects": {}}), [])
@@ -935,8 +1118,6 @@ try:
             v["expression"] = re.sub(pattern, repl, v["expression"])
 
     mutants = {
-        "a field that must stay may be removed": lambda s: strip(
-            s, r" && \(!\(type\(variables\.oldSpec\) == map && '[A-Za-z]+' in variables\.oldSpec\)", " && (true"),
         "no right asked for": lambda s: strip(s, r" \|\| variables\.holder$"),
         "componentValues not read": lambda s: s["variables"].__setitem__(
             0, {"name": "isOpenstack", "expression": "false"}),
@@ -951,6 +1132,23 @@ try:
             strip(s, r": \((n\d+|variables\.newSpec) == (p\d+|variables\.oldSpec)\)\)", ": (true))"),
             strip(s, r"(n\d+) == (p\d+) \|\| !\(\1 == null \|\| \1 == '' \|\| \1 == \[\]\)", "true")),
         "a probe's keys take any value": lambda s: strip(s, r"type\(n\d+\[k\d+\]\) == int", "true"),
+        "a closed part lets a key it does not know pass": lambda s: strip(
+            s, r"(n\d+)\[(k\d+)\] == \(\2 in (p\d+) \? \3\[\2\] : dyn\(\{\}\)\)", "true"),
+        "a closed part lets a field be removed": lambda s: strip(s, r"(k\d+) in n\d+ \|\| p\d+\[\1\] == \{\}", "true"),
+        "a closed part leaves no field open": lambda s: strip(
+            s, r"'category', 'routing', 'subcategory'", "'routing'"),
+        "a closed part opens a field beside the open ones": lambda s: strip(
+            s, r"(k\d+ in \[)'defaultPriority'\]", r"\1'defaultPriority', 'queue']"),
+        "a closed part does not know the schema's defaults": lambda s: strip(
+            s, r"dyn\((\"[^\"]*\"|true|false)\)", 'dyn("planted")'),
+        "a closed part takes a value of another shape": lambda s: strip(
+            s, r"\((n\d+) == (p\d+) \|\| \(type\(\1\) == map && type\(\2\) == map",
+            r"(\1 == \2 || !(type(\1) == map) || (type(\1) == map && type(\2) == map"),
+        "a null console is no empty console": lambda s: strip(s, r" && variables\.(?:new|old)Spec\['console'\] != null"),
+        "a null console of the order before is no empty console": lambda s: strip(
+            s, r" && variables\.oldSpec\['console'\] != null"),
+        "a null contract is an empty contract": lambda s: strip(
+            s, r"('blueprintContract' in (variables\.\w+Spec))", r"\1 && \2['blueprintContract'] != null"),
         "a switch may be turned on": lambda s: strip(s, r"\|\| n\d+\[k\d+\] == false", "|| true"),
     }
     for label, fn in mutants.items():

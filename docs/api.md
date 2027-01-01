@@ -126,9 +126,11 @@ typed by `blueprints/openstack/chart/values.schema.json`:
 
 ## `blueprintContract` schema (contract v2)
 
-Required top-level keys: `version` (const `v2`), `blueprint`, `identity`, `roleMapping`,
+Top-level keys: `version` (const `v2`), `blueprint`, `identity`, `roleMapping`,
 `sso`, `usage`, `health`, `tagging`, `ticketing` (`capabilities` is part of the published
-descriptor but comes from the per-cluster chart, so it is not required here and not settable).
+descriptor but comes from the per-cluster chart, so it is not settable here). An order may set any of
+them alone; the chart's values hold the rest. A section that is sent asks for its own required fields: `ticketing` for
+`category`, `sso` for `deepLink` and `logout`.
 A Composition stored by 0.3.74 or 0.3.75 still carries the retired v1 `serviceContract` key; it is ignored.
 `additionalProperties: false` throughout.
 
