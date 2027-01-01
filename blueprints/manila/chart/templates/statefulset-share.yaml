@@ -254,6 +254,7 @@ spec:
           configMap:
             name: manila-bin
             defaultMode: 0555
+{{- include "manila.ssh_key_volume" . | indent 8 }}
 {{- if $instance.cephfs }}
         - name: etcceph
           emptyDir: {}
