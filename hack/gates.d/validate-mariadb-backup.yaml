@@ -1,0 +1,7 @@
+# Upstream's backup script ends with 0 when the dump fails and when the archive goes to quarantine, so a backup that does not
+# exist looked like a good one (#640). Runs our wrapper and the script that sets the backups up.
+name: "A failed MariaDB backup is reported as failed"
+job: job-hooks
+order: 216
+run: |
+  python3 hack/validate-mariadb-backup.py .

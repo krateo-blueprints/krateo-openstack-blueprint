@@ -841,13 +841,75 @@ componentValues:
 `jobs.mariadb_backup.cron` is the schedule (default: daily at midnight). The archives are written to the claim
 `mariadb-backup-data`, in the same cluster as the database, so they do not protect against the loss of the cluster.
 
-As soon as the database answers, the Job `mariadb-first-backup` takes one backup, restores it into a throwaway server to
-check it, and so binds the claim on a `WaitForFirstConsumer` StorageClass. An empty server has nothing to back up, so the
-Job first creates the database `krateo_backup_check`, with one row. Once the volume holds a checked archive the Job does
-nothing. If you switch backups on for a large database, the first backup must finish within
-`jobs.mariadb_backup.activeDeadlineSeconds` (1800 s when 0).
+The claim is created by the hook Job `mariadb-backup-setup`, outside the Helm release. So a claim that isn't bound doesn't stop
+an install, and the claim with its archives stays when the component is removed. Delete it by hand when you no longer need it.
 
-Do not set `pvc_backup` without `cron_job_mariadb_backup` on a new install: nothing would mount the claim.
+**The first backup.** The same hook Job starts the Job `mariadb-first-backup` and doesn't wait for it. As soon as the database
+answers, it makes one backup, restores it into a throwaway server to check it, and so binds the claim on a
+`WaitForFirstConsumer` StorageClass. A new server has nothing to back up, so the Job first creates the database
+`krateo_backup_check`. **The install goes on whether this backup succeeds or not, so look at it:**
+
+```bash
+kubectl -n openstack get job mariadb-first-backup              # COMPLETIONS must become 1/1
+kubectl -n openstack get pods -l application=mariadb-backup    # Pending: the claim; ImagePullBackOff: the image
+kubectl -n openstack logs job/mariadb-first-backup -c mariadb-backup | grep run_backup
+```
+
+- No such Job: `kubectl -n openstack logs job/mariadb-backup-setup` says why.
+- A pod that can't start makes the Job fail after 6 hours, or after `jobs.mariadb_backup.activeDeadlineSeconds` if you set it.
+- A failed first backup is tried again at the next upgrade, or when you change `rerunHooks.mariadb`.
+- A claim with a wrong class: set `volume.backup.class_name`, delete the Job and the claim, then change `rerunHooks.mariadb`.
+
+**What counts as a backup.** An archive counts only when it has a `.passed` file next to it: it was restored into a throwaway
+server. A run that ends without one fails, the first and the scheduled one alike, and its pod says `BACKUP FAILED`. An archive that
+doesn't pass is moved to `quarantine/`, which keeps three. Of the archives that failed runs leave unchecked, only the newest whole
+one is kept. Watch `.status.lastSuccessfulTime` of the CronJob `mariadb-backup`: a schedule that fails tells nobody by itself.
+
+`pvc_backup` does nothing without `cron_job_mariadb_backup`.
+
+### Restore MariaDB from a backup
+
+Make a pod from the CronJob. It has the archives, the login and the restore script:
+
+```bash
+kubectl -n openstack get cronjob mariadb-backup -o json | jq '{
+    apiVersion: "v1", kind: "Pod", metadata: {name: "mariadb-restore"},
+    spec: (.spec.jobTemplate.spec.template.spec
+      | .containers[0].command = ["sleep"] | .containers[0].args = ["infinity"])
+  }' | kubectl -n openstack apply -f -
+kubectl -n openstack wait --for=condition=Ready pod/mariadb-restore --timeout=10m
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'ls /var/backup/db/*/mariadb/archive'
+```
+
+Take an archive that has a `.passed` file. Then restore one database, or all of them:
+
+```bash
+ARCHIVE=mariadb.openstack.all.2027-01-01T00:00:00Z.tar.gz
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" keystone
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" ALL
+kubectl -n openstack delete pod mariadb-restore
+```
+
+- **A restore replaces.** Each database it restores is dropped and made again, so everything written since the backup is lost.
+  Requests that use it meanwhile fail.
+- **`ALL` also restores the users with their passwords of that time.** The `openstack-credential-*` Secrets must be the ones from
+  then. After a rotation, or in another install, the services and the chart can't log in.
+- **Look at the data after restoring one database.** The script then ignores errors, because the archive also holds databases it
+  may not write, and reports success.
+
+**After the loss of the database volume**, the server needs an empty volume, and its state ConfigMap has to go as well: as long as
+that says the cluster is live, the server looks for its old data and doesn't start. With one server, and only when the volume is
+really lost, because this deletes it:
+
+```bash
+kubectl -n openstack scale statefulset mariadb-server --replicas=0
+kubectl -n openstack wait --for=delete pod/mariadb-server-0 --timeout=10m
+kubectl -n openstack delete pvc mysql-data-mariadb-server-0
+kubectl -n openstack delete $(kubectl -n openstack get configmap -o name | grep 'mariadb-state$')
+kubectl -n openstack scale statefulset mariadb-server --replicas=1
+```
+
+When `mariadb-server-0` is ready, restore `ALL`.
 
 **The update to 0.3.86 restarts MariaDB once.** An existing database takes the new settings as it is.
 

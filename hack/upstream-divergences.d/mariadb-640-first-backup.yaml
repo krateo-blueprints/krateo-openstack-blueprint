@@ -1,14 +1,26 @@
 component: mariadb
 issue: 640
 reason: >-
-  The backup claim's only consumer was the CronJob, so on a WaitForFirstConsumer StorageClass it stayed Pending and a
-  fresh install stopped. A first-backup hook Job consumes it, and the CronJob is refused without conf.backup.enabled,
-  which is what puts its scripts into mariadb-bin.
+  Upstream's backup claim is in the release with no user but the CronJob, so a claim that is not bound stops a fresh install. A hook
+  Job creates the claim and starts a first backup, and waits for neither. Upstream's script ends with 0 when a backup fails, so
+  our wrapper decides. And the CronJob is refused without conf.backup.enabled, which puts its scripts into mariadb-bin.
 assertions:
-  - file: templates/job-first-backup.yaml
-    present: 'name: mariadb-first-backup'
+  - file: templates/job-backup-setup.yaml
+    present: 'mariadb_backup_setup.py'
     why: >-
-      Without it nothing consumes the claim before the first scheduled run.
+      Without it nothing creates the claim.
+  - file: templates/mariadb-backup-pvc.yaml
+    present: 'lookup "v1" "PersistentVolumeClaim"'
+    why: >-
+      Rendered always, as upstream does, a claim that is not bound keeps the component not ready.
+  - file: templates/cron-job-backup-mariadb.yaml
+    present: '/tmp/run_backup.sh'
+    why: >-
+      Upstream's command reports a failed dump and a quarantined archive as a success.
+  - file: templates/cron-job-backup-mariadb.yaml
+    present: 'restartPolicy: Never'
+    why: >-
+      With OnFailure the last pod is deleted with its log when the Job gives up.
   - file: templates/cron-job-backup-mariadb.yaml
     present: 'if not .Values.conf.backup.enabled'
     why: >-

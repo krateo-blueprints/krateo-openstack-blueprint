@@ -1,0 +1,143 @@
+{{- /* Krateo blueprint addition (#640): the backup claim and the first backup, neither of which may hold up an install.
+
+       The claim used to be in the release. Nothing but the nightly CronJob mounted it, so on a WaitForFirstConsumer class
+       it stayed Pending, the Mariadb object stayed Ready=False, and the install stopped after the first tier. A hook Job that
+       makes a backup binds the claim, but Helm waits for a hook: a claim that cannot bind, a missing image or a slow backup then
+       fails the release. No time limit inside the script helps when the pod never starts.
+
+       So this hook only creates the two objects (bin/_mariadb_backup_setup.py.tpl) and ends. The claim is outside the release,
+       so core-provider does not read its phase, and the Job mariadb-first-backup is no hook, so nobody waits for it. What
+       can still hold up the install is this hook's own pod: it mounts no claim, and its image is the one mariadb-controller
+       runs, without which there is no working database anyway.
+
+       The Role may create Jobs in this namespace, because Kubernetes cannot narrow `create` to a name. */ -}}
+{{- if .Values.manifests.cron_job_mariadb_backup }}
+{{- $envAll := . }}
+{{- $name := "mariadb-backup-setup" }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ $name }}
+  namespace: {{ $envAll.Release.Namespace }}
+{{- if dig "oci_image_registry" "auth" "enabled" false ($envAll.Values.endpoints | default dict) }}
+imagePullSecrets:
+  - name: {{ index $envAll.Values.secrets.oci_image_registry $envAll.Chart.Name }}
+{{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ $name }}
+  namespace: {{ $envAll.Release.Namespace }}
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - persistentvolumeclaims
+    verbs:
+      - create
+  - apiGroups:
+      - ""
+    resources:
+      - persistentvolumeclaims
+    resourceNames:
+      - mariadb-backup-data
+    verbs:
+      - get
+      - patch
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    verbs:
+      - create
+  - apiGroups:
+      - batch
+    resources:
+      - jobs
+    resourceNames:
+      - mariadb-first-backup
+    verbs:
+      - get
+      - delete
+  - apiGroups:
+      - batch
+    resources:
+      - cronjobs
+    resourceNames:
+      - mariadb-backup
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}
+  namespace: {{ $envAll.Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ $name }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ $name }}
+    namespace: {{ $envAll.Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  labels:
+{{ tuple $envAll "mariadb" "backup-setup" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
+  annotations:
+{{ tuple "first-backup" $envAll | include "helm-toolkit.snippets.job_upgrade_hook" | indent 4 }}
+spec:
+{{ tuple $envAll 0 | include "helm-toolkit.snippets.job_hook_deadline" | indent 2 }}
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+{{ tuple $envAll "mariadb" "backup-setup" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
+      annotations:
+{{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+{{ dict "envAll" $envAll "application" "mariadb_backup" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
+      restartPolicy: OnFailure
+{{- if $envAll.Values.pod.tolerations.mariadb.enabled }}
+{{ tuple $envAll "mariadb" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
+{{- end }}
+      nodeSelector:
+        {{ .Values.labels.job.node_selector_key | quote }}: {{ .Values.labels.job.node_selector_value | quote }}
+      containers:
+        - name: backup-setup
+{{ tuple $envAll "mariadb_controller" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.jobs.mariadb_backup | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "mariadb_backup" "container" "mariadb_backup" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          command:
+            - /tmp/mariadb_backup_setup.py
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CLAIM
+              value: {{ include "mariadb.backup_claim" $envAll | quote }}
+          volumeMounts:
+            - name: pod-tmp
+              mountPath: /tmp
+            - name: mariadb-bin
+              mountPath: /tmp/mariadb_backup_setup.py
+              subPath: mariadb_backup_setup.py
+              readOnly: true
+      volumes:
+        - name: pod-tmp
+          emptyDir: {}
+        - name: mariadb-bin
+          configMap:
+            name: mariadb-bin
+            defaultMode: 365
+{{- end }}

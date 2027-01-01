@@ -1,6 +1,6 @@
-# MariaDB's backup claim had no user but its CronJob, so on a WaitForFirstConsumer class a fresh install with backups
-# on stopped after the first tier (#640).
-name: "A claim a CronJob mounts is also mounted at install"
+# MariaDB's backup claim was in the release with no user but a CronJob, so with backups on a fresh install stopped after the
+# first tier (#640). A hook Job that mounts such a claim stops it as well when the claim cannot bind.
+name: "A claim only a CronJob needs cannot hold up an install"
 job: job-hooks
 order: 156
 run: |

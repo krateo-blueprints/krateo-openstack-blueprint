@@ -55,7 +55,9 @@ spec:
         spec:
 {{ dict "envAll" $envAll "application" "mariadb_backup" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 10 }}
           serviceAccountName: {{ $serviceAccountName }}
-          restartPolicy: OnFailure
+          # Krateo (#640): a new pod per try. With OnFailure the last pod is deleted with its log when the Job gives up, and a
+          # second try would meet the first one's verification server data.
+          restartPolicy: Never
           shareProcessNamespace: true
 {{- if $envAll.Values.pod.tolerations.mariadb.enabled }}
 {{ tuple $envAll "mariadb" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 10 }}
@@ -103,13 +105,12 @@ spec:
                   name: mysql-data
           containers:
             - name: mariadb-backup
+              # Krateo (#640): run_backup.sh starts the verification server and backup_mariadb.sh, and fails unless the new
+              # archive passed its check. mariadb-first-backup is made from this template, with the argument `first`.
               command:
-                - /bin/sh
+                - /tmp/run_backup.sh
               args:
-                - -c
-                - >-
-                    ( /tmp/start_verification_server.sh ) &
-                    /tmp/backup_mariadb.sh
+                - scheduled
               env:
                 - name: MARIADB_BACKUP_BASE_DIR
                   value: {{ .Values.conf.backup.base_path | quote }}
@@ -131,6 +132,10 @@ spec:
               volumeMounts:
                 - name: pod-tmp
                   mountPath: /tmp
+                - mountPath: /tmp/run_backup.sh
+                  name: mariadb-bin
+                  readOnly: true
+                  subPath: run_backup.sh
                 - mountPath: /tmp/backup_mariadb.sh
                   name: mariadb-bin
                   readOnly: true
@@ -139,6 +144,15 @@ spec:
                   name: mariadb-bin
                   readOnly: true
                   subPath: backup_main.sh
+                # Krateo: for a pod made from this template to restore a backup (README, "Restore MariaDB from a backup").
+                - mountPath: /tmp/restore_mariadb.sh
+                  name: mariadb-bin
+                  readOnly: true
+                  subPath: restore_mariadb.sh
+                - mountPath: /tmp/restore_main.sh
+                  name: mariadb-bin
+                  readOnly: true
+                  subPath: restore_main.sh
                 - mountPath: {{ .Values.conf.backup.base_path }}
                   name: mariadb-backup-dir
                 - name: mariadb-secrets

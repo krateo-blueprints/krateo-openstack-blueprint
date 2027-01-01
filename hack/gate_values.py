@@ -27,6 +27,7 @@ gate need not thread the name through its staging. Raises GateValuesError when t
 must fail, never render cinder's refusal and call that a measurement.
 """
 import atexit
+import json
 import os
 import shutil
 import tempfile
@@ -67,6 +68,27 @@ def delta(new, old):
                 out[k] = d
         elif (old or {}).get(k) != v:
             out[k] = v
+    return out
+
+
+def written_selectors(docs):
+    """{Service name: selector} for a Service whose selector its chart leaves to a controller: mariadb-controller writes
+    the whole selector of the Service MARIADB_MASTER_SERVICE_NAME, MARIADB_MASTER_SERVICE_SELECTOR plus the name of
+    the primary's pod. Read from the rendered Deployment, so what the gates follow is what the controller is told. A gate that
+    sees only the Service sees no pod behind it, and with that every wait on MariaDB."""
+    out = {}
+    for d in docs:
+        if not isinstance(d, dict) or d.get("kind") != "Deployment":
+            continue
+        for c in d["spec"]["template"]["spec"].get("containers") or []:
+            env = {e.get("name"): e.get("value") for e in c.get("env") or []}
+            name, selector = env.get("MARIADB_MASTER_SERVICE_NAME"), env.get("MARIADB_MASTER_SERVICE_SELECTOR")
+            if not name and not selector:
+                continue
+            selector = json.loads(selector or "null")
+            if not name or not isinstance(selector, dict) or not selector:
+                raise GateValuesError("Deployment %s: the master Service or its selector is not given" % d["metadata"]["name"])
+            out[name] = selector
     return out
 
 

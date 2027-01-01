@@ -8,6 +8,7 @@ requests that carry the real class tree of pykube-ng 23.6.0: HTTPError and Objec
 is a requests RequestException. Time does not pass: each sleep of the loop is counted.
 """
 import io
+import json
 import logging
 import os
 import re
@@ -19,6 +20,7 @@ import types
 SCRIPT = "blueprints/mariadb/chart/templates/bin/_mariadb_controller.py.tpl"
 MAX = 4
 LABEL = "statefulset.kubernetes.io/pod-name"
+SELECTOR = {"application": "mariadb", "component": "server", "release_group": "gate"}
 
 
 class End(Exception):
@@ -38,7 +40,9 @@ def modules():
 
 def run(source, make_plan):
     """One entry of the plan per pass: None (a ready pod), "none" (no pod), "primary 1" (two ready pods, the
-    master Service already on the second), or an exception. Returns what the controller did."""
+    master Service already on the second), "primary 1 not ready" (the same, the second not ready), "right" (the Service is
+    as the controller would write it), "old label" (right, but with a label the chart no longer gives), or an exception.
+    Returns what the controller did."""
     rq, pk = modules()
     plan, seen = list(make_plan(rq, pk)), {"passes": 0, "links": 0, "beats": 0, "linked": [], "was": {}}
 
@@ -57,6 +61,7 @@ def run(source, make_plan):
         def patch(self, body):
             seen["links"] += 1
             seen["linked"].append(body["spec"]["selector"][LABEL])
+            seen["last"] = body["spec"]["selector"]
             Service.obj = body
 
     class Query:
@@ -75,11 +80,15 @@ def run(source, make_plan):
             seen["passes"] += 1
             if isinstance(step, BaseException):
                 raise step
-            if step == "primary 1":
+            if step in ("primary 1", "primary 1 not ready"):
                 seen["was"] = {LABEL: "mariadb-server-1"}
                 second = Pod()
-                second.name = "mariadb-server-1"
+                second.name, second.ready = "mariadb-server-1", step == "primary 1"
                 return iter([Pod(), second])
+            if step in ("right", "old label"):
+                seen["was"] = dict(SELECTOR, **{LABEL: "mariadb-server-0"})
+                if step == "old label":
+                    seen["was"]["old"] = "label"
             return iter([] if step == "none" else [Pod()])
 
     def kind(name):
@@ -99,7 +108,8 @@ def run(source, make_plan):
             if seen["passes"] >= len(plan):
                 raise End()
 
-        env = {"MARIADB_CONTROLLER_HEARTBEAT": beat, "MARIADB_CONTROLLER_MAX_FAILED_PASSES": str(MAX)}
+        env = {"MARIADB_CONTROLLER_HEARTBEAT": beat, "MARIADB_CONTROLLER_MAX_FAILED_PASSES": str(MAX),
+               "MARIADB_MASTER_SERVICE_SELECTOR": json.dumps(SELECTOR)}
         kept = {m: sys.modules.get(m) for m in ("pykube", "requests")}
         kept_env, out, real_sleep = dict(os.environ), sys.stdout, time.sleep
         sys.modules.update({"pykube": pk, "requests": rq})
@@ -139,6 +149,9 @@ def cases(source):
         ("a ready pod is linked on every pass", lambda rq, pk: [None] * 3, "running", 3, 3),
         ("no pod is a completed pass", lambda rq, pk: ["none"] * 2, "running", 0, 2),
         ("a primary that is ready stays the primary", lambda rq, pk: ["primary 1"], "running", 1, 1),
+        ("a primary that is not ready is left", lambda rq, pk: ["primary 1 not ready"], "running", 1, 1),
+        ("a Service that is right is not written", lambda rq, pk: ["right"] * 3, "running", 0, 3),
+        ("a label the chart dropped is removed", lambda rq, pk: ["old label"], "running", 1, 1),
         ("two timeouts, then the API answers", lambda rq, pk: [None, timeout(rq), timeout(rq), None], "running", 2, 2),
         ("an answer 503 is tried again", lambda rq, pk: [refused(pk), None], "running", 1, 1),
         ("a lasting failure ends the controller", lambda rq, pk: [timeout(rq)] * (MAX + 2), "exit 1", 0, 0),
@@ -153,9 +166,11 @@ def cases(source):
             bad.append("%s: got %s, %d links, %d heartbeats; want %s, %d, %d" % ((name,) + got + (end, links, beats)))
         if name.startswith("a lasting") and seen["passes"] != MAX:
             bad.append("%s: ended after %d passes, want %d" % (name, seen["passes"], MAX))
-        want = "mariadb-server-1" if name.startswith("a primary") else "mariadb-server-0"
+        want = "mariadb-server-1" if name.startswith("a primary that is ready") else "mariadb-server-0"
         if set(seen["linked"]) - {want}:
             bad.append("%s: the master Service went to %s" % (name, seen["linked"]))
+        if name.startswith("a label") and seen.get("last", {}).get("old", "kept") is not None:
+            bad.append("%s: the patch is %s" % (name, seen.get("last")))
         if name.startswith("two timeouts") and seen["log"].count("Pass failed") != 2:
             bad.append("%s: a failed pass is not logged" % name)
     return bad, len(table)
@@ -173,6 +188,12 @@ def main():
         sys.exit("FAIL: the handler was not found, so the counter-check cannot run")
     if not cases("class End(Exception): pass\n" + old)[0]:
         bad.append("counter-check: a controller without the handler passes too")
+    # Nor may it accept a controller that always takes the first ready server.
+    first, count = re.subn(r"link_master_service\(next\(.*\)\)", "link_master_service(ready[0])", source)
+    if count != 1:
+        sys.exit("FAIL: the choice of the primary was not found, so the counter-check cannot run")
+    if not any("stays the primary" in b for b in cases(first)[0]):
+        bad.append("counter-check: a controller that always takes the first ready server passes too")
     for b in bad:
         print("FAIL: " + b)
     if bad:

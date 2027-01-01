@@ -32,6 +32,10 @@ data:
 {{- if .Values.conf.backup.enabled }}
   backup_mariadb.sh: |
 {{ tuple "bin/_backup_mariadb.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
+  run_backup.sh: |
+{{ tuple "bin/_run_backup.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
+  mariadb_backup_setup.py: |
+{{ tuple "bin/_mariadb_backup_setup.py.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   start_verification_server.sh: |
 {{ tuple "bin/_start_mariadb_verify_server.sh.tpl" . | include "helm-toolkit.utils.template" | indent 4 }}
   restore_mariadb.sh: |

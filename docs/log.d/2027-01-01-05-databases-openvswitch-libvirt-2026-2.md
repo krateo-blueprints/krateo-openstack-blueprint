@@ -11,7 +11,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   (`manifests.deployment_controller`) the chart is refused, because the Service would never lead anywhere. A server that stops
   cleanly publishes its last position, and no call to the Kubernetes API waits without a limit.
 - **MariaDB, helper images:** the backup client moves to Ubuntu 24.04, the metrics exporter from 0.12.1 to 0.21.0. The exporter
-  reads its login from a file, so the variable with the login in it is gone. The cluster-wait Job (off by default) had no image; it
+  reads its login from a file, so the variable with the login in it is gone, from its Secret too. The cluster-wait Job (off by default) had no image; it
   has one now, and a fixed name.
 - **libvirt:** the files for Ceph are in a volume of the pod, no longer in `/var/lib/openstack-helm/compute/libvirt` on the node.
   Its configuration comes from `secret-etc.yaml`.
@@ -20,4 +20,7 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
 - **Not taken from upstream:** the second MariaDB controller and its custom resource definitions (databases and users come from the
   jobs here, #228, #309), its larger memory limit for `mariadb-controller`, and Redis 4.0.1 (#131).
 - **Redis keeps its data in memory only,** as before: after a restart it is empty. For Zaqar that means lost messages.
+- **MariaDB, `stop.sh`:** the server no longer mounts it. No template creates it and nothing calls it, so the container had an empty
+  directory there. `start.py` stops the server cleanly, as before.
+- **Guards:** two gates read the selector of the `mariadb` Service from `mariadb-controller`, so they still see who waits for MariaDB.
 - **Guard:** `validate-mariadb-controller-retry` also checks that a ready primary stays the primary.
