@@ -13,6 +13,8 @@ Curated history; release notes live in GitHub Releases.
 
 ## 2027-01
 
+- **README for 0.3.90.** The install installs 0.3.90, and the README says what it was run through.
+
 - **What:** `hack/check-doc-rendering.py` starts at most 140 requests a minute. When GitHub's secondary rate limit still refuses one,
   it waits 65 seconds and asks again, three times at most. A document without an answer after that is VOID, as before.
 - **Why:** GitHub allows 180 of these requests a minute. With 179 documents and 2 control fixtures the last document was refused
