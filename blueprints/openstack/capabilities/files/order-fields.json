@@ -1,4 +1,5 @@
 {
+  "accessEndLimitSeconds": true,
   "blueprintContract": {
     "blueprint": {
       "description": false,
@@ -35,8 +36,8 @@
     "sso": {
       "deepLink": {
         "preRedirect": {
-          "endpoint": false,
-          "type": false
+          "endpoint": true,
+          "type": true
         },
         "urlTemplate": false
       },

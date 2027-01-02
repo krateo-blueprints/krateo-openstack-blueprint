@@ -188,6 +188,17 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.89 has actually been run through (2026-12-31), stated so you know what is NOT covered. It is 0.3.88 plus the fields
+# that only the platform may set, images moved to the 2026-12-28 upstream builds, and an integration declaration that says
+# only what the code does:
+#   - on kind with core-provider 2.13.194: every repository check; the admission rule and the render checks, 53 cases. The API
+#     server accepts the policy with no type-check warnings; it refused 2 seconds after the first install and at once after an
+#     update or going back; during two updates of the policy a refusal asked throughout never passed;
+#   - an update from 0.3.88 and back with 12 order shapes (every shape the child-sso-federation chart has written, and the
+#     portal form): existing orders stay accepted, written back unchanged or with a harmless edit; 215 checks pass;
+#   - NOT measured: the refusal through core-provider's own render, inside a customer's own platform (a virtual cluster per
+#     customer), and the render checks against real orders.
+#
 # What 0.3.88 has actually been run through (2026-12-29), stated so you know what is NOT covered. It is 0.3.87 plus scripts
 # that handle credentials with command tracing off, Horizon logging why a sign-in failed, and our own images rebuilt:
 #   - a new installation through the blueprint path on kind with core-provider 2.13.194, on a test machine: 56 checks pass,
@@ -374,7 +385,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.88
+BP_VERSION=0.3.89
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
@@ -1141,6 +1152,11 @@ kubectl -n team-a create rolebinding privileged-fields --clusterrole=openstack-p
   --serviceaccount=team-a:<account>
 ```
 
+To see beforehand which existing orders the new release's charts refuse, run `hack/check-orders-render.sh`
+(`hack/check-orders-render/README.md`). It renders the orders in a Job on their cluster and writes for each order and
+component `renders`, or the refused field paths with their rules, and no value of the order. An order that renders can
+still be refused by the live cluster; that page lists what the check does not cover.
+
 **The fields.** A path covers the field and everything below it; `*` stands for any one key. "anyone" means an integer
 value; "anyone may switch off" means `false`, while `true` is the platform's. The lists are `privilegedFields` in the
 values of `openstack-capabilities` and its `files/generated-fields.json`.
@@ -1356,6 +1372,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.gatewayClassName` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
+| `accessEndLimitSeconds` | platform, its removal too |
 
 **When an order is placed.** `openstack-capabilities` refuses an `Openstack` object, or a component object (`Keystone`,
 `Nova` and the others), that sets or changes a field of the platform, unless the sender may `update`
@@ -1363,7 +1380,8 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
 `org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
-field as it is passes, and so does removing one: the chart's default then applies. `{}` passes, and so does the default
+field as it is passes, and so does removing one: the chart's default then applies. `accessEndLimitSeconds` is the
+exception: only the platform may remove it, since without it there is no limit. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
 field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
 order that already holds such a value passes an update that leaves it as it is; the umbrella refuses it at render.
@@ -3092,11 +3110,12 @@ Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or 
   kubectl -n <namespace> annotate openstack <name> openstack.krateo.io/compute-approved=yes
   ```
 
-- **The console and deep-link addresses.** From 0.3.80 the descriptor replaces the `*.example.com` placeholders with the
-  installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>` and
-  `https://keystone.<baseDomain>` when `publicEndpoints` is on and Horizon is selected. With neither, the placeholders stay
-  and the platform's link does not open anything. Note that `console.url` is what the link opens, so a console address
-  there opens the console, not a project.
+- **The console and deep-link addresses.** The descriptor (`<name>-blueprint-descriptor`) replaces the `*.example.com`
+  placeholders with the installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>`
+  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.89,
+  without both no descriptor is published, and one published by an earlier release is removed. With `console.url` and no
+  public endpoints, set `blueprintContract.sso.logout.backchannelLogoutUrl` as well. Note that `console.url` is what the
+  platform's link opens, so a console address there opens the console, not a project.
 
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000
 
@@ -3181,6 +3200,7 @@ below. The
 orchestrator also carries a `blueprintContract` v2 stanza (the v1 `serviceContract` key was retired in 0.3.76; a Composition created earlier
 still stores it, and the render ignores it). Usage and health are emitted by
 [krateo-platformops/cmp-usage-collector](https://github.com/krateo-platformops/cmp-usage-collector), not by this chart (its emitter was removed in 0.3.68).
+Events and alerts of the OpenStack services are not provided: nothing records them as `Event` objects on the instance.
 The whole surface is documented in [docs/configuration.md](docs/configuration.md), and the
 CRD/schema in [docs/api.md](docs/api.md).
 

@@ -127,6 +127,16 @@
         "pattern": "^([A-Za-z0-9_-]+|[*])([.]([A-Za-z0-9_-]+|[*]))*$"
       },
       "description": "Dotted paths under spec of an Openstack object."
+    },
+    "openstackKeepFields": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "maxLength": 253,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "description": "Fields of openstackFields, directly under spec, that only the platform may remove as well."
     }
   }
 }

@@ -1,0 +1,18 @@
+{{- /* accessEndLimitSeconds (_access-end.tpl): refuses the render when access can last longer than the limit after a sign-in
+     is ended, and otherwise says what was calculated and what the limit does not count. Unset: nothing. */ -}}
+{{- with include "osh.accessEnd" (list $) }}
+{{- $a := fromJson . }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: openstack-access-end
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    krateo.io/access-end: "true"
+data:
+  limitSeconds: {{ $a.limit | quote }}
+  longestSeconds: {{ $a.worst | quote }}
+  calculation: {{ $a.calculation | quote }}
+  notCounted: {{ join "\n" $a.notCovered | quote }}
+{{- end }}

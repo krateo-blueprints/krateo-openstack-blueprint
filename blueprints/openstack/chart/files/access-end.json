@@ -1,0 +1,59 @@
+{
+  "generatedBy": "hack/gen-access-end.py",
+  "charts": {
+    "keystone": {
+      "conf": {
+        "keystone": {
+          "token": {
+            "expiration": 43200
+          },
+          "oslo_policy": {
+            "policy_file": "/etc/keystone/policy.yaml"
+          }
+        },
+        "policy": {},
+        "wsgi_keystone": "{{- $portInt := tuple \"identity\" \"service\" \"api\" $ | include \"helm-toolkit.endpoints.endpoint_port_lookup\" }}\nListen 0.0.0.0:{{ $portInt }}\n\nLogFormat \"%h %l %u %t \\\"%r\\\" %>s %b \\\"%{Referer}i\\\" \\\"%{User-Agent}i\\\"\" combined\nLogFormat \"%{X-Forwarded-For}i %l %u %t \\\"%r\\\" %>s %b \\\"%{Referer}i\\\" \\\"%{User-Agent}i\\\"\" proxy\n\nSetEnvIf X-Forwarded-For \"^.*\\..*\\..*\\..*\" forwarded\nCustomLog /dev/stdout combined env=!forwarded\nCustomLog /dev/stdout proxy env=forwarded\nErrorLogFormat \"%{cu}t %M\"\nErrorLog /dev/stdout\n\n<VirtualHost *:{{ $portInt }}>\n    WSGIDaemonProcess keystone-public processes=1 threads=1 user=keystone group=keystone display-name=%{GROUP}\n    WSGIProcessGroup keystone-public\n    WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py\n    WSGIApplicationGroup %{GLOBAL}\n    WSGIPassAuthorization On\n    ErrorLogFormat \"%{cu}t %M\"\n    ErrorLog /dev/stdout\n\n    SetEnvIf X-Forwarded-For \"^.*\\..*\\..*\\..*\" forwarded\n    CustomLog /dev/stdout combined env=!forwarded\n    CustomLog /dev/stdout proxy env=forwarded\n</VirtualHost>\n",
+        "security": "#\n# Disable access to the entire file system except for the directories that\n# are explicitly allowed later.\n#\n# This currently breaks the configurations that come with some web application\n# Debian packages.\n#\n#<Directory />\n#   AllowOverride None\n#   Require all denied\n#</Directory>\n\n# Changing the following options will not really affect the security of the\n# server, but might make attacks slightly more difficult in some cases.\n\n#\n# ServerTokens\n# This directive configures what you return as the Server HTTP response\n# Header. The default is 'Full' which sends information about the OS-Type\n# and compiled in modules.\n# Set to one of:  Full | OS | Minimal | Minor | Major | Prod\n# where Full conveys the most information, and Prod the least.\nServerTokens Prod\n\n#\n# Optionally add a line containing the server version and virtual host\n# name to server-generated pages (internal error documents, FTP directory\n# listings, mod_status and mod_info output etc., but not CGI generated\n# documents or custom error documents).\n# Set to \"EMail\" to also include a mailto: link to the ServerAdmin.\n# Set to one of:  On | Off | EMail\nServerSignature Off\n\n#\n# Allow TRACE method\n#\n# Set to \"extended\" to also reflect the request body (only for testing and\n# diagnostic purposes).\n#\n# Set to one of:  On | Off | extended\nTraceEnable Off\n\n#\n# Forbid access to version control directories\n#\n# If you use version control systems in your document root, you should\n# probably deny access to their directories. For example, for subversion:\n#\n#<DirectoryMatch \"/\\.svn\">\n#   Require all denied\n#</DirectoryMatch>\n\n#\n# Setting this header will prevent MSIE from interpreting files as something\n# else than declared by the content type in the HTTP headers.\n# Requires mod_headers to be enabled.\n#\n#Header set X-Content-Type-Options: \"nosniff\"\n\n#\n# Setting this header will prevent other sites from embedding pages from this\n# site as frames. This defends against clickjacking attacks.\n# Requires mod_headers to be enabled.\n#\n#Header set X-Frame-Options: \"sameorigin\"\n",
+        "mpm_event": "<IfModule mpm_event_module>\n  ServerLimit         1024\n  StartServers        32\n  MinSpareThreads     32\n  MaxSpareThreads     256\n  ThreadsPerChild     25\n  MaxRequestsPerChild 128\n  ThreadLimit         720\n</IfModule>\n"
+      },
+      "oidc": {
+        "clientSecretRef": {
+          "name": ""
+        },
+        "cryptoPassphraseRef": {
+          "name": ""
+        }
+      }
+    },
+    "nova": {}
+  },
+  "programs": {
+    "oidcSessionMaxDuration": 28800,
+    "consoleTokenTtl": 600,
+    "consoleEnforceSessionTimeout": false,
+    "authMethods": [
+      "external",
+      "password",
+      "token",
+      "oauth1",
+      "mapped",
+      "application_credential"
+    ]
+  },
+  "leaves": {
+    "keystone": "the password of a local Keystone user, with which the user signs in again",
+    "nova": "SSH keys and passwords inside servers",
+    "ironic": "SSH keys and passwords inside machines, and an open console of a bare-metal node",
+    "heat": "web addresses of a stack that need no sign-in (webhooks, signals)",
+    "magnum": "the certificates of a container cluster",
+    "manila": "access rules and keys of a share",
+    "mistral": "workflows already started or scheduled",
+    "aodh": "actions of alarms already set",
+    "trove": "users and passwords inside databases",
+    "tacker": "SSH keys and passwords inside servers it creates",
+    "blazar": "reservations already made",
+    "zaqar": "queue addresses signed in advance",
+    "freezer": "backup jobs already scheduled",
+    "swift": "containers made public, and object addresses signed in advance where that is configured"
+  }
+}

@@ -20,7 +20,7 @@ name: placement
 type: application
 version: CHART_VERSION
 home: https://docs.openstack.org/placement/latest/
-icon: https://raw.githubusercontent.com/krateo-platformops/.github/main/brand/logo.svg
+icon: https://raw.githubusercontent.com/krateo-platformops/.github/f3ec1b9a1b91c76c58a4957a17c19a72c1e852f1/brand/logo.svg
 sources:
   - https://opendev.org/openstack/placement
   - https://opendev.org/openstack/openstack-helm

@@ -11,7 +11,133 @@ timestamp: 2026-08-11T00:00:00Z
 
 Curated history; release notes live in GitHub Releases.
 
+## 2027-01
+
+- **What:** `hack/check-doc-rendering.py` starts at most 140 requests a minute. When GitHub's secondary rate limit still refuses one,
+  it waits 65 seconds and asks again, three times at most. A document without an answer after that is VOID, as before.
+- **Why:** GitHub allows 180 of these requests a minute. With 179 documents and 2 control fixtures the last document was refused
+  twice in a row, and the merge queue threw out a pull request whose other checks had passed.
+- **Cost:** the check takes about a minute longer.
+
 ## 2026-12
+
+- **What:** `hack/image-build.yaml` builds masakari, ceilometer, barbican and the four gnocchi images for OpenStack 2026.2, under tags
+  dated 20270101. No chart uses them yet: each moves with its chart (#648).
+- **Why they are still needed:** upstream's 2026.2 builds of 2026-12-28 lack `cryptography` in masakari (#463) and the Python
+  `libvirt` module in ceilometer (#564), and barbican carries the Python and C headers of a build (#454). gnocchi is Kolla's 2026.2 build,
+  on Ubuntu 24.04, minus its compiler packages.
+- **cloudkitty is not built again:** upstream's 2026.2 image has `cryptography`, so the chart can go back to it.
+- **New checks before an image is published:** each build runs its main programs as the user the chart gives them, on a read-only
+  root file system (`start` in `hack/image-build.yaml`), and a pull request prints Trivy's CRITICAL and HIGH counts beside those of the
+  image it replaces (`hack/scan-image-build.py`).
+- **keystone-oidc** for 2026.2 is built in its own repository, krateo-blueprints/keystone-oidc.
+
+- **Horizon's memcached client has time limits.** `CACHES` had no `OPTIONS`, so a call to memcached waited as long as
+  the kernel did, and requests could stay unanswered for minutes. Three new values,
+  `conf.horizon.local_settings.config.cache_connect_timeout` (default 2 s) and `cache_timeout` (default 3 s), above 0,
+  fractions allowed, and `cache_dead_timeout` (default 5 s instead of pymemcache's 60 s): how long after leaving
+  memcached out a worker tries it again. They are written only when `cache_backend` is Django's `PyMemcacheCache`. A request that runs into
+  a limit now answers with an error; reading memcached as empty instead (`ignore_exc`) is not set.
+
+- **The shared chart push is 3.23.0.** Releases and pre-releases push each chart again, once, when the registry refuses its tag with "manifest blob unknown" and then serves that blob. Until now that error stopped the release.
+
+- **Before:** the memcached chart ran `quay.io/airshipit/memcached:1.6.32` (memcached of October 2024 on Debian 12, linux/amd64
+  only), which OpenStack-Helm still names at b664a483. A Trivy 0.76.1 scan on 2026-12-31 found 7 CRITICAL and 63 HIGH.
+- **Now:** `docker.io/library/memcached:1.6.47-alpine3.25`: 0 CRITICAL and 3 HIGH in the same scan (the Debian 13 build of
+  1.6.47 has 53 HIGH), so the 7 allowlist entries are gone. Same user id (11211), entrypoint and SASL and TLS options;
+  also built for arm64 and others. The
+  chart's script, probes and security settings are unchanged. The toleration for `node-role.kubernetes.io/master` is
+  dropped, as upstream did.
+- **To act on:** an order that sets `images.tags.memcached` to the old repository is refused, unless the platform allows
+  that registry (README, fields that only the platform may set).
+
+- **Check a cluster's orders against a release before updating.** `hack/check-orders-render.sh` renders every
+  `Openstack` order of the namespaces you name with a release's charts, in a Job on that cluster, and writes per order
+  and component whether it renders, which fields are refused, or that it was not measured. No value of an order is
+  shown. "Renders" does not mean the update goes through; `hack/check-orders-render/README.md` says what is not covered
+  and which limits are still open.
+
+- **Now:** `accessEndLimitSeconds` on an `Openstack` object states how long access can last after a sign-in is ended. The
+  umbrella adds up the sign-in session, the Keystone token and, with nova, the server console, and refuses an order that
+  goes over the limit, naming the sum, the limit and the values to lower. It also refuses times that have no end or cannot
+  be read, and an order that lets users make credentials that outlive a sign-in. docs/configuration.md,
+  "accessEndLimitSeconds", says what is counted and what is not.
+- Not set (the default), nothing changes.
+- Only the platform may set, change or remove the field where `openstack-capabilities` is installed. The new list
+  `privilegedFields.openstackKeepFields` names the fields only the platform may remove.
+
+- **Before:** the published descriptor carried `*.example.com` addresses where the installation had no public address, and a
+  `token-rescope` step before the redirect that nothing performs. Nothing said that events and alerts are not provided.
+- **Now:** the descriptor is published only with this installation's own addresses for both `sso.deepLink` and the logout
+  address; without them no descriptor ConfigMap is rendered, `NOTES.txt` names the settings, and an upgrade removes the one an
+  earlier release published. `console.url` alone is not enough: set `blueprintContract.sso.logout.backchannelLogoutUrl` too,
+  or enable `publicEndpoints` with Horizon. `status.url` and `status.ticketing.queue` are unchanged. A `token-rescope` step is
+  never published, also for an instance that stores the earlier default. The documentation says that this blueprint records no
+  events or alerts on the instance. `hack/validate-rolemapping.py` now fails on a native role sign-in does not give, and
+  `hack/validate-blueprint-contract.py` validates the published descriptor with the contract validator of
+  blueprint-contract-spec 2.0.0.
+
+- **README for 0.3.89.** The install installs 0.3.89, and the README says what it was run through.
+
+- **README for 0.3.88.** The install installs 0.3.88, and the README says what it was run through.
+
+- **Now:** some fields of an order belong to the platform, for example images and the chart repository. Only the
+  umbrella's own controller and holders of the new ClusterRole `openstack-privileged-fields` can set or change them.
+  Roles that allow every action on every resource, such as `cluster-admin`, hold the right as well. This is on by
+  default in `openstack-capabilities` and applies only where `openstack-capabilities` is installed. README, "Fields that only the platform may set", lists the fields
+  and who may set each.
+- **Also:** text fields are checked and quoted. A one-line value with a line break is refused.
+- Horizon's `True`/`False` settings take `true`/`false` or `"True"`/`"False"`, in any case, or a number, and are
+  written as `True` or `False`; a key of `conf.horizon.local_settings.config.raw` is a Python name, alone or with
+  an index such as `["key"]`, and its value may span lines. libvirt's
+  `conf.dynamic_options.libvirt.listen_address` takes an address or a host name and `listen_interface` an interface
+  name; either may be empty. neutron's `network.interface.tunnel` takes an interface name (letters, digits, `_ . : -`,
+  at most 15) and `storage.ceph.sourceNamespace` a namespace name; both may stay empty. A longer value, a space or,
+  for the namespace, a capital never named an interface or a namespace, and is refused.
+- Horizon's `conf.horizon.local_settings.config.pwd_validator_regex` was written inside a Python `'...'` text, where a
+  doubled backslash was read as one; it is now taken as written, and the default, with single backslashes, is unchanged.
+- An order that is accepted today can be refused after the update if it sets or changes one of these fields without
+  the right.
+- **Before updating:** install `openstack-capabilities` first. If a chart or a person sets one of the listed fields
+  today, bind `openstack-privileged-fields` for them. Images from other registries need the setting
+  `krateo-system/openstack-platform-limits`. During a version change, list the running version under
+  `privilegedFields.controller.versions`, so both versions' controllers are bound. An existing order that holds null,
+  an empty text or an empty list at one of these fields is refused when it is rendered; remove the key. Horizon's
+  `True`/`False` settings take `true`/`false` or `"True"`/`"False"`; any other value is refused. An interface name
+  or a namespace name that no interface or namespace could have is refused. `conf.libvirt` is one of these
+  fields.
+  After installing or updating `openstack-capabilities`, wait until one order that sets a listed field is refused
+  before any order is created. In our test on kind the policy refused 2 seconds after the first install and at once
+  after an update or going back; wait for the refusal rather than a number of seconds.
+- **Tested with:** kind (Kubernetes 1.36, one node), where core-provider does not serve the umbrella: the admission
+  check, accepted by the API server with no type-check warnings, about 60–70 ms for admission plus a server dry run of
+  a whole order; two updates of the policy, during which a refusal asked throughout never passed; the render-time check
+  and its ConfigMap in the component charts, and the umbrella's refusal; the orders of earlier versions. A `null` in
+  `componentValues` is kept by the API server as sent. Not measured: the refusal through core-provider's own render;
+  inside a customer's own platform (a virtual cluster per customer).
+
+- **Before:** the charts ran the openstack-helm images of 2026-11-17 (2026.1) and 2026-10-30 (MariaDB, Open vSwitch,
+  Selenium), built before the 2026.1 constraints moved keystonemiddleware to 12.1.1 (OSSA-2026-052) and before the
+  stable/2026.1 fixes for OSSA-2026-055 to -059 and -061. Our own builds (barbican, cloudkitty, masakari, ceilometer,
+  gnocchi) carried keystonemiddleware 12.1.0 as well; ironic's conductor ran nginx 1.13.3 (2017) (#617).
+- **Now:** `quay.io/airshipit/*` at `2026.1-ubuntu_noble-20261228` and `ubuntu_noble-20261228`; our own images at their
+  2026-12-29 rebuilds (#619, #623; keystonemiddleware 12.1.1 measured in each); ironic's nginx 1.30.9 (its conf passes
+  `nginx -t`) and dep_check on the noble kubernetes-entrypoint; octavia's openvswitch on noble; PowerDNS 4.9.21; the
+  ceph-config-helper at 20.2.4. `hack/openstack-constraints.yaml` pins requirements 0f83fba3 (the 12.1.1 bump) and the
+  inventory, versions and supply-chain notes are regenerated and re-measured.
+- **Left out:** OSSA-2026-060 (glance_store) has no 2026.1 release yet; the default glance store is not affected.
+  RabbitMQ 3.10.18 is out of support (#618).
+
+- **Before:** `blueprintContract` declared more than the chart and its companions do: CMP roles mapped to `admin`,
+  which sign-in never gives; reader roles without their condition; a realm (`org-realm`) nothing creates;
+  `tagging.remediation: true` with no template writing tags; usage dimensions (`flavor`, `volume_type`) and three
+  capacity metrics the usage collector does not send (the capacity calls are admin-only under the default policies,
+  which no chart here overrides). Reported by the CMP integration, read from source.
+- **Now:** `tenant-admin` and `org-admin` map to `member`; the reader roles say they apply only where a reader group is
+  configured for sign-in; `realmRef` is unset (the organisation's realm); `remediation: false` (here and in the order
+  defaults); the dimensions and the capacity metrics are gone.
+- **Still to do:** setting an instance's tags on the resources and carrying changes, and the back-channel logout switch,
+  as issues of their own; the two dimensions belong to the collector.
 
 - **Now:** chart scripts turn command tracing off around every command that carries a credential, as ks-user.sh
   already did.

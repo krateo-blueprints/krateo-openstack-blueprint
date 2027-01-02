@@ -262,7 +262,11 @@ def check_one_source(root: Path, umbrella: Path, caps: Path, values: dict, td: P
 
     # The descriptor lists the per-cluster chart's set, not the Composition's values.
     base = render(umbrella, *OWNER_RELEASE)
-    got = descriptor(base)["capabilities"]
+    # The descriptor is published only with the installation's addresses.
+    af = td / "addresses.yaml"
+    af.write_text(yaml.safe_dump({"console": {"url": "https://console.test/x"},
+                                  "blueprintContract": {"sso": {"logout": {"backchannelLogoutUrl": "https://console.test/out"}}}}))
+    got = descriptor(render(umbrella, *OWNER_RELEASE, values=af))["capabilities"]
     ok = got == source
     print(f"  descriptor capabilities == per-cluster values.yaml set ({len(source)}): {'ok' if ok else 'WRONG'}")
     if not ok:

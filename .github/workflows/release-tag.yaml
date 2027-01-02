@@ -102,11 +102,10 @@ jobs:
 
       # The organisation's one chart push (krateo-blueprints/charts PUBLISHING.md rule 14), in locate mode: it only
       # outputs the path of its push.sh, which publish-charts.sh runs once per chart. Pinned like a reusable workflow
-      # (rule 9); 1.0.0's chart-push directory is byte-identical to 653ac1e's, whose push.sh hashes to
-      # e291264346502fac37f1df85d7c48d8794193b489c5d3ef84c7c7f583f317b03.
+      # (rule 9); 3.23.0's push.sh hashes to 45c277caab992fb7c6b9f2d12fb7ef32add56a5479bb4a9343ebe45eeeda1c1d.
       - name: Locate the shared chart push
         id: chart-push
-        uses: krateo-platformops/.github/.github/actions/chart-push@d8135248a0e3513e97c2ddf7384a2dcc20149c4f # 3.16.0
+        uses: krateo-platformops/.github/.github/actions/chart-push@6fad322209380c1d02219c26b79e69c493fb53ec # 3.23.0
 
       # Stamp, package, assert and push every chart, then keep the blueprint tarballs for the index.
       # The logic and the history behind each of its checks live in the script, the one copy that
