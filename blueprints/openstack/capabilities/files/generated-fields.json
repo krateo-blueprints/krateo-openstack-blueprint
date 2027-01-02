@@ -2,7 +2,7 @@
   "generatedBy": "hack/gen-privileged-fields.py",
   "insertions": {
     "scripts": {
-      "safe": 73,
+      "safe": 75,
       "text": 327
     },
     "manifests": {

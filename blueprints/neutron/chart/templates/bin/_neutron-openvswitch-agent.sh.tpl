@@ -16,6 +16,16 @@ limitations under the License.
 
 set -ex
 
+# krateo, for the liveness script (upstream divergence neutron-621-ovs-agent-hang). It counts failures of this process, not
+# of the one before it (/tmp outlives the container), and takes the number of the marker flow's table from the neutron that
+# runs here; without the number it does not judge the flows.
+rm -f /tmp/ovs-agent-rpc.state /tmp/ovs-agent-loop.* /tmp/ovs-agent-marker.*
+date +%s > /tmp/ovs-agent-started
+# exec below keeps this number
+echo $$ > /tmp/ovs-agent.pid
+python -c 'from neutron_lib.plugins.ml2 import ovs_constants; print(int(ovs_constants.CANARY_TABLE))' \
+  > /tmp/ovs-agent-marker.table || echo "no CANARY_TABLE in this neutron: the liveness check does not look at the flows"
+
 exec neutron-openvswitch-agent \
   --config-file /etc/neutron/neutron.conf \
 {{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}

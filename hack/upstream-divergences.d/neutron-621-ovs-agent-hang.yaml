@@ -1,0 +1,45 @@
+component: neutron
+issue: 621
+reason: >-
+  On OpenStack 2026.1 the OVS agent's loop hangs for good when Open vSwitch restarts: neutron waits without a limit for
+  an answer that os-ken 4.1.2 loses at the reconnect. Open vSwitch then runs without the agent's flows, so the node's
+  machines have no network, while the pod stays Ready and the agent reports itself alive. Upstream's liveness probe
+  asks the agent over RPC, which another thread answers. The liveness script now also looks for the agent's marker
+  flow in Open vSwitch, every 30 s, and a hung agent is restarted. An agent that stood still itself hangs while its
+  flows stay, so the script also looks whether the thread of the agent's loop still moves; still for 12 minutes, the
+  agent is restarted too. Both upstream fixes (neutron ad15787, os-ken d5f3514) are in the 2026.2 images; then the checks find
+  nothing and can stay. README, "When Open vSwitch restarts", has the figures and the limits.
+assertions:
+  - file: templates/bin/_neutron-openvswitch-agent-liveness.sh.tpl
+    present: ovs-ofctl -O OpenFlow13 dump-flows br-int "table=$1"
+    why: >-
+      The question to Open vSwitch itself, for the table of neutron's marker flow. Without it a hung agent is never
+      noticed. hack/validate-ovs-agent-liveness.py runs this script.
+  - file: templates/bin/_neutron-openvswitch-agent-liveness.sh.tpl
+    present: if loop_hangs; then
+    why: >-
+      The thread of the agent's loop has to move. Without it an agent that hangs with its flows in place is never noticed.
+  - file: templates/bin/_neutron-openvswitch-agent-liveness.sh.tpl
+    present: '[ $((now - since)) -ge "${STILL_LIMIT}" ] && [ "$(listen)" = silent ]'
+    why: >-
+      Two signs, not one: the thread has not moved for longer than an unanswered RPC can hold it (10 minutes), and the
+      agent asks Open vSwitch nothing. Silence alone also happens to a healthy agent while neutron-server is away.
+  - file: templates/bin/_neutron-openvswitch-agent-liveness.sh.tpl
+    present: if [ $((now - last)) -lt 570 ]; then
+    why: >-
+      Upstream's RPC check keeps its 10 minutes although the probe runs every 30 s, so a RabbitMQ that is away or slow
+      restarts no agent sooner than before.
+  - file: templates/bin/_neutron-openvswitch-agent-liveness.sh.tpl
+    present: timeout "$((${RPC_PROBE_TIMEOUT:-60} + 60))" python
+    why: >-
+      With RabbitMQ away upstream's check does not end. Measured: the kubelet ended it after 580 s, counted it as a
+      failure, and the flow check waited as long.
+  - file: templates/bin/_neutron-openvswitch-agent.sh.tpl
+    present: rm -f /tmp/ovs-agent-rpc.state /tmp/ovs-agent-loop.* /tmp/ovs-agent-marker.*
+    why: >-
+      /tmp outlives the container: a new agent must not inherit the failures of the one before it.
+  - file: templates/bin/_neutron-openvswitch-agent.sh.tpl
+    present: print(int(ovs_constants.CANARY_TABLE))
+    why: >-
+      The table's number, from the neutron that runs here. A fixed number would restart every agent for ever on a
+      neutron that numbers its tables otherwise; without a number the script does not judge the flows.

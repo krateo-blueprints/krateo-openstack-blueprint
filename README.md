@@ -2954,6 +2954,82 @@ messaging:
 over RPC, so a RabbitMQ outage restarted every hypervisor's agent at once and repaired nothing. Readiness keeps the RPC
 check, so the outage still shows as NotReady. `hack/validate-nova-compute-liveness.py` runs the rendered probe.
 
+### When Open vSwitch restarts
+
+**Up to 0.3.89, a restart of Open vSwitch on a node can take the network from every machine on that node, until somebody
+restarts the node's `neutron-ovs-agent`.** Open vSwitch starts again without its flows, and the agent that should write
+them hangs for good. It is a fault in the OpenStack 2026.1 images. Nothing shows it: the pods are Ready, and
+`openstack network agent list` says the agents are alive. New machines on that node end in `ERROR` after about
+5 minutes ("Failed to allocate the network(s)").
+
+Measured on 0.3.89 (1 January 2027, kind, 3 network nodes and 2 compute nodes):
+
+| What restarted | What happened |
+|---|---|
+| all `openvswitch` pods, 6 times | all 5 agents hung, every time; the running machines did not answer until the agents were restarted |
+| only the `openvswitch-vswitchd` container of one node, 4 times | that node's agent hung once; the other times the machines missed 2 to 28 pings |
+| only the `openvswitch-db` container of one node, twice | nothing: no agent hung, no ping lost |
+| a whole compute node, once | no agent hung; its machine answered again after about 4 minutes, by itself |
+
+**How to recognise it:** the agent's own flow is missing in table 23 of `br-int`.
+
+```sh
+for p in $(kubectl -n openstack get pods -l application=openvswitch -o name); do
+  echo "$p $(kubectl -n openstack exec $p -c openvswitch-vswitchd -- \
+    ovs-ofctl -O OpenFlow13 dump-flows br-int table=23 | grep -c table=23,)"      # 1 is healthy; 0 for a minute is not
+done
+```
+
+**What to do:** restart the agents. Nothing else is needed.
+
+```sh
+kubectl -n openstack delete pod -l application=neutron,component=neutron-ovs-agent
+```
+
+The running machines answered again 54 seconds later, and new machines started on both compute nodes. Restarting agents
+that are healthy cost the running machines no ping.
+
+**From 0.3.90 a hung agent is restarted by itself.** Its liveness probe looks every 30 seconds:
+
+| What is wrong | When the agent is restarted | What you notice |
+|---|---|---|
+| its flows are missing: Open vSwitch restarted | after 4 checks in a row without them | the machines on that node do not answer for about 3 minutes (143 to 161 seconds in 3 tries); with 240 more ports on a node, about 5 |
+| its flows are there, but its loop has not moved for 12 minutes: the agent itself had stood still, 45 seconds are enough | after about 20 minutes (1214 seconds in our test) | running machines keep their network; new ones on that node end in `ERROR` until then |
+
+Plan for those minutes when you restart or update Open vSwitch. To shorten them, restart the agents by hand with the command
+above as soon as the `openvswitch` pods are Ready.
+
+Measured with this check: 15 of 15 hung agents came back by themselves after 3 restarts of all `openvswitch` pods, and new
+machines started on both compute nodes. None of these restarted an agent:
+
+- RabbitMQ away for 40 minutes, with a new port waiting on the node;
+- neutron-server away for 40 minutes, with a new port waiting on the node;
+- full CPU load for 10 minutes, and an agent that starts under full load;
+- 240 more ports on one node, where the agent's first round takes 3 minutes;
+- an `ovs-vswitchd` that does not answer for a minute.
+
+Limits:
+
+- While RabbitMQ is away, a restart of Open vSwitch is not repaired. The agent is restarted, but it needs RabbitMQ to write
+  the machines' flows. They answer again within a minute after RabbitMQ is back.
+- An agent that has not written its first flow since its start gets 10 minutes for it. If Open vSwitch restarts in the
+  agent's first 30 seconds, the repair can take that long.
+- The probe needs the agent's first 3 minutes to recognise the thread of its loop. An agent that hangs earlier with its
+  flows in place is not noticed. In its log, the last `rpc_loop - iteration` line says `started` and is more than
+  15 minutes old. Restart it by hand.
+- An agent that starts while neutron-server is away waits for it and does not answer the older RPC check. It is restarted
+  after about 24 minutes, as before 0.3.90. Running machines did not miss a ping.
+- The 12 minutes follow `rpc_response_max_timeout` (10 minutes by default) plus 2: a healthy loop can wait that long for
+  one answer from neutron-server.
+
+To see why an agent was restarted:
+
+```sh
+kubectl -n openstack get events --field-selector reason=Unhealthy | grep neutron-ovs-agent
+```
+
+OpenStack 2026.2 has both faults fixed upstream.
+
 ### A component reads Ready=False/HooksMayNotHaveRun
 
 core-provider (#563, fixed in 2.13.108 by #569) can leave a component's first install `deployed` with its post-install

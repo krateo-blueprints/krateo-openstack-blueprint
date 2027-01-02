@@ -1,0 +1,8 @@
+# On OpenStack 2026.1 the OVS agent's loop hangs for good when Open vSwitch restarts, and its pod stays Ready. The
+# liveness script is run here as rendered, with stand-ins for Open vSwitch and RPC: a hung agent fails it, an agent
+# whose RabbitMQ, neutron-server or Open vSwitch is away does not. With mutants.
+name: "A hung OVS agent is restarted, a healthy one is not"
+job: capability-roles
+order: 117
+run: |
+  python3 hack/validate-ovs-agent-liveness.py .

@@ -2360,12 +2360,16 @@ pod:
             timeoutSeconds: 185
     ovs_agent:
       ovs_agent:
+        # Every 30 s the script looks for the agent's marker flow in Open vSwitch: missing 4 times in a row (90 to 120 s),
+        # the agent is restarted. It also restarts an agent whose loop has not moved for 12 minutes. Upstream's own check
+        # (RPC) still starts after 120 s and runs every 10 minutes, inside the script.
         liveness:
           enabled: true
           params:
-            initialDelaySeconds: 120
-            periodSeconds: 600
+            initialDelaySeconds: 30
+            periodSeconds: 30
             timeoutSeconds: 580
+            failureThreshold: 4
         readiness:
           enabled: true
           params:
