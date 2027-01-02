@@ -188,6 +188,16 @@ kubectl create namespace openstack-system
 # reads the RabbitMQ connection 0.3.69 moved there and retries localhost forever. Stay on 0.3.68; the fix
 # ships in 0.3.70.
 #
+# What 0.3.90 has actually been run through (2027-01-02), stated so you know what is NOT covered. It is 0.3.89 plus network agents that
+# come back by themselves after a restart of Open vSwitch, a descriptor published only with this installation's own addresses,
+# accessEndLimitSeconds, and the official memcached image:
+#   - on kind with 5 nodes and core-provider 2.13.194, with Keystone, Glance, Neutron, Nova and Horizon: a new installation, and an
+#     update from 0.3.89 through the orders (573 seconds; two running machines kept their disks and lost no ping; nothing changed in
+#     the 15 minutes after it);
+#   - every Open vSwitch pod restarted: all agents came back by themselves, machines didn't answer for 143 to 165 seconds;
+#   - NOT run at 0.3.90: attaching volumes (the Cinder and Glance charts are unchanged), physical network cards, the 36-component
+#     profile full, and inside a customer's own platform.
+#
 # What 0.3.89 has actually been run through (2026-12-31), stated so you know what is NOT covered. It is 0.3.88 plus the fields
 # that only the platform may set, images moved to the 2026-12-28 upstream builds, and an integration declaration that says
 # only what the code does:
@@ -385,7 +395,7 @@ kubectl create namespace openstack-system
 # version: the 36-component profile: full, kind, a VNC console in a browser, and the
 # per-component path further down.
 
-BP_VERSION=0.3.89
+BP_VERSION=0.3.90
 
 kubectl apply -f https://github.com/krateo-blueprints/krateo-openstack-blueprint/releases/download/${BP_VERSION}/compositiondefinition-openstack.yaml
 
