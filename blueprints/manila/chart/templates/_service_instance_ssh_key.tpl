@@ -10,7 +10,7 @@ longer used.
 
 With endpoints.sharev2.auth.service_instance_ssh_keyFrom (store, secret, key, publicKey: set by the umbrella from an
 SSHKey item):
-  - configmap-etc.yaml removes service_instance_password from [generic] and sets the two paths and the keypair name;
+  - secret-etc.yaml removes service_instance_password from [generic] and sets the two paths and the keypair name;
   - secret-service-instance-ssh-key.yaml renders the ExternalSecret manila-service-instance-ssh-key, two files;
   - manila-share, the only program that loads the share driver, mounts them at manila.ssh_key_dir: the private key
     0400, and the pod gets fsGroup, because the kubelet hands a Secret file to root unless fsGroup is set (then it is

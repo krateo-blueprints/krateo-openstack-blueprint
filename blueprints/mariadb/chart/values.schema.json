@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack mariadb",
-  "description": "Configuration for the MariaDB datastore (OpenStack-Helm mariadb, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the MariaDB datastore (OpenStack-Helm mariadb, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -121,9 +121,6 @@
         "job_cluster_wait": {
           "type": "boolean"
         },
-        "job_image_repo_sync": {
-          "type": "boolean"
-        },
         "job_ks_user": {
           "type": "boolean",
           "enum": [
@@ -165,9 +162,6 @@
           "type": "boolean"
         },
         "service_discovery": {
-          "type": "boolean"
-        },
-        "service_error": {
           "type": "boolean"
         },
         "service_master": {

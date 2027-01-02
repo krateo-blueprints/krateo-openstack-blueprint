@@ -26,7 +26,7 @@ usage: |
     tls           whether DB_CONNECTION carries the TLS query string (default: manifests.certificates);
     password_key  also render the bare password under this key (e.g. DB_PASSWORD);
     annotations   false to render no custom-secret annotations (default true);
-    endpoint      the oslo_db family the user belongs to (default oslo_db; nova's oslo_db_api and
+    endpoint      the oslo_db family the user belongs to (default oslo_db; nova's oslo_db_cell1 and
                   oslo_db_cell0, octavia's oslo_db_persistence). Its TLS query string is the same.
   {{- tuple "admin" .Values.secrets.oslo_db.admin . (dict "tls" .Values.tls.oslo_db) | include "helm-toolkit.manifests.db_connection_secret" }}
 

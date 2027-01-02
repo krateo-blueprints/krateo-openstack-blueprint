@@ -99,13 +99,6 @@ metadata:
 spec: {}
 ---
 apiVersion: composition.krateo.io/COMPOSITION_API_VERSION
-kind: Magnum
-metadata:
-  name: magnum
-  namespace: openstack
-spec: {}
----
-apiVersion: composition.krateo.io/COMPOSITION_API_VERSION
 kind: Manila
 metadata:
   name: manila
@@ -172,13 +165,6 @@ apiVersion: composition.krateo.io/COMPOSITION_API_VERSION
 kind: Cyborg
 metadata:
   name: cyborg
-  namespace: openstack
-spec: {}
----
-apiVersion: composition.krateo.io/COMPOSITION_API_VERSION
-kind: Blazar
-metadata:
-  name: blazar
   namespace: openstack
 spec: {}
 ---

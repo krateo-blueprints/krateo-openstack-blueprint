@@ -229,55 +229,59 @@ def pod_templates(doc):
         yield owner, ((job.get("template") or {}).get("spec") or {})
 
 
+# Where a pod spec names another object: (field of the spec, kind it names, field that holds the name).
+VOLUME_SOURCES = (("secret", "Secret", "secretName"), ("configMap", "ConfigMap", "name"),
+                  ("persistentVolumeClaim", "PersistentVolumeClaim", "claimName"))
+PROJECTED_SOURCES = (("secret", "Secret"), ("configMap", "ConfigMap"))
+ENV_FROM_SOURCES = (("secretRef", "Secret"), ("configMapRef", "ConfigMap"))
+ENV_SOURCES = (("secretKeyRef", "Secret"), ("configMapKeyRef", "ConfigMap"))
+PULL_FIELD = "imagePullSecrets"
+
+
+def named(holder, sources):
+    """(kind, name) for each non-optional object `holder` names through one of `sources`."""
+    for field, kind, *name_field in sources:
+        ref = holder.get(field)
+        if ref and not ref.get("optional"):
+            yield kind, ref.get(name_field[0] if name_field else "name")
+
+
 def references(pod):
     """Yield (kind, name, where) for every non-optional object a pod spec names."""
     for v in pod.get("volumes") or []:
         where = f"volume {v.get('name')}"
-        s = v.get("secret")
-        if s and not s.get("optional"):
-            yield "Secret", s.get("secretName"), where
-        c = v.get("configMap")
-        if c and not c.get("optional"):
-            yield "ConfigMap", c.get("name"), where
-        p = v.get("persistentVolumeClaim")
-        if p:
-            yield "PersistentVolumeClaim", p.get("claimName"), where
+        for kind, name in named(v, VOLUME_SOURCES):
+            yield kind, name, where
         for src in (v.get("projected") or {}).get("sources") or []:
-            ps, pc = src.get("secret"), src.get("configMap")
-            if ps and not ps.get("optional"):
-                yield "Secret", ps.get("name"), where + " (projected)"
-            if pc and not pc.get("optional"):
-                yield "ConfigMap", pc.get("name"), where + " (projected)"
+            for kind, name in named(src, PROJECTED_SOURCES):
+                yield kind, name, where + " (projected)"
     for c in (pod.get("containers") or []) + (pod.get("initContainers") or []):
         cname = c.get("name")
         for ef in c.get("envFrom") or []:
-            sr, cr = ef.get("secretRef"), ef.get("configMapRef")
-            if sr and not sr.get("optional"):
-                yield "Secret", sr.get("name"), f"container {cname} envFrom"
-            if cr and not cr.get("optional"):
-                yield "ConfigMap", cr.get("name"), f"container {cname} envFrom"
+            for kind, name in named(ef, ENV_FROM_SOURCES):
+                yield kind, name, f"container {cname} envFrom"
         for e in c.get("env") or []:
-            vf = e.get("valueFrom") or {}
-            sk, ck = vf.get("secretKeyRef"), vf.get("configMapKeyRef")
-            if sk and not sk.get("optional"):
-                yield "Secret", sk.get("name"), f"container {cname} env {e.get('name')}"
-            if ck and not ck.get("optional"):
-                yield "ConfigMap", ck.get("name"), f"container {cname} env {e.get('name')}"
+            for kind, name in named(e.get("valueFrom") or {}, ENV_SOURCES):
+                yield kind, name, f"container {cname} env {e.get('name')}"
     sa = pod.get("serviceAccountName")
     if sa and sa != "default":
         yield "ServiceAccount", sa, "serviceAccountName"
-    for ips in pod.get("imagePullSecrets") or []:
-        yield "Secret", ips.get("name"), "imagePullSecrets"
+    for pull in pod.get(PULL_FIELD) or []:
+        yield "Secret", pull.get("name"), PULL_FIELD
 
 
 def self_inconsistent(pod, claim_templates=()):
-    """Yield (what, where) for faults inside one pod spec that the API server refuses.
+    """Yield (what, where) for faults inside one pod spec that the API server or the container runtime refuses.
 
     Both shipped (#179): aodh's alarms-cleaner CronJob mounted `aodh-etc-snippets` while its
     volume was spelled `aodh-et-etc-snippets`, so the CronJob was refused and the release
     failed; ceilometer's db-sync Job had no image, because values carried no
     images.tags.ceilometer_db_sync, so the Job was never created and every ceilometer pod waited
     on it. A render passes both, and the server only refuses them at apply time.
+
+    And a mount inside a mounted Secret, ConfigMap or projected volume: such a volume is read-only, so the runtime cannot
+    make the mount point and the container never starts ("read-only file system"). It happens when upstream starts to
+    project a configuration folder into which this blueprint mounted its generated files one by one.
     """
     # A StatefulSet's volumeClaimTemplates are volumes too, though the pod spec does not list them.
     volumes = {v.get("name") for v in pod.get("volumes") or []} | set(claim_templates)
@@ -288,6 +292,47 @@ def self_inconsistent(pod, claim_templates=()):
         for m in c.get("volumeMounts") or []:
             if m.get("name") not in volumes:
                 yield m.get("name"), f"container {cname} mounts volume {m.get('name')!r}, which the pod does not declare"
+            inside = nested_in_read_only(pod, c, m)
+            if inside:
+                yield m.get("name"), (f"container {cname} mounts {m.get('mountPath')} inside {inside}, a read-only volume without "
+                                      "that file: the container cannot start")
+
+
+def nested_in_read_only(pod, container, mount):
+    """The folder another mount of `container` puts a read-only volume on, with `mount` inside it and no such file there."""
+    for v in pod.get("volumes") or []:
+        sources = [v[k] for k in ("secret", "configMap") if v.get(k)]
+        for s in (v.get("projected") or {}).get("sources") or []:
+            sources += [x for x in s.values() if isinstance(x, dict)]
+        if not sources:
+            continue
+        files = {i.get("path") for s in sources for i in s.get("items") or []}
+        for o in container.get("volumeMounts") or []:
+            if o.get("name") != v.get("name") or o.get("subPath"):
+                continue
+            folder = o["mountPath"].rstrip("/") + "/"
+            # The folder's own mount is not inside it, with or without a slash at the end.
+            inside = mount.get("mountPath", "").rstrip("/")
+            if inside.startswith(folder) and inside[len(folder):] not in files:
+                return folder
+    return None
+
+
+def controls():
+    """The two faults of self_inconsistent, planted; and their right forms, which must pass."""
+    def pod(*mounts):
+        return {"volumes": [{"name": "etc", "emptyDir": {}},
+                            {"name": "conf-d", "projected": {"sources": [{"secret": {"name": "s", "items": [{"key": "k", "path": "a.conf"}]}}]}},
+                            {"name": "db", "secret": {"secretName": "db"}}],
+                "containers": [{"name": "c", "image": "i", "volumeMounts": [dict(zip(("name", "mountPath", "subPath"), m)) for m in mounts]}]}
+    folder = ("conf-d", "/etc/x/x.conf.d")
+    cases = [("a mount inside a projected folder", pod(folder, ("db", "/etc/x/x.conf.d/90-db.conf", "u")), 1),
+             ("a volume nobody declares", pod(("lost", "/a")), 1),
+             ("a folder inside an emptyDir", pod(("etc", "/etc/x"), folder), 0),
+             ("a file over one the folder has", pod(folder, ("db", "/etc/x/x.conf.d/a.conf", "u")), 0),
+             ("a folder with a longer name beside it", pod(folder, ("db", "/etc/x/x.conf.d.old/b", "u")), 0)]
+    return ["control: %s: %d fault(s) found, want %d" % (what, len(list(self_inconsistent(p))), n)
+            for what, p, n in cases if len(list(self_inconsistent(p))) != n]
 
 
 # The umbrella's credential roots (credentials.items[].secret), which its own ExternalSecrets create in the namespace every
@@ -430,7 +475,14 @@ def main() -> int:
                                                  "cannot say no")
                         proj_control = True
                     delivered_ok.add(component)
-                    print(f"{'OK  ' if len(ledger.failures) == before else 'FAIL'} {tag}: identity only")
+                    inner = len(failures)
+                    for d in yaml.safe_load_all(rendered):
+                        if isinstance(d, dict):
+                            claims = [(t.get("metadata") or {}).get("name")
+                                      for t in (d.get("spec") or {}).get("volumeClaimTemplates") or []]
+                            for owner, pod in pod_templates(d):
+                                failures += [(tag, owner, "pod spec", w, where) for w, where in self_inconsistent(pod, claims)]
+                    print(f"{'OK  ' if len(ledger.failures) == before and len(failures) == inner else 'FAIL'} {tag}: identity and mounts")
                     continue
                 if component in block and backend in REFUSALS:
                     not_refused.append((tag, REFUSALS[backend]))
@@ -457,7 +509,7 @@ def main() -> int:
         print("\nA pod naming an object nobody creates waits forever (FailedMount, or a container")
         print("that never starts) and nothing reports it. Render it from the chart, or, if another")
         print("component creates it, add it to ALLOWED in this script with the reason.")
-    identity = ledger.report()
+    identity = ledger.report() + controls()
     identity += ["projection refresh: %s" % x for x in proj_problems]
     if not proj_checked or not proj_control:
         identity.append("projection refresh: %d projection(s) of generated roots checked, control ran: %s -- nothing "

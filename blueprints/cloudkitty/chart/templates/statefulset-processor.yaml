@@ -1,0 +1,151 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{/*
+manifests.deployment_processor defaulted to true, so an override that set it
+to false to disable the processor would otherwise be silently ignored after
+the rename and the processor would start.
+*/}}
+{{- if hasKey .Values.manifests "deployment_processor" }}
+{{- fail "manifests.deployment_processor has been renamed to manifests.statefulset_processor" }}
+{{- end }}
+
+{{- if .Values.manifests.statefulset_processor }}
+{{- $envAll := . }}
+
+{{- $mounts_cloudkitty_processor := .Values.pod.mounts.cloudkitty_processor.cloudkitty_processor }}
+{{- $mounts_cloudkitty_processor_init := .Values.pod.mounts.cloudkitty_processor.init_container }}
+{{- $etcSources := .Values.pod.etcSources.cloudkitty_processor }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "cloudkitty.transport_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "cloudkitty.db_dropin_entries" . | fromJsonArray) "cloudkitty") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- if .Values.manifests.secret_ks_etc }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "cloudkitty-ks-etc")) }}
+{{- end }}
+
+{{- /* Krateo: with another collector and fetcher nothing here talks to Gnocchi, so the pod does not wait for it. */}}
+{{- if not (has "gnocchi" (list .Values.conf.cloudkitty.collect.collector .Values.conf.cloudkitty.fetcher.backend)) }}
+{{- $services := list }}
+{{- range .Values.dependencies.static.cloudkitty_processor.services }}
+{{- if ne .service "metric" }}{{- $services = append $services . }}{{- end }}
+{{- end }}
+{{- $_ := set .Values.dependencies.static.cloudkitty_processor "services" $services }}
+{{- end }}
+
+{{- $serviceAccountName := "cloudkitty-processor" }}
+{{- tuple $envAll "cloudkitty_processor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: cloudkitty-processor
+  annotations:
+    {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" }}
+  labels:
+{{ tuple $envAll "cloudkitty" "processor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
+spec:
+  serviceName: cloudkitty-processor
+  replicas: {{ .Values.pod.replicas.cloudkitty_processor }}
+  selector:
+    matchLabels:
+{{ tuple $envAll "cloudkitty" "processor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+  podManagementPolicy: Parallel
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
+  template:
+    metadata:
+      labels:
+{{ tuple $envAll "cloudkitty" "processor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
+      annotations:
+{{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
+        configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-ks-etc-hash: {{ tuple "secret-ks-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "cloudkitty_processor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
+    spec:
+      serviceAccountName: {{ $serviceAccountName }}
+{{ dict "envAll" $envAll "application" "cloudkitty" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
+      affinity:
+{{ tuple $envAll "cloudkitty" "processor" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
+{{- if $envAll.Values.pod.tolerations.cloudkitty.enabled }}
+{{ tuple $envAll "cloudkitty" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
+{{- end }}
+      nodeSelector:
+        {{ .Values.labels.cloudkitty.node_selector_key | quote }}: {{ .Values.labels.cloudkitty.node_selector_value | quote }}
+      terminationGracePeriodSeconds: {{ .Values.pod.lifecycle.termination_grace_period.cloudkitty_processor.timeout | default "30" }}
+      initContainers:
+{{ tuple $envAll "cloudkitty_processor" $mounts_cloudkitty_processor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
+      containers:
+        - name: cloudkitty-processor
+{{ dict "envAll" $envAll "component" "processor" "container" "default" "args" (list "--process" "cloudkitty-processor" "--exchange" "cloudkitty" "--rpc-topic" "cloudkitty" "--rpc-server-default" "@fqdn") "config" (include "cloudkitty.config_args.processor" $envAll | fromYamlArray) | include "helm-toolkit.snippets.worker_readiness_probe" | indent 10 }}
+{{ tuple $envAll "cloudkitty_processor" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.cloudkitty_processor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "cloudkitty" "container" "cloudkitty_processor" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          command:
+            - /tmp/cloudkitty-processor.sh
+          env:
+{{ include "helm-toolkit.snippets.python_fork_env" . | indent 12 }}
+          volumeMounts:
+{{ tuple "cloudkitty-bin" | include "helm-toolkit.snippets.python_fork_mount" | indent 12 }}
+            - name: cloudkitty-bin
+              mountPath: /tmp/worker-health-probe.py
+              subPath: worker-health-probe.py
+              readOnly: true
+            - name: pod-tmp
+              mountPath: /tmp
+            - name: oslo-lock-path
+              mountPath: {{ .Values.conf.cloudkitty.oslo_concurrency.lock_path }}
+            - name: etccloudkitty
+              mountPath: /etc/cloudkitty
+            - name: cloudkitty-bin
+              mountPath: /tmp/cloudkitty-processor.sh
+              subPath: cloudkitty-processor.sh
+              readOnly: true
+            - name: cloudkitty-etc
+              mountPath: /etc/cloudkitty/cloudkitty.conf
+              subPath: cloudkitty.conf
+            - name: cloudkitty-etc
+              mountPath: /etc/cloudkitty/logging.conf
+              subPath: logging.conf
+            - name: cloudkitty-etc
+              mountPath: /etc/cloudkitty/metrics.yml
+              subPath: metrics.yml
+            - name: cloudkitty-etc-snippets
+              mountPath: /etc/cloudkitty/cloudkitty.conf.d/
+              readOnly: true
+{{ if $mounts_cloudkitty_processor.volumeMounts }}{{ toYaml $mounts_cloudkitty_processor.volumeMounts | indent 12 }}{{ end }}
+      volumes:
+        - name: pod-tmp
+          emptyDir: {}
+        - name: oslo-lock-path
+          emptyDir: {}
+        - name: etccloudkitty
+          emptyDir: {}
+        - name: cloudkitty-bin
+          configMap:
+            name: cloudkitty-bin
+            defaultMode: 0555
+        - name: cloudkitty-etc
+          secret:
+            secretName: cloudkitty-etc
+            defaultMode: 0444
+        - name: cloudkitty-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{ end }}
+{{ if $mounts_cloudkitty_processor.volumes}}{{ toYaml $mounts_cloudkitty_processor.volumes | indent 8 }}{{ end }}
+{{- end }}

@@ -1,0 +1,34 @@
+chart: blueprints/magnum/chart
+upstream: magnum
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.magnum_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.magnum_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.magnum_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck, on the database for example, the worker starts again before a probe gives up on the pod.
+  - path: "dependencies.static.api.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "dependencies.static.conductor.custom_resources"
+    take: absent
+    why: As above.
+  - path: "conf.paste.app:healthcheck.disable_by_file_path"
+    take: theirs
+    why: Upstream put every healthcheck's disable file under /tmp, which the container can write.
+  - path: "pod.tolerations.magnum.tolerations"
+    take: ours
+    why: The tolerations setting covers both taint names a control-plane node may carry.
+  - path: "conf.magnum.capi-helm"
+    take: absent
+    why: The Cluster API Helm driver reads [capi_helm]; upstream's section name is read by nothing.
+  - path: "conf.magnum.capi_helm"
+    take: ours
+    why: As above.

@@ -14,8 +14,6 @@ users:
     blazar: service
   ceilometer:
     ceilometer: ceilometer
-  ceilometer-test:
-    ceilometer: test
   cinder:
     cinder: cinder
   cinder-test:
@@ -32,8 +30,6 @@ users:
     cyborg: cyborg
   designate:
     designate: designate
-  designate-test:
-    designate: test
   freezer:
     freezer: freezer
   glance:
@@ -71,7 +67,6 @@ users:
   neutron:
     neutron: neutron
   neutron-test:
-    masakari: test
     neutron: test
   neutron_designate:
     neutron: designate
@@ -110,7 +105,6 @@ users:
   tacker:
     tacker: tacker
   test:
-    cloudkitty: test
     octavia: test
     watcher: test
   trove:

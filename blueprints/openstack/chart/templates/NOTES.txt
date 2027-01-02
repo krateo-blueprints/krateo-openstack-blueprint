@@ -8,6 +8,6 @@ Not counted:
   - credentials made before the rules that stop new ones
 See docs/configuration.md, "accessEndLimitSeconds".
 {{- end }}
-{{- if not (include "openstack.blueprintDescriptor" .) }}
-No blueprint descriptor is published: set console.url and blueprintContract.sso.logout.backchannelLogoutUrl, or enable publicEndpoints with a baseDomain and Horizon among the components.
+{{- with include "openstack.descriptorMissing" . }}
+{{ . }}
 {{- end }}

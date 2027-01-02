@@ -20,7 +20,8 @@ holds their keys. The umbrella COPIES each key and the monitor addresses into th
   P.  PROJECTIONS. Each ceph-managed chart (cinder, glance in rbd, libvirt), rendered with the references the umbrella
       passes, renders exactly two ExternalSecrets through the umbrella's store: its keyring Secret (exactly `key`, from
       its user's root) and its ceph.conf Secret (exactly `ceph.conf`, mon_host from ceph-mon-host's root), each with the
-      teardown annotation. Its ceph-etc and keyring volumes mount those two Secrets.
+      teardown annotation. Its ceph-etc and keyring volumes mount those two Secrets. In cinder no pod, the backup service
+      included, mounts the ConfigMap ceph-etc (check 22e, with a planted fault).
   22c. READER CLOSURE. hack/ceph-readers.yaml, measured per program, names the containers that receive each projection,
       per chart and mode (cinder as a Deployment and as a StatefulSet): exactly those mount it.
   18c. READERS RESTART. A reader holds the key it read at start (an init container's keyring file; libvirt's secret).
@@ -268,10 +269,11 @@ def check27(tmp, uv):
 CHARTS = {
     "cinder": {
         "item": "ceph-client-cinder", "keyring": "cinder-volume-rbd-keyring", "etc": "cinder-ceph-etc",
-        "modes": {"deployment": {"krateo": {"storageBackend": "ceph-external"}},
+        "modes": {"deployment": {"krateo": {"storageBackend": "ceph-external"},
+                                 "manifests": {"deployment_backup": True}},
                   "statefulset": {"krateo": {"storageBackend": "ceph-external"},
                                   "manifests": {"statefulset_volume": True}}},
-        "restart": ["Deployment/cinder-volume", "StatefulSet/cinder-volume"],
+        "restart": ["Deployment/cinder-backup", "Deployment/cinder-volume", "StatefulSet/cinder-volume"],
         "literals": {"conf.ceph.admin_keyring": "AQgateliteral==", "ceph_client.enable_external_ceph_backend": True,
                      "ceph_client.external_ceph.rbd_user_keyring": "AQgateliteral==",
                      "backup.external_ceph_rbd.enabled": True, "backup.external_ceph_rbd.admin_keyring": "AQgate=="},
@@ -443,11 +445,20 @@ def check_charts(tmp, uv):
                                 if bad in body:
                                     fail("28: %s: %s %s runs %s, which contains `%s`" % (label, owner, c["name"], base, bad))
                 count("28")
+            # 22e. ceph.conf is the projection: no pod waits for the ConfigMap nothing writes ceph-managed.
+            if chart == "cinder":
+                for x in configmap_etc(docs, (cvals.get("ceph_client") or {}).get("configmap")):
+                    fail("22e: %s: %s mounts the ConfigMap ceph.conf instead of the Secret %s" % (label, x, spec["etc"]))
+                if mode == "deployment":
+                    planted_configmap_etc(tmp, cdir, values, cvals["ceph_client"]["configmap"])
+                count("22e")
             # 18c. readers restart
             if mode == list(spec["modes"])[0] or chart == "cinder":
                 restart_check(tmp, chart, cdir, label, values, spec)
         # refusals
         base = deep_merge(json.loads(json.dumps(list(spec["modes"].values())[0])), json.loads(json.dumps(refs)))
+        if chart == "cinder":
+            backup_into_ceph(tmp, cdir, base)
         for path, val in spec["literals"].items():
             v = deep_merge(json.loads(json.dumps(base)), nested(path, val))
             rc, out, err = helm_template(w, chart + "-gate1234", v)
@@ -470,6 +481,53 @@ def check_charts(tmp, uv):
             if rc == 0:
                 fail("28: %s with krateo.ceph references and %s renders; it must refuse" % (chart, what))
             count("28")
+
+
+def configmap_etc(docs, configmap):
+    return sorted(owner for owner, pod in pods(docs) for v in (pod.get("spec") or {}).get("volumes") or []
+                  if (v.get("configMap") or {}).get("name") == configmap)
+
+
+def planted_configmap_etc(tmp, cdir, values, configmap):
+    old = "          secret:\n            secretName: cinder-ceph-etc\n"
+    new = "          configMap:\n            name: %s\n" % configmap
+    found = []
+
+    def patch(w):
+        p = os.path.join(w, "templates", "deployment-backup.yaml")
+        body = open(p).read()
+        found.append(body.count(old))
+        open(p, "w").write(body.replace(old, new))
+    w = stage(cdir, tmp, "cinder-planted-etc", patch)
+    rc, out, err = helm_template(w, "cinder-gate1234", values)
+    if found != [1] or rc != 0:
+        fail("22e: the planted fault no longer applies (found %s, rc %d): %s" % (found, rc, err.strip()[-200:]))
+    elif "Deployment/cinder-backup" not in configmap_etc(docs_of(out), configmap):
+        fail("22e: planted: cinder-backup mounting the ConfigMap is NOT reported")
+
+
+def backup_into_ceph(tmp, cdir, base):
+    """22f: ceph-managed, backups into Ceph are refused by name, for the service and for the job alone."""
+    ceph = {"conf": {"cinder": {"DEFAULT": {"backup_driver": "cinder.backup.drivers.ceph.CephBackupDriver"}}}}
+    w = stage(cdir, tmp, "cinder-22f")
+    for what, manifests in (("deployment_backup", {"deployment_backup": True}),
+                            ("job_backup_storage_init", {"deployment_backup": False, "job_backup_storage_init": True})):
+        v = deep_merge(deep_merge(json.loads(json.dumps(base)), ceph), {"manifests": manifests})
+        rc, out, err = helm_template(w, "cinder-gate1234", v)
+        if rc == 0 or "nothing writes a key for the backup user" not in err:
+            fail("22f: ceph-managed with the Ceph backup driver and %s %s" % (what, "renders" if rc == 0 else
+                                                                             "is refused for another reason: " + err.strip()[-200:]))
+        count("22f")
+
+    def unrefused(w):
+        p = os.path.join(w, "templates", "validate.yaml")
+        body = open(p).read()
+        open(p, "w").write(body.replace("nothing writes a key for the backup user", "planted")
+                           .replace('(ne (include "cinder.utils.ceph_resources_backup" .) "true")', "false"))
+    w = stage(cdir, tmp, "cinder-22f-planted", unrefused)
+    rc, out, err = helm_template(w, "cinder-gate1234", deep_merge(json.loads(json.dumps(base)), ceph))
+    if rc != 0:
+        fail("22f: planted: without the refusal the chart still does not render, so 22f proves nothing: %s" % err.strip()[-200:])
 
 
 def restart_check(tmp, chart, cdir, label, values, spec):

@@ -4,7 +4,7 @@ reason: >-
   0.3.74 defect B. The 2026.1 images' oslo.service threading backend and cotyledon rewrite a worker's /proc
   cmdline into a title, so the worker readiness probe could neither find the program by argv nor read its
   --config-file arguments from it, and 14 titled workers never became Ready. Each probed program's
-  configuration is now one list, neutron.config_args.bgp_dragent, neutron.config_args.ironic_agent, neutron.config_args.rpc_server in templates/_config-args.tpl, rendered by
+  configuration is now one list, neutron.config_args.bgp_dragent, neutron.config_args.ironic_agent, neutron.config_args.rpc_server and neutron.config_args.periodic_worker in templates/_config-args.tpl, rendered by
   helm-toolkit.snippets.oslo_config_args into both its start script and its probe. Upstream's scripts carry
   the arguments literally, so a re-vendor would silently fork the list the probe reads from the one the program
   starts with (hack/validate-probe-config-args.py would still pass while the two literal copies agreed).
@@ -21,7 +21,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "neutron.config_args.ironic_agent"'
     why: >-
       The start script's exec line renders neutron.config_args.ironic_agent; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-ironic-agent.yaml
+  - file: templates/statefulset-ironic-agent.yaml
     present: '"config" (include "neutron.config_args.ironic_agent" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.
@@ -29,7 +29,15 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "neutron.config_args.rpc_server"'
     why: >-
       The start script's exec line renders neutron.config_args.rpc_server; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-rpc_server.yaml
+  - file: templates/statefulset-rpc_server.yaml
     present: '"config" (include "neutron.config_args.rpc_server" $envAll | fromYamlArray)'
+    why: >-
+      The worker readiness probe is given the program's configuration from the same definition its exec line renders.
+  - file: templates/bin/_neutron-periodic-worker.sh.tpl
+    present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "neutron.config_args.periodic_worker"'
+    why: >-
+      The start script's exec line renders neutron.config_args.periodic_worker; a literal argument list here forks the one definition the probe reads too.
+  - file: templates/deployment-workers.yaml
+    present: '"config" (include "neutron.config_args.periodic_worker" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.

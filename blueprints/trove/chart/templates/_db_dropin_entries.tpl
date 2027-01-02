@@ -3,6 +3,6 @@
      passwordFrom each is stripped from the config and rendered in the drop-in trove-db-connection instead. */}}
 {{- define "trove.db_dropin_entries" -}}
 {{- $out := list -}}
-{{- $out = append $out (dict "endpoint" "oslo_db" "user" "trove" "section" "database" "option" "connection" "tls" false) -}}
+{{- $out = append $out (dict "endpoint" "oslo_db" "user" "trove" "section" "database" "option" "connection" "tls" (.Values.tls.oslo_db | default false)) -}}
 {{- $out | toJson -}}
 {{- end -}}

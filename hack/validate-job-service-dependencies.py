@@ -96,9 +96,11 @@ def stage(chart_dir, tmp, name):
         shutil.copytree(TOOLKIT, os.path.join(w, "charts", "helm-toolkit"))
         # how helm-toolkit names each endpoint type's Service in DEPENDENCY_SERVICE
         open(os.path.join(w, "templates", "zz-gate-svc-probe.yaml"), "w").write(
-            '{{- range $k, $v := .Values.endpoints }}{{- if and (kindIs "map" $v) (hasKey $v "hosts") }}\n'
+            '{{- range $k, $v := .Values.endpoints }}{{- if and (kindIs "map" $v) (hasKey $v "hosts") }}'
+            # an endpoint without a host (octavia's valkey) names no Service
+            '{{- if or $v.hosts.internal $v.hosts.default }}\n'
             '# SVCHOST {{ $k }} {{ tuple $k "internal" $ | include "helm-toolkit.endpoints.service_name_endpoint_with_namespace_lookup" }}\n'
-            '{{- end }}{{- end }}\n')
+            '{{- end }}{{- end }}{{- end }}\n')
     return w
 
 
@@ -217,10 +219,9 @@ def main():
             man = v.get("manifests") or {}
             on = {k: True for k, x in man.items() if x is False and (k.startswith(("daemonset_", "deployment_",
                                                                                    "statefulset_", "cron_", "job_"))
-                                                                    or k.endswith("_monitor"))
-                  and k != "job_image_repo_sync"}
+                                                                    or k.endswith("_monitor"))}
             w = stage(os.path.join(BP, c, "chart"), tmp, c)
-            for label, vals in (("", {}), (" (every workload on)", {"manifests": on})):
+            for label, vals in (("", {}), (" (every workload on)", gate_values.every_workload(c, on))):
                 rc, out, err = helm_template(w, c + "-gate1234", vals)
                 if rc != 0:
                     fail(c, "%s%s: does not render: %s" % (c, label, err.strip()[:200]))

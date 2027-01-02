@@ -38,28 +38,21 @@ labels:
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    heat_db_sync: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    heat_api: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    heat_cfn: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    heat_engine: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    heat_engine_cleaner: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    heat_purge_deleted: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    heat_db_sync: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    heat_api: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    heat_cfn: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    heat_engine: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    heat_engine_cleaner: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    heat_purge_deleted: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 jobs:
   engine_cleaner:
     cron: "*/5 * * * *"
@@ -80,213 +73,203 @@ conf:
     run_tempest: false
     tests:
       HeatStacks.create_update_delete_stack:
-        - args:
-            template_path: /tmp/rally-jobs/random_strings.yaml
-            updated_template_path: /tmp/rally-jobs/updated_random_strings_replace.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/random_strings.yaml
+          updated_template_path: /tmp/rally-jobs/updated_random_strings_replace.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_check_delete_stack:
-        - args:
-            template_path: /tmp/rally-jobs/random_strings.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/random_strings.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_and_delete_stack:
-        - args:
-            template_path: /tmp/rally-jobs/resource_group_with_constraint.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/resource_group_with_constraint.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_and_list_stack:
-        - args:
-            template_path: /tmp/rally-jobs/default.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/default.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_snapshot_restore_delete_stack:
-        - args:
-            template_path: /tmp/rally-jobs/random_strings.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/random_strings.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_stack_and_list_output:
-        - args:
-            template_path: /tmp/rally-jobs/resource_group_with_outputs.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/resource_group_with_outputs.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
       HeatStacks.create_stack_and_list_output_via_API:
-        - args:
-            template_path: /tmp/rally-jobs/resource_group_with_outputs.yaml
-          runner:
-            concurrency: 1
-            times: 1
-            type: constant
-          sla:
-            failure_rate:
-              max: 0
+      - args:
+          template_path: /tmp/rally-jobs/resource_group_with_outputs.yaml
+        runner:
+          concurrency: 1
+          times: 1
+          type: constant
+        sla:
+          failure_rate:
+            max: 0
     templates:
-      - name: /tmp/rally-jobs/default.yaml
-        template: |
-          heat_template_version: 2014-10-16
-      - name: /tmp/rally-jobs/random_strings.yaml
-        template: |
-          heat_template_version: 2014-10-16
-          description: Test template for rally create-update-delete scenario
-          resources:
-            test_string_one:
-              type: OS::Heat::RandomString
-              properties:
-                length: 20
-            test_string_two:
-              type: OS::Heat::RandomString
-              properties:
-                length: 20
-      - name: /tmp/rally-jobs/resource_group_with_constraint.yaml
-        template: |
-          heat_template_version: 2013-05-23
-          description: Template for testing caching.
-          parameters:
-            count:
-              type: number
-              default: 40
-            delay:
-              type: number
-              default: 0.1
-          resources:
-            rg:
-              type: OS::Heat::ResourceGroup
-              properties:
-                count:
-                  get_param: count
-                resource_def:
-                    type: OS::Heat::TestResource
-                    properties:
-                      constraint_prop_secs:
-                        get_param: delay
-      - name: /tmp/rally-jobs/resource_group_with_outputs.yaml
-        template: |
-          heat_template_version: 2013-05-23
-          parameters:
-            attr_wait_secs:
-              type: number
-              default: 0.5
-          resources:
-            rg:
-              type: OS::Heat::ResourceGroup
-              properties:
-                count: 10
-                resource_def:
+    - name: /tmp/rally-jobs/default.yaml
+      template: |
+        heat_template_version: 2014-10-16
+    - name: /tmp/rally-jobs/random_strings.yaml
+      template: |
+        heat_template_version: 2014-10-16
+        description: Test template for rally create-update-delete scenario
+        resources:
+          test_string_one:
+            type: OS::Heat::RandomString
+            properties:
+              length: 20
+          test_string_two:
+            type: OS::Heat::RandomString
+            properties:
+              length: 20
+    - name: /tmp/rally-jobs/resource_group_with_constraint.yaml
+      template: |
+        heat_template_version: 2013-05-23
+        description: Template for testing caching.
+        parameters:
+          count:
+            type: number
+            default: 40
+          delay:
+            type: number
+            default: 0.1
+        resources:
+          rg:
+            type: OS::Heat::ResourceGroup
+            properties:
+              count:
+                get_param: count
+              resource_def:
                   type: OS::Heat::TestResource
                   properties:
-                    attr_wait_secs:
-                      get_param: attr_wait_secs
-          outputs:
-            val1:
-              value:
-                get_attr:
-                  - rg
-                  - resource.0.output
-            val2:
-              value:
-                get_attr:
-                  - rg
-                  - resource.1.output
-            val3:
-              value:
-                get_attr:
-                  - rg
-                  - resource.2.output
-            val4:
-              value:
-                get_attr:
-                  - rg
-                  - resource.3.output
-            val5:
-              value:
-                get_attr:
-                  - rg
-                  - resource.4.output
-            val6:
-              value:
-                get_attr:
-                  - rg
-                  - resource.5.output
-            val7:
-              value:
-                get_attr:
-                  - rg
-                  - resource.6.output
-            val8:
-              value:
-                get_attr:
-                  - rg
-                  - resource.7.output
-            val9:
-              value:
-                get_attr:
-                  - rg
-                  - resource.8.output
-            val10:
-              value:
-                get_attr:
-                  - rg
-                  - resource.9.output
-      - name: /tmp/rally-jobs/updated_random_strings_replace.yaml
-        template: |
-          heat_template_version: 2014-10-16
-          description: |
-            Test template for create-update-delete-stack scenario in rally.
-            The template deletes one resource from the stack defined by
-            random-strings.yaml.template and re-creates it with the updated parameters
-            (so-called update-replace). That happens because some parameters cannot be
-            changed without resource re-creation. The template allows to measure performance
-            of update-replace operation.
-          resources:
-            test_string_one:
-              type: OS::Heat::RandomString
-              properties:
-                length: 20
-            test_string_two:
-              type: OS::Heat::RandomString
-              properties:
-                length: 40
+                    constraint_prop_secs:
+                      get_param: delay
+    - name: /tmp/rally-jobs/resource_group_with_outputs.yaml
+      template: |
+        heat_template_version: 2013-05-23
+        parameters:
+          attr_wait_secs:
+            type: number
+            default: 0.5
+        resources:
+          rg:
+            type: OS::Heat::ResourceGroup
+            properties:
+              count: 10
+              resource_def:
+                type: OS::Heat::TestResource
+                properties:
+                  attr_wait_secs:
+                    get_param: attr_wait_secs
+        outputs:
+          val1:
+            value:
+              get_attr:
+                - rg
+                - resource.0.output
+          val2:
+            value:
+              get_attr:
+                - rg
+                - resource.1.output
+          val3:
+            value:
+              get_attr:
+                - rg
+                - resource.2.output
+          val4:
+            value:
+              get_attr:
+                - rg
+                - resource.3.output
+          val5:
+            value:
+              get_attr:
+                - rg
+                - resource.4.output
+          val6:
+            value:
+              get_attr:
+                - rg
+                - resource.5.output
+          val7:
+            value:
+              get_attr:
+                - rg
+                - resource.6.output
+          val8:
+            value:
+              get_attr:
+                - rg
+                - resource.7.output
+          val9:
+            value:
+              get_attr:
+                - rg
+                - resource.8.output
+          val10:
+            value:
+              get_attr:
+                - rg
+                - resource.9.output
+    - name: /tmp/rally-jobs/updated_random_strings_replace.yaml
+      template: |
+        heat_template_version: 2014-10-16
+        description: |
+          Test template for create-update-delete-stack scenario in rally.
+          The template deletes one resource from the stack defined by
+          random-strings.yaml.template and re-creates it with the updated parameters
+          (so-called update-replace). That happens because some parameters cannot be
+          changed without resource re-creation. The template allows to measure performance
+          of update-replace operation.
+        resources:
+          test_string_one:
+            type: OS::Heat::RandomString
+            properties:
+              length: 20
+          test_string_two:
+            type: OS::Heat::RandomString
+            properties:
+              length: 40
   paste:
-    pipeline:heat-api:
-      pipeline: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation osprofiler authurl authtoken audit context apiv1app
-    pipeline:heat-api-standalone:
-      pipeline: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation authurl authpassword context apiv1app
-    pipeline:heat-api-custombackend:
-      pipeline: cors request_id faultwrap versionnegotiation context custombackendauth apiv1app
-    pipeline:heat-api-cfn:
-      pipeline: cors http_proxy_to_wsgi cfnversionnegotiation osprofiler ec2authtoken authtoken audit context apicfnv1app
-    pipeline:heat-api-cfn-standalone:
-      pipeline: cors http_proxy_to_wsgi cfnversionnegotiation ec2authtoken context apicfnv1app
     app:apiv1app:
       paste.app_factory: heat.common.wsgi:app_factory
       heat.app_factory: heat.api.openstack.v1:API
@@ -326,6 +309,29 @@ conf:
       paste.filter_factory: oslo_middleware.request_id:RequestId.factory
     filter:osprofiler:
       paste.filter_factory: osprofiler.web:WsgiMiddleware.factory
+    app:healthcheck:
+      backends: disable_by_file
+      disable_by_file_path: /tmp/healthcheck_disable
+      paste.app_factory: oslo_middleware:Healthcheck.app_factory
+    composite:api:
+      custombackend: cors request_id context faultwrap versionnegotiation custombackendauth apiv1app
+      default: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation authurl authtoken audit context osprofiler apiv1app
+      paste.composite_factory: heat.api:pipeline_factory
+      standalone: cors request_id faultwrap http_proxy_to_wsgi versionnegotiation authurl authpassword context apiv1app
+    composite:api-cfn:
+      default: cors request_id http_proxy_to_wsgi cfnversionnegotiation ec2authtoken authtoken audit context osprofiler apicfnv1app
+      paste.composite_factory: heat.api:pipeline_factory
+      standalone: cors request_id http_proxy_to_wsgi cfnversionnegotiation ec2authtoken context apicfnv1app
+    composite:heat-api:
+      /: api
+      /healthcheck: healthcheck
+      use: "egg:Paste#urlmap"
+    composite:heat-api-cfn:
+      /: api-cfn
+      /healthcheck: healthcheck
+      use: "egg:Paste#urlmap"
+    filter:cwversionnegotiation:
+      paste.filter_factory: heat.common.wsgi:filter_factory
   policy: {}
   heat:
     DEFAULT:
@@ -369,7 +375,7 @@ conf:
       endpoint_type: publicURL
     # Keystone's /v3/ec2tokens, which checks the signature of a CloudFormation request, requires an authenticated caller (#481):
     # without credentials here every signed request was refused with 403. They are the service user's, from keystone_authtoken.
-    # configmap-etc.yaml fills endpoint_override.
+    # secret-etc.yaml fills endpoint_override.
     ec2authtoken:
       auth_section: keystone_authtoken
       valid_interfaces: internal
@@ -380,7 +386,7 @@ conf:
     oslo_middleware:
       enable_proxy_headers_parsing: true
     oslo_messaging_rabbit:
-      rabbit_ha_queues: True
+      rabbit_ha_queues: true
     oslo_policy:
       policy_file: /etc/heat/policy.yaml
     oslo_concurrency:
@@ -410,29 +416,29 @@ conf:
       software_configs: software_config
       software_deployments: software_deployment
       services: None
-    service_endpoints:
-      orchestration:service/orchestration
+    service_endpoints: orchestration:service/orchestration
   logging:
     loggers:
       keys:
-        - root
-        - heat
+      - root
+      - heat
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+      - stdout
     logger_heat:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: heat
       propagate: 0
     logger_amqp:
@@ -477,17 +483,17 @@ conf:
   rabbitmq:
     # NOTE(rk760n): adding rmq policy to mirror messages from notification queues and set expiration time for the ones
     policies:
-      - vhost: "heat"
-        name: "ha_ttl_heat"
-        definition:
-          # mirror messges to other nodes in rmq cluster
-          ha-mode: "all"
-          ha-sync-mode: "automatic"
-          # 70s
-          message-ttl: 70000
-        priority: 0
-        apply-to: all
-        pattern: '^(?!(amq\.|reply_)).*'
+    - vhost: "heat"
+      name: "ha_ttl_heat"
+      definition:
+        # mirror messges to other nodes in rmq cluster
+        ha-mode: "all"
+        ha-sync-mode: "automatic"
+        # 70s
+        message-ttl: 70000
+      priority: 0
+      apply-to: all
+      pattern: '^(?!(amq\.|reply_)).*'
   heat_api_uwsgi:
     uwsgi:
       add-header: "Connection: close"
@@ -503,9 +509,17 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A good request can take 120 s: 60 to fetch a template by its URL and 60 for the engine's answer.
+      harakiri: 150
       module: heat.wsgi.api:application
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
+      listen: 1024
+      need-app: true
+      # Requests served at the same time by one process, so a slow client does not hold up the others and the probes.
+      threads: 4
   heat_api_cfn_uwsgi:
     uwsgi:
       add-header: "Connection: close"
@@ -521,36 +535,29 @@ conf:
       route-user-agent: '^kube-probe.* donotlog:'
       thunder-lock: true
       worker-reload-mercy: 80
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A good request can take 120 s: 60 to fetch a template by its URL and 60 for the engine's answer.
+      harakiri: 150
       module: heat.wsgi.cfn:application
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
       stats-http: true
-
+      listen: 1024
+      need-app: true
+      # Requests served at the same time by one process, so a slow client does not hold up the others and the probes.
+      threads: 4
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30004
+    target_port: null
   cfn:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     node_port:
       enabled: false
       port: 30800
+    target_port: null
 
 bootstrap:
   enabled: true
@@ -563,139 +570,127 @@ bootstrap:
     openstack role create --or-show heat_stack_user
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - heat-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
-        - heat-db-sync
-        - heat-rabbit-init
-        - heat-ks-user
-        - heat-domain-ks-user
-        - heat-ks-endpoints
-        - heat-bootstrap
+      - heat-db-sync
+      - heat-rabbit-init
+      - heat-ks-user
+      - heat-domain-ks-user
+      - heat-ks-endpoints
+      - heat-bootstrap
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: identity
     cfn:
       jobs:
-        - heat-db-sync
-        - heat-rabbit-init
-        - heat-ks-user
-        - heat-domain-ks-user
-        - heat-ks-endpoints
-        - heat-bootstrap
+      - heat-db-sync
+      - heat-rabbit-init
+      - heat-ks-user
+      - heat-domain-ks-user
+      - heat-ks-endpoints
+      - heat-bootstrap
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: identity
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - heat-db-init
+      - heat-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     bootstrap:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     engine:
       jobs:
-        - heat-db-sync
-        - heat-rabbit-init
-        - heat-ks-user
-        - heat-domain-ks-user
-        - heat-ks-endpoints
-        - heat-bootstrap
+      - heat-db-sync
+      - heat-rabbit-init
+      - heat-ks-user
+      - heat-domain-ks-user
+      - heat-ks-endpoints
+      - heat-bootstrap
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: identity
     engine_cleaner:
       jobs:
-        - heat-db-sync
-        - heat-ks-user
-        - heat-domain-ks-user
-        - heat-ks-endpoints
+      - heat-db-sync
+      - heat-ks-user
+      - heat-domain-ks-user
+      - heat-ks-endpoints
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: identity
     purge_deleted:
       jobs:
-        - heat-db-sync
-        - heat-ks-user
-        - heat-domain-ks-user
-        - heat-ks-endpoints
+      - heat-db-sync
+      - heat-ks-user
+      - heat-domain-ks-user
+      - heat-ks-endpoints
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: oslo_messaging
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: oslo_messaging
+      - endpoint: internal
+        service: identity
     ks_endpoints:
       jobs:
-        - heat-ks-service
+      - heat-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_messaging
     trusts:
       jobs:
-        - heat-ks-user
-        - heat-domain-ks-user
+      - heat-ks-user
+      - heat-domain-ks-user
       services:
-        - endpoint: internal
-          service: identity
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
+      - endpoint: internal
+        service: identity
     tests:
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: orchestration
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: orchestration
 
 # Names of secrets used by bootstrap and environmental checks
 secrets:
@@ -707,22 +702,13 @@ secrets:
     test: heat-keystone-test
   oslo_db:
     admin: heat-db-admin
-    heat: heat-db-user
   oslo_messaging:
     admin: heat-rabbitmq-admin
     heat: heat-rabbitmq-user
   tls:
-    oslo_db:
-      heat:
-        internal: heat-mariadb-client
-    orchestration:
-      api:
-        public: heat-tls-public
-        internal: heat-tls-api
-    cloudformation:
-      cfn:
-        public: cloudformation-tls-public
-        internal: heat-tls-cfn
+    ca: null
+    client:
+      heat: heat-client
   oci_image_registry:
     heat: heat-oci-image-registry
 
@@ -736,18 +722,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -832,6 +806,7 @@ endpoints:
       #     key: null
     path:
       default: '/v1/%(project_id)s'
+      healthcheck: /healthcheck
     scheme:
       default: 'http'
       service: 'http'
@@ -856,6 +831,7 @@ endpoints:
       #     key: null
     path:
       default: /v1
+      healthcheck: /healthcheck
     scheme:
       default: 'http'
       service: 'http'
@@ -869,9 +845,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       heat:
         username: heat
         password: password
@@ -904,9 +877,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       heat:
         username: heat
         password: password
@@ -955,15 +925,6 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 pod:
   probes:
     engine:
@@ -975,6 +936,32 @@ pod:
             periodSeconds: 60
             timeoutSeconds: 50
             failureThreshold: 3
+    api:
+      heat_api:
+        # Slow on purpose: with one process a slow database can delay this answer too, and that is no reason to restart.
+        liveness:
+          enabled: true
+          params:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+        readiness:
+          enabled: true
+          params:
+            initialDelaySeconds: 30
+    cfn:
+      heat_cfn:
+        # Slow on purpose: with one process a slow database can delay this answer too, and that is no reason to restart.
+        liveness:
+          enabled: true
+          params:
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+        readiness:
+          enabled: true
   security_context:
     heat:
       pod:
@@ -1026,9 +1013,6 @@ pod:
     heat:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
@@ -1036,47 +1020,47 @@ pod:
     heat_api:
       init_container: null
       heat_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_cfn:
       init_container: null
       heat_cfn:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_engine:
       init_container: null
       heat_engine:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_bootstrap:
       init_container: null
       heat_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_trusts:
       init_container: null
       heat_trusts:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_engine_cleaner:
       init_container: null
       heat_engine_cleaner:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_purge_deleted:
       init_container: null
       heat_purge_deleted:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_tests:
       init_container: null
       heat_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     heat_db_sync:
       heat_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/heat/heat.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -1099,6 +1083,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -1217,57 +1204,43 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
         memory: 32Mi
       limits:
         memory: 128Mi
-  # pod.probes is absent deliberately. Upstream's only entries here were
-  # api.heat_api.liveness.port: 1717 and cfn.heat_cfn.liveness.port: 1717, the uwsgi stats
-  # socket, which answers 200 whenever the uwsgi MASTER is alive and so made liveness unable to
-  # fail -- see the comments on the liveness probes in templates/deployment-api.yaml and
-  # templates/deployment-cfn.yaml, and issue #110. Neither template reads the key any more, so
-  # there is nothing left for this section to configure.
-
+  extraContainers:
+    heat_api: []
+    heat_cfn: []
+  extraVolumes:
+    heat_api: []
+    heat_cfn: []
 network_policy:
   heat:
     ingress:
-      - {}
+    - {}
     egress:
-      - {}
+    - {}
 
 tls:
-  identity: false
   oslo_messaging: false
   oslo_db: false
 
 manifests:
-  certificates: false
   configmap_bin: true
   configmap_etc: true
   cron_job_engine_cleaner: false
   cron_job_purge_deleted: false
   deployment_api: true
   deployment_cfn: true
-  deployment_engine: true
-  ingress_api: false
-  ingress_cfn: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user_domain: true
-  job_ks_user_trustee: true
   job_ks_user: true
   job_rabbit_init: true
   pdb_api: true
@@ -1275,15 +1248,12 @@ manifests:
   pod_rally_test: false
   network_policy: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
   service_cfn: true
-  service_ingress_api: false
-  service_ingress_cfn: false
-  statefulset_engine: false
+  statefulset_engine: true
 
 # -- Array of extra K8s manifests to deploy
 ## Note: Supports use of custom Helm templates
@@ -1321,4 +1291,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

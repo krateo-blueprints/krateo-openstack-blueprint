@@ -1,0 +1,5 @@
+# A federated method in Keystone's own configuration, and no Apache virtual host.
+conf:
+  keystone:
+    auth:
+      methods: password, token, openid

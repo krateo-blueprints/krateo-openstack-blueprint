@@ -10,7 +10,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
----
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -27,47 +26,24 @@ release_group: null
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    zaqar_db_sync: quay.io/airshipit/zaqar:2026.1-ubuntu_noble-20261228
-    zaqar_api: quay.io/airshipit/zaqar:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    zaqar_db_sync: quay.io/airshipit/zaqar:2026.2-ubuntu_resolute-20261228
+    zaqar_api: quay.io/airshipit/zaqar:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30780
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - zaqar-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     tests:
       services:
@@ -140,11 +116,7 @@ secrets:
     test: zaqar-keystone-test
   oslo_db:
     admin: zaqar-db-admin
-    zaqar: zaqar-db-user
   tls:
-    oslo_db:
-      zaqar:
-        internal: zaqar-mariadb-client
     messaging:
       api:
         admin: zaqar-tls-admin
@@ -153,6 +125,8 @@ secrets:
         nginx: zaqar-tls-nginx
         nginx_cluster: zaqar-tls-nginx-cluster
 
+    client:
+      zaqar: zaqar-client
 identity:
   openrc:
     exclude_vars: []
@@ -160,18 +134,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   identity:
     name: keystone
     auth:
@@ -233,9 +195,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       zaqar:
         username: zaqar
         password: password
@@ -265,7 +224,7 @@ endpoints:
   # shipped no redis component.
   #
   # Declaring it as an endpoint makes the host a single value that both the rendered uri (see
-  # templates/configmap-etc.yaml, which derives it exactly as it already derives the
+  # templates/secret-etc.yaml, which derives it exactly as it already derives the
   # management store's) and the kubernetes-entrypoint wait in dependencies.static.api read.
   # `redis` here is the Service the redis blueprint renders, on the port it renders it on.
   message_store:
@@ -313,15 +272,6 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 pod:
   probes:
     rpc_timeout: 60
@@ -374,9 +324,6 @@ pod:
     zaqar:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
@@ -384,22 +331,22 @@ pod:
     zaqar_api:
       init_container: null
       zaqar_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     zaqar_bootstrap:
       init_container: null
       zaqar_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     zaqar_db_sync:
       zaqar_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     zaqar_tests:
       init_container: null
       zaqar_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
   lifecycle:
@@ -486,12 +433,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -499,6 +440,9 @@ pod:
       limits:
         memory: 128Mi
 
+  etcSources:
+    zaqar_api: []
+    zaqar_db_sync: []
 jobs:
   bootstrap:
     backoffLimit: 5
@@ -524,15 +468,11 @@ jobs:
   tests:
     backoffLimit: 5
     activeDeadlineSeconds: 600
-  image_repo_sync:
-    backoffLimit: 5
-    activeDeadlineSeconds: 600
-
 conf:
   zaqar:
     DEFAULT:
       # Zaqar's own default is empty, which installs no token check at all: zaqar-api then answers for whichever project the
-      # request names. Needs keystone_authtoken.auth_url, which configmap-etc.yaml fills.
+      # request names. Needs keystone_authtoken.auth_url, which secret-etc.yaml fills.
       auth_strategy: keystone
       log_config_append: /etc/zaqar/logging.conf
     drivers:
@@ -549,14 +489,14 @@ conf:
     cache:
       backend: dogpile.cache.memory
     drivers:management_store:sqlalchemy:
-      uri:
+      uri: null
     drivers:message_store:redis:
-      # Left empty and derived from endpoints.message_store by templates/configmap-etc.yaml,
+      # Left empty and derived from endpoints.message_store by templates/secret-etc.yaml,
       # exactly as the management store's uri above is derived from endpoints.oslo_db.
       # Upstream hardcoded `redis://redis:6379` here, which is the right host and port against
       # the redis blueprint's Service but duplicates it: an operator who moved the endpoint
       # would move the entrypoint wait and leave the driver pointing at the old host.
-      uri:
+      uri: null
     drivers:transport:wsgi:
       bind: 0.0.0.0
       port: 8888
@@ -582,7 +522,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_zaqar:
       level: INFO
       handlers:
@@ -711,12 +652,10 @@ manifests:
   configmap_bin: true
   configmap_etc: true
   deployment_api: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_drop: false
   job_db_sync: true
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -726,8 +665,6 @@ manifests:
   secret_keystone: true
   secret_ks_etc: true
   service_api: true
-  service_ingress_api: false
-
 network_policy:
   zaqar:
     ingress:
@@ -777,4 +714,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

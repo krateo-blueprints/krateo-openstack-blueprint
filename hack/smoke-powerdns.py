@@ -101,7 +101,9 @@ def measurement_failed(msg):
 def sh(*cmd, check=False, input_text=None, timeout=120):
     out = subprocess.run(cmd, capture_output=True, text=True, input=input_text, timeout=timeout)
     if check and out.returncode != 0:
-        measurement_failed(f"{' '.join(cmd[:4])} failed: {out.stderr.strip()[-400:]}")
+        # Only a docker verb from this list is printed: a command line can carry a database password.
+        verb = next((v for v in ("network", "volume", "run", "start", "stop") if v == cmd[1]), "command")
+        measurement_failed(f"docker {verb} failed: {out.stderr.strip()[-400:]}")
     return out
 
 
@@ -127,19 +129,33 @@ def render(workdir, *extra):
     return [d for d in yaml.safe_load_all(out.stdout) if d]
 
 
+def lookup(docs, kind, name=None):
+    return next((d for d in docs if d.get("kind") == kind
+                 and (name is None or d["metadata"]["name"] == name)), None)
+
+
 def find(docs, kind, name=None):
-    hits = [d for d in docs if d.get("kind") == kind
-            and (name is None or d["metadata"]["name"] == name)]
-    if not hits:
+    hit = lookup(docs, kind, name)
+    if hit is None:
         measurement_failed(f"the chart rendered no {kind} {name or ''}")
-    return hits[0]
+    return hit
 
 
-def secret_value(docs, name, key):
+def secret_data(docs, name, asked_by):
+    """A rendered Secret's keys as text. The API server merges stringData over data, so this does too."""
+    secret = lookup(docs, "Secret", name)
+    if secret is None:
+        measurement_failed(f"the chart rendered no Secret that {asked_by} refers to")
+    out = {k: base64.b64decode(v).decode() for k, v in (secret.get("data") or {}).items()}
+    out.update(secret.get("stringData") or {})
+    return out
+
+
+def secret_value(docs, name, key, asked_by):
     if name == "powerdns-api-key":
         # Minted at run time by the api-key-init Job, so it is in no rendered manifest.
         return API_KEY
-    return base64.b64decode(find(docs, "Secret", name)["data"][key]).decode()
+    return secret_data(docs, name, asked_by)[key]
 
 
 def container_env(docs, container, extra):
@@ -149,13 +165,24 @@ def container_env(docs, container, extra):
             env[item["name"]] = str(item["value"])
         elif "secretKeyRef" in item.get("valueFrom", {}):
             ref = item["valueFrom"]["secretKeyRef"]
-            env[item["name"]] = secret_value(docs, ref["name"], ref["key"])
+            env[item["name"]] = secret_value(docs, ref["name"], ref["key"], f"env {item['name']}")
     return env
 
 
 def new_pod():
     """The emptyDirs of one pod. Two pods never share one, so neither do their docker volumes."""
     return {"id": uuid.uuid4().hex[:6], "volumes": {}}
+
+
+def volume_file(key, content, mount_path):
+    """A Secret's key as a file in its own docker volume, filled over stdin: no file of it in the work folder."""
+    vol = f"pdns-smoke-file-{RUN}-{uuid.uuid4().hex[:6]}"
+    sh("docker", "volume", "create", vol, check=True)
+    created_volumes.append(vol)
+    sh("docker", "run", "--rm", "-i", "-v", f"{vol}:/v", DB_IMAGE,
+       "sh", "-c", 'cat > "/v/$1" && chmod 0755 "/v/$1"', "sh", key, check=True, input_text=content)
+    # volume-nocopy: without it docker tries to copy the image's own file at that path over, and refuses the mount.
+    return ["--mount", f"type=volume,src={vol},dst={mount_path},volume-subpath={key},volume-nocopy,readonly"]
 
 
 def docker_args(docs, spec, container, workdir, pod_state):
@@ -166,16 +193,23 @@ def docker_args(docs, spec, container, workdir, pod_state):
         vol = volumes.get(mount["name"])
         if vol is None:
             measurement_failed(f"{container['name']} mounts undeclared volume {mount['name']}")
-        if "configMap" in vol:
-            data = find(docs, "ConfigMap", vol["configMap"]["name"])["data"]
+        if "configMap" in vol or "secret" in vol:
             key = mount.get("subPath")
-            if key is None or key not in data:
-                measurement_failed(f"{container['name']} mounts key {key!r} that the ConfigMap "
-                                   "does not have")
-            path = pathlib.Path(workdir) / f"{vol['configMap']['name']}-{key}"
-            path.write_text(data[key])
-            path.chmod(0o755)
-            args += ["-v", f"{path}:{mount['mountPath']}:ro"]
+            missing = (f"{container['name']} mounts key {key!r} that its volume "
+                       f"{mount['name']!r} does not have")
+            if "configMap" in vol:
+                plain = find(docs, "ConfigMap", vol["configMap"]["name"])["data"]
+                if key is None or key not in plain:
+                    measurement_failed(missing)
+                path = pathlib.Path(workdir) / f"{vol['configMap']['name']}-{key}"
+                path.write_text(plain[key])
+                path.chmod(0o755)
+                args += ["-v", f"{path}:{mount['mountPath']}:ro"]
+            else:
+                rendered = secret_data(docs, vol["secret"]["secretName"], f"volume {mount['name']}")
+                if key is None or key not in rendered:
+                    measurement_failed(missing)
+                args += volume_file(key, rendered[key], mount["mountPath"])
         elif "emptyDir" in vol:
             docker_vol = pod_state["volumes"].setdefault(
                 mount["name"], f"pdns-smoke-{mount['name']}-{pod_state['id']}")
@@ -423,9 +457,9 @@ try:
 
     db_user = next(e["value"] for e in job_pod["containers"][0]["env"] if e["name"] == "DB_USER")
     db_name = next(e["value"] for e in job_pod["containers"][0]["env"] if e["name"] == "DB_NAME")
-    db_pass = secret_value(docs, "powerdns-db-user", "DB_PASSWORD")
+    db_pass = secret_value(docs, "powerdns-db-user", "DB_PASSWORD", "the db-sync login")
     db_host = next(e["value"] for e in job_pod["containers"][0]["env"] if e["name"] == "DB_HOST")
-    ROOT_PASSWORD = secret_value(docs, "powerdns-db-admin", "DB_PASSWORD")
+    ROOT_PASSWORD = secret_value(docs, "powerdns-db-admin", "DB_PASSWORD", "the MariaDB root login")
     created_containers.append(DB)
     # Only the root account. The database and the powerdns user are db-init's to create, as on a
     # cluster, where nothing else does.

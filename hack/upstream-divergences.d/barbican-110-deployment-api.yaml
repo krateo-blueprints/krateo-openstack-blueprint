@@ -1,0 +1,17 @@
+component: barbican
+issue: 110
+reason: >-
+  Upstream points the liveness probe of barbican-api at uwsgi's statistics port (pod.probes.api.barbican-api.liveness.port),
+  with the same consequence as placement's: the master process answers there with every worker stopped.
+assertions:
+  - file: templates/deployment-api.yaml
+    absent: '"liveness" "port"'
+    why: >-
+      Restoring the knob restores the stats-port target. GET / on the key-manager port returns 300 with the version
+      document, which a worker must run.
+  - file: values.yaml
+    present: "failureThreshold: 6"
+    why: The deliberate slack on liveness; see placement's entry.
+  - file: values.yaml
+    absent: "stats: 0.0.0.0"
+    why: Only the container itself reads uwsgi's statistics.

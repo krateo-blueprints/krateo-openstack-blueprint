@@ -27,6 +27,7 @@ own, smaller schemas; the orchestrator's `componentValues` mirrors them.
 | `tolerations` | array of toleration \| null | `null` | Kubernetes tolerations applied to **every pod** of every component: Deployments, StatefulSets, DaemonSets, Jobs and CronJobs, helm-toolkit's Jobs included. Each component receives them as OpenStack-Helm's `pod.tolerations.<component>` `{enabled: true, tolerations: <list>}`; an explicit `componentValues` entry wins. Needed on tainted nodes (see below). |
 | `scheduling.controlPlaneNodeLabel` | object (`key`, `value`) | `openstack-control-plane` = `enabled` | The node label every control-plane pod selects on, and the node-label check wants. For clusters whose node labels you cannot change; see below. Compute, openvswitch and network-node labels are unaffected. |
 | `console.url`, `console.label`, `console.projectId`, `console.requiresAcr` | string, string, string, string | `""`, `Open the console`, `""`, `""` | The address of this installation's console, published on the instance as `status.url`, and the text of the button that opens it, `status.urlLabel`. `url` is empty or a full `https` URL (no spaces, no braces, no `user:password@`). See below. |
+| `console.horizonUrl` | string | `""` | Horizon's public address, `https://<host>` without a port or a path (a slash at the end is fine). Gives the published descriptor its logout address, `<horizonUrl>/auth/backchannel-logout/`, while Horizon's sign-out receiver (`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) is on. Only the platform may set it. See "`blueprintContract`" below. |
 | `accessEndLimitSeconds` | integer (1 or more) | not set | How long access can last after a sign-in is ended, at most. Set, an order whose times add up to more is refused (see below). |
 | `componentValues` | object \| null | `null` | Per-component Composition `spec` overrides (see below). |
 | `compute.virtType` | string (`qemu` \| `kvm`) | `qemu` | `kvm` sets nova `[libvirt] virt_type=kvm` and `cpu_mode=host-model` and libvirt's `virt_type`, and libvirt refuses to start on a node without `/dev/kvm` (hardware virtualization: VT-x/AMD-V on bare metal, nested virtualization on cloud VMs). `qemu` changes nothing. README "Running guests on KVM" (#303). |
@@ -52,6 +53,7 @@ refused while their CRDs are absent. The README's "Public endpoints" section has
 | --- | --- | --- | --- |
 | `enabled` | boolean | `false` | Render the Gateway, the routes, the Certificate and the NetworkPolicy, and move each selected component's public endpoint to its hostname. |
 | `baseDomain` | string | `""` | Every public hostname is `<service>.<baseDomain>`, e.g. `keystone.cloud.example.com`. Required when enabled. |
+| `ironicWithoutSignIn` | boolean | `false` | Ironic has addresses that work without signing in, because servers use them while they start. With `ironic` selected, `publicEndpoints` is refused unless this is `true`. Only the platform may set it. |
 | `gatewayClassName` | string | `agentgateway` | The GatewayClass of the Gateway API implementation. |
 | `gateway.name` | string | `openstack-gateway` | The Gateway; its certificate Secret is `<name>-tls`, each route `<name>-<service>`. |
 | `gateway.addresses` | array of string \| null | `null` | Reserved IP addresses for the Gateway. |
@@ -169,6 +171,33 @@ With these settings:
 Measured with OpenStack 0.3.82, Keycloak and Chromium, with Horizon, Keystone, Keycloak and the portal at addresses
 under one domain, two Horizon pods and one Keystone API pod (`componentValues.keystone.pod.replicas.api: 1`; the default of two was not measured).
 
+## Server consoles close after 10 minutes
+
+A server's console (noVNC, and the serial console where `console.console_kind` is `serial`) is closed 10 minutes after its
+address was handed out, which is when Horizon's Console tab is loaded or `openstack console url show` is run. The Nova
+chart sets `conf.nova.consoleauth.enforce_session_timeout: true`; Nova's own default leaves an open console open.
+
+The user sees the console disconnect. Reloading the Console tab, or asking for the address again, opens a new one; the old
+address is refused. What runs in the server is not touched, but a shell left logged in on its screen is still logged in
+when the next console opens.
+
+The platform changes the time, or switches the closing off, in the `Openstack` object:
+
+```yaml
+# only the platform may set this, where openstack-capabilities is installed
+spec:
+  componentValues:
+    nova:
+      conf:
+        nova:
+          consoleauth:
+            token_ttl: 3600                  # seconds; the default is 600
+            enforce_session_timeout: true    # false: an open console stays open
+```
+
+`token_ttl` is also how long a console address can be used to connect. With `false`, `accessEndLimitSeconds` (below)
+refuses the order. The console of a bare-metal node that Ironic's own proxy serves is not closed by this setting.
+
 ## `accessEndLimitSeconds`: how long access can last after a sign-in is ended
 
 State the limit once, in seconds. The umbrella then adds up the times an order configures and refuses to render when the
@@ -194,15 +223,25 @@ the component chart's default, which the umbrella takes from the charts (`files/
 
 **Also refused while a limit is set**, since access would then have no end that can be stated:
 
-- users can make credentials that outlive a sign-in. `componentValues.keystone.conf.policy` must set
-  `identity:create_application_credential`, `identity:create_trust`, `identity:ec2_create_credential` and
-  `identity:create_credential` to `"!"` (nobody), and `conf.keystone.auth.methods` must be set without `oauth1`. Services
-  that make a trust for the user, such as Heat, Magnum and Mistral in their usual setup, cannot do so then;
-- nova is selected and `conf.nova.consoleauth.enforce_session_timeout` is not true: an open console would never close;
+- users can make a trust. `componentValues.keystone.conf.policy` must set `identity:create_trust` to `"!"` (nobody), always:
+  a trust does not end by itself. **The limit and Heat exclude each other**: Heat makes a trust for every stack, so an order
+  that selects heat is refused. Some functions of other services stop too: see "Heat and trusts: what they need from
+  Keystone" below;
+- members can make other credentials that outlive a sign-in. Either `componentValues.keystone.oidc.memberLastingCredentials` is
+  `false` (administrators still can, and the ConfigMap below then says so), or `conf.policy` sets
+  `identity:create_application_credential`, `identity:ec2_create_credential` and `identity:create_credential` to `"!"`. A rule
+  in `conf.policy` wins over the setting, so with the setting any of its four rules set there must be `"!"`. And
+  `conf.keystone.auth.methods` must be set without `oauth1`;
+- nova is selected and `conf.nova.consoleauth.enforce_session_timeout` is set to something other than true (the Nova chart's
+  default is true): an open console would never close;
 - a time is no whole number, or cannot be read: `OIDCSessionMaxDuration 0` (the identity provider decides), another
   `AuthType` than `openid-connect` (an access token's length is the identity provider's), an `Include`, an
   `OIDCMetadataDir` or a template expression in the Apache configuration, `pod.etcSources` of keystone or nova, a console
   time in another place of nova's values, other policy files than `conf.policy`.
+
+Command-line clients with single sign-on need `AuthType auth-openidc`, so an order has either a limit or that sign-in. How
+long their access token lasts is set at the identity provider and cannot be read here. See "Command-line clients with single
+sign-on" below.
 
 **What you see.** The message names the sum with its parts, the limit and the values to lower:
 
@@ -215,16 +254,20 @@ default) + 600 for a server console (conf.nova.consoleauth.token_ttl, the progra
 It is on the `Openstack` object, which shows `Ready=False`. Nothing is uninstalled: the running revision keeps running,
 **with the times it had**, until the order is corrected. On a render that passes, the ConfigMap `openstack-access-end` holds
 the limit, the sum, its parts and what is not counted. With a limit set, keystone and nova receive the times it was
-checked with; setting it on a running installation can restart nova's pods once.
+checked with, and keystone the rules of `oidc.memberLastingCredentials` when that is `false`; setting it on a running installation can restart nova's pods once.
 
 **What the limit does not count:**
 
 - credentials made before the rules above were set: list and delete them once;
+- application credentials, EC2 credentials and one-time-password seeds that administrators make, when
+  `oidc.memberLastingCredentials: false` is what stops the members. Rules set to `"!"` stop administrators too;
 - what a user leaves in the cloud or takes along: SSH keys and passwords inside servers, a cluster's certificates, addresses
   that need no sign-in (stack webhooks, queue addresses signed in advance, public containers). The ConfigMap lists them for
   the selected components;
 - a local Keystone user, who can sign in again with the password: disable the user;
 - a request already accepted, which its service finishes, and the seconds by which clocks differ;
+- an image upload that is already running when access ends: it may finish, and it has no upper time limit of its own. The
+  person cannot start anything new;
 - a SPICE proxy of your own for Nova's `spice-direct` consoles, which Nova does not close;
 - a Keystone image that behaves otherwise. The sum relies on Keystone keeping a token's end when the token's scope is
   changed; the umbrella cannot see whether an image of your own does.
@@ -233,6 +276,29 @@ A component held at an earlier version (an update not approved yet) gets the tim
 
 Only the platform may set, change or remove the field where `openstack-capabilities` is installed. An order placed without
 it has no limit, so set it when the order is created.
+
+## Heat and trusts: what they need from Keystone
+
+An order that selects heat, also through a profile, is refused when Keystone's settings in
+`componentValues.keystone.conf` leave Heat unable to work:
+
+- `policy` sets `identity:create_trust` to `"!"` (nobody). Heat makes a trust in the person's own name for every stack, so no
+  stack could be created. Leave heat out, or leave trusts allowed.
+- `keystone.auth.methods` is set and leaves out `ec2credential`. Keystone 2026.2 then answers 503 to every address that is
+  signed with an EC2 key, and alarms and machines use such addresses to report to a stack. Add `ec2credential`, or leave
+  heat out. Without `methods` Keystone uses its own list, which has it.
+
+`oidc.memberLastingCredentials: false` alone does not refuse trusts, so heat can be selected with it.
+
+Other services use trusts for some functions only. They are not refused; with trusts refused, these functions do not work:
+
+| Service | What does not work when trusts are refused |
+| --- | --- |
+| Aodh | An alarm with an action that starts with `trust+`, for example one that calls Heat. Other actions work. |
+| Mistral | Creating a cron trigger or an event trigger. Workflows a person starts work. |
+| Zaqar | A subscription whose subscriber starts with `trust+`. Other subscriptions work. |
+| Freezer | Creating a job for a client that is registered as central. Jobs of other clients work. |
+| Glance | Finishing an upload that runs longer than the person's token. Shorter uploads work. |
 
 ## `blueprintContract.ticketing.routing.queue`: the help desk queue
 
@@ -285,14 +351,16 @@ Common shapes across components:
 - `images.pull_policy` — `Always` \| `IfNotPresent` (default) \| `Never`.
 - `pod.replicas.<service>` — integer 1..5 (default 1) for each service of that component
   (e.g. `keystone.pod.replicas.api`, `heat.pod.replicas.{api,cfn,engine}`,
-  `designate.pod.replicas.{api,central,mdns,producer,sink,worker}`).
+  `designate.pod.replicas.{api,central,mdns,producer,sink,worker}`). Always 1: `cinder.pod.replicas.volume`,
+  `cinder.pod.replicas.backup` and `manila.pod.replicas.share`, whose pods would share one fixed host name.
 
 Notable per-component fields:
 
 - **keystone**
   - `images.tags.keystone_api` — full image ref for the keystone-api container. OIDC federation
     needs `mod_auth_openidc`, which the default image does not ship: use
-    `ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble`, the same OpenStack series as the
+    `ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute-0.3.0@sha256:6ec961b572690e9a6e232c806931a5342b3c056c0c6800656bab5c543371cccc`,
+    the same OpenStack series as the
     chart's other keystone images (db-sync and bootstrap run those, so a different series would run
     keystone-api against a schema another release migrated, #229).
   - `network.api.node_port.{enabled,port}` — expose the API on a NodePort (30000..32767,
@@ -300,6 +368,36 @@ Notable per-component fields:
     a public HTTPS hostname.
   - `conf.keystone.{auth.methods,openid.remote_id_attribute,federation,auto_provisioning}`,
     `conf.software.apache2.a2enmod`, `conf.wsgi_keystone` — OIDC federation overrides.
+    Keystone runs under uWSGI (`conf.keystone_api_uwsgi`). Setting `conf.wsgi_keystone`, the Apache virtual host, runs it
+    under Apache instead, which federation needs because mod_auth_openidc is an Apache module; only then do
+    `conf.software`, `conf.security`, `conf.mpm_event` and `conf.wsgi_script` have an effect. The chart refuses an OIDC
+    configuration without it, `openid`, `mapped`, `saml2` or `x509` in `conf.keystone.auth.methods` and a
+    `remote_id_attribute` in any group of `conf.keystone` included.
+    uWSGI serves four requests at a time. `harakiri` (60) starts the worker again when no request starts or ends for that
+    many seconds, in practice when all four are stuck; the requests it holds are lost. One request stuck on the database
+    beside healthy ones, the probes among them, is not ended and keeps its thread. To limit that, set
+    `conf.keystone.database.connection_parameters: read_timeout=<seconds>&write_timeout=<seconds>`, which oslo.db adds to
+    the database connection. The chart sets no such limit itself: the schema jobs read the same file, and one step of a
+    migration may take longer. With LDAP, `connection_timeout` and `pool_connection_timeout` in `[ldap]` limit the
+    connecting, not a slow answer; Keystone's default for both is no limit.
+    The chart protects every federated sign-in address itself: names that begin with the claim prefix are reserved for
+    the sign-in module, and Keystone reads them from the module's own variables (`OIDC-iss`, `OIDC-sub`) only. This is part
+    of `wsgi.py`, the script Keystone is started with, also when `conf.wsgi_script` is set. So with federation the virtual
+    host must name that script, `WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py`. The usual ways to start another one
+    are refused (`WSGICallableObject`, `WSGIDispatchScript`, `WSGIHandlerScript`, `Include`); this stops mistakes, it is no
+    complete check of an Apache config. `OIDCPassClaimsAs` must be `both`, the module's default, or `environment`, since
+    Keystone reads the variables. `OIDCClaimPrefix` must be letters, digits, `-` and `_`, in double quotes
+    or none; `"OIDC-"` is the one to use. Sign-in of command-line clients (`openstack` with `v3oidcdeviceauthz`,
+    `v3oidcpassword` or `v3oidcaccesstoken`) needs a `<Location>` of its own with `AuthType auth-openidc`, see
+    "Command-line clients with single sign-on" below. `AuthType openid-connect` is for browsers: it does not read the
+    access token such a client sends.
+    Rotating the keys that encrypt stored credentials (`manifests.cron_credential_rotate`, off by default): another rotation
+    is refused within `jobs.credential_rotate.min_interval` seconds (3600) of the last one; 0 turns this off. A Job stopped
+    at its very end can be shown as failed although the rotation is complete: the log of its next attempt then says when a
+    rotation was completed, and nothing has to be done. Do not change a stored credential
+    while the Job runs: Keystone reads all of them and writes them back, so a change made in between can be lost.
+    An install that writes its own `conf.keystone.auth.methods` must have `ec2credential` in the list from 2026.2 on:
+    without it Keystone answers 503 to EC2 and S3 token requests, and an order that also selects heat is refused.
     Free-form subtrees (`federation`, `wsgi_keystone`) carry preserve-unknown-fields because
     the upstream OSH conf tree does not round-trip cleanly through crdgen.
   - `oidc.clientSecretRef.{name,key}` and `oidc.cryptoPassphraseRef.{name,key}` — the Secrets
@@ -435,6 +533,34 @@ Notable per-component fields:
     that signed the IdP's certificate, the token request went through; with an unrelated CA, or
     with no `caBundleRef`, mod_auth_openidc refused it (`SSL certificate problem: unable to get
     local issuer certificate`) and never reached the IdP.
+  - `oidc.memberLastingCredentials` (boolean, default `true`) — who may create application credentials,
+    EC2 credentials and one-time-password seeds in Keystone. `true` keeps Keystone's own rules: everybody,
+    each for themselves. `false` lets only administrators create them; everybody else is refused with HTTP
+    403. It needs no OIDC configuration.
+    ```yaml
+    spec:
+      componentValues:
+        keystone:
+          oidc:
+            memberLastingCredentials: false
+    ```
+    With `false` the chart adds four rules to Keystone's `policy.yaml`; a rule of the same name in
+    `conf.policy` wins:
+    ```yaml
+    "identity:create_application_credential": "rule:admin_required and user_id:%(user_id)s"
+    "identity:ec2_create_credential": "rule:admin_required"
+    "identity:create_credential": "rule:admin_required"
+    "identity:update_credential": "rule:admin_required"
+    ```
+    The rules cover creating a credential and replacing its content. Existing credentials are not touched,
+    and their owners can still list and delete them. Changing the value rolls keystone-api.
+
+    **Open point: trusts.** `identity:create_trust` is not one of the rules, so everybody can still create a
+    trust. Heat creates one in the person's name for every stack: with trusts refused, creating a stack
+    failed with HTTP 500 (tested on kind). An install without Heat can set `"identity:create_trust": "!"` in
+    `conf.policy`, which refuses trusts to everybody; an order with heat is then refused. "Heat and trusts: what they
+    need from Keystone" lists what other services lose. `accessEndLimitSeconds` requires
+    that, and accepts `false` here in place of `"!"` for the other rules.
 - **horizon**
   - `network.dashboard.service.type` — `ClusterIP` (default) \| `NodePort` \| `LoadBalancer`.
   - `network.dashboard.service.annotations` — string map for cloud LB controls.
@@ -493,6 +619,125 @@ Set `spec: {}` (or omit `componentValues.<name>`) to use the validated defaults.
 
 The commands that check the class are in the README section "Upgrading to 0.3.71 or later".
 
+### `componentValues.glance.conf.glance_api_uwsgi.uwsgi`: uploads side by side
+
+An upload or a download of an image holds one thread of glance-api to its last byte. Uploads side by side were tested with images
+on a volume (`storage: pvc`, the default) and with images in Ceph (`glanceStore: rbd`, 2027-01-01: 16 uploads of 256 MiB at once all
+arrived). In Ceph, uploads that do not state their size were tested up to 8 side by side.
+
+| Field | Default | What it does |
+|---|---|---|
+| `threads` | `16` | Requests one process serves at the same time. When all are taken, further requests wait; see below for more than 30 s. |
+| `processes` | empty | Number of processes; empty takes `componentValues.glance.conf.glance.DEFAULT.workers` (`1`). One more costs about 240 MiB, of the container's 2 GiB. |
+| `chunked-input-limit` | `4194304` | Largest chunk of an upload in bytes. A client should stay at least 4 KiB below it: uwsgi may refuse a chunk that is closer to the limit. `python-glanceclient`, and so nova's snapshots, sends 1 MiB. |
+| `stats` | `127.0.0.1:1717` | uwsgi's stats listen on the loopback address, since only the container reads them: the liveness probe does. Only the platform may set this field where `openstack-capabilities` is installed (README, "Fields that only the platform may set"). `127.0.0.1:<port>`, `0.0.0.0:<port>` or null; anything else is refused. With null the probe asks `/healthcheck` alone, and uploads on every thread get the container restarted. |
+
+**A chunk that is too large.** The client sees a broken connection (`ConnectionError` in Python) or an HTTP 500, and the image stays
+`queued`. glance-api's log says "unable to receive chunked part" (2026.1) or "Client disconnected during chunk" (2026.2), although the
+client did not disconnect. Send smaller chunks or raise `chunked-input-limit`.
+
+**Every thread taken for more than about 30 s.** Readiness fails three times, and glance-api leaves its Service. With one pod, the
+default, new requests are then refused, not only delayed, until a transfer ends; running transfers go on and nothing is restarted.
+Example: 20 compute nodes fetch a large image for the first time; 16 are served, and the other 4 are refused and try again as often as
+nova is set to. If that can happen, raise `threads`, or `processes`. More pods (`pod.replicas.api`) need an image store that several
+pods can use at once, which the default volume is not.
+
+**The liveness probe** restarts glance-api when a thread is free and `/healthcheck` gets no answer, or when uwsgi itself does not answer.
+It reads `stats` over HTTP and counts free threads, so while `stats` is set, `stats-http` must be `true` and `cheaper` (processes started
+on demand) must not be set: the chart refuses to render otherwise and says so. With more than one process, it does not notice one that
+hangs while another answers.
+
+### TLS to the database and to RabbitMQ
+
+Both are off by default, and neither has been tested on a cluster. A switch without the values it needs is refused, with their names.
+
+| You want | Set under `componentValues.<service>` |
+|---|---|
+| TLS to MariaDB | `tls.oslo_db: true` and `endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef` (`name` and `kind` of a cert-manager issuer). The chart requests the client certificate, and the database address gets the TLS options. |
+| TLS to RabbitMQ | `tls.oslo_messaging: true`, the same `issuerRef`, `endpoints.oslo_messaging.port.https.default` (the management API with TLS, 15671 in RabbitMQ), `endpoints.oslo_messaging.port.amqp.default` (the TLS port), and under `conf.<service>.oslo_messaging_rabbit`: `ssl: true`, `ssl_ca_file`, `ssl_cert_file` and `ssl_key_file` (`ca.crt`, `tls.crt` and `tls.key` in `/etc/rabbitmq/certs`). |
+
+MariaDB and RabbitMQ need a server certificate of their own for this; the charts here do not switch it on. CloudKitty refuses
+`tls.oslo_db`. Services that send no messages, or whose chart has no such setting, refuse `tls.oslo_messaging`. Many of these fields
+can be set by the platform only (README, "Fields that only the platform may set").
+
+### Fields that are new with OpenStack 2026.2
+
+| Field | Default | What it does |
+|---|---|---|
+| `conf.<name>_api_uwsgi.uwsgi` | 1 process, 4 threads | The API server of most services. `threads` is the number of requests one process serves at a time. |
+| `manila.pod.split_share_backends` | `false` | One StatefulSet per share backend. |
+| `manila.network.share.openvswitch` | `true` | Mounts the node's `/run/openvswitch`. Set it to `false` on nodes without Open vSwitch. |
+| `skyline.conf.nginx.catalog_refresh_seconds` | `60` | How often Skyline reads Keystone's catalog again. |
+| `horizon.conf.horizon.local_settings.config.default_service_regions` | empty | The region a service opens in; each entry needs `service` and `region`. |
+| `masakari.manifests.host_monitor` | `false` | Watches the compute nodes through Kubernetes. Its service account may then list the nodes of the whole cluster. |
+| `neutron.manifests.deployment_periodic_worker` | `true` | Neutron's tasks that run by the clock, such as moving networks away from a dead DHCP agent. |
+
+## Command-line clients with single sign-on
+
+The `openstack` client sends an access token of the identity provider. In `componentValues.keystone.conf.wsgi_keystone`,
+add one line before `<VirtualHost>` and one section inside it. Here Keystone's identity provider is `platform` and its
+protocol `openid`:
+
+```apache
+OIDCOAuthVerifyJwksUri https://keycloak.example.com/realms/main/protocol/openid-connect/certs
+<VirtualHost *:5000>
+  ...
+  <Location "/v3/OS-FEDERATION/identity_providers/platform/protocols/openid/auth">
+    AuthType auth-openidc
+    Require claim aud:openstack-keystone
+  </Location>
+</VirtualHost>
+```
+
+- `OIDCOAuthVerifyJwksUri` is the address of the provider's public keys (`jwks_uri` in its discovery document). No secret
+  is needed.
+- `Require claim aud:` names the audience an access token must be made out to. Keep it: without it, an access token made
+  for any other application of the same identity provider also signs the person in to OpenStack. Do not add
+  `Require valid-user` beside it, since one matching `Require` line is enough for Apache.
+
+At the identity provider, give command-line clients a client of their own. In Keycloak:
+
+- "Client authentication" is off: the client has no secret.
+- "OAuth 2.0 Device Authorization Grant" is on, for `v3oidcdeviceauthz`.
+- A mapper of type "Audience" adds the custom audience `openstack-keystone` to the access token and not to the ID token.
+  Use a name that is no client's ID.
+- The access token carries every claim the mapping in Keystone uses, for example the groups.
+
+The person's `clouds.yaml`:
+
+```yaml
+clouds:
+  team:
+    auth_type: v3oidcdeviceauthz
+    identity_api_version: 3
+    auth:
+      auth_url: https://keystone.example.com/v3
+      identity_provider: platform
+      protocol: openid
+      client_id: openstack-cli
+      discovery_endpoint: https://keycloak.example.com/realms/main/.well-known/openid-configuration
+      code_challenge_method: S256
+      project_name: team
+      project_domain_name: sso
+```
+
+If the addresses use a private certificate authority, add `cacert: <path of its certificate>` beside `auth_type`.
+
+| `auth_type` | How the person signs in |
+| --- | --- |
+| `v3oidcdeviceauthz`, recommended | The program prints an address. The person opens it in a browser, signs in and approves. The password does not pass through the program. |
+| `v3oidcpassword` | With `username` and `password` in the program. In Keycloak it needs "Direct access grants". The program requires a `client_secret` that is not empty, also for a client without a secret: write any text, for example `not-used`. Keycloak ignores it. |
+| `v3oidcaccesstoken` | With an `access_token` the person already has. |
+
+**Ending access.** Keystone accepts an access token until it ends and does not ask the identity provider about it. A person
+who is blocked there can therefore still get a Keystone token with an access token they hold. Keep the life of access tokens
+short at the identity provider. Through this sign-in, access can last after a block for the life of the access token plus
+`componentValues.keystone.conf.keystone.token.expiration`, plus the time of a server console when nova is selected.
+`accessEndLimitSeconds` cannot be set together with this section.
+
+A proxy of your own in front of Keystone must send `X-Forwarded-Proto` and the public host name. Without them, signing in
+with a browser answers 500.
+
 ## Upgrading an install that already uses OIDC
 
 Until the keystone chart gained `oidc.clientSecretRef` and `oidc.cryptoPassphraseRef`, the only
@@ -540,12 +785,15 @@ are fixed. Do these steps in one change, before or together with the version bum
    conf:
      keystone:
        openid:
-         remote_id_attribute: HTTP_OIDC_ISS
+         remote_id_attribute: OIDC-iss
    ```
 
-   `HTTP_OIDC_ISS` is the issuer as Keystone sees it with `OIDCClaimPrefix "OIDC-"`; use the
-   matching name if your prefix differs. Without it, Keystone does not compare the token's issuer
-   with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
+   `OIDC-iss` is the variable in which mod_auth_openidc gives Keystone the issuer with `OIDCClaimPrefix "OIDC-"`; use the
+   matching name if your prefix differs. Write the remote types of the mapping the same way, `OIDC-sub` or `OIDC-groups`.
+   The issuer and the claims are read from the module's own variables. Use the module's variable names (`OIDC-iss`), not
+   names that start with `HTTP_`: the chart refuses those here, and a mapping that uses `HTTP_OIDC_...` finds nothing. So change `HTTP_OIDC_SUB` to `OIDC-sub`, and the others likewise.
+
+   Without `remote_id_attribute`, Keystone does not compare the token's issuer with the identity provider's `remote_ids` (`validate_idp` in keystone 2026.1 returns early), so
    `remote_ids` constrain nothing and nothing logs it above debug level. `[federation]` is only
    Keystone's fallback; the chart keeps the setting in one place, the group named after the
    protocol id `openid`. The Keystone `FederationProtocol` (openstack-keystone-operator-kog) has
@@ -576,13 +824,17 @@ If you skip this, the render fails with one of these messages. Helm prefixes eac
   conf.keystone.openid.remote_id_attribute is not set: Keystone then skips checking the token's
   issuer against the identity provider's remote_ids (keystone.federation.utils.validate_idp
   returns early), so remote_ids bind nothing. Set it to the request variable that carries the
-  issuer, HTTP_OIDC_ISS with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
+  issuer, OIDC-iss with OIDCClaimPrefix "OIDC-". See docs/configuration.md, section
   "Upgrading an install that already uses OIDC".`;
 - `remote_id_attribute` in `[federation]`:
   `conf.keystone.federation.remote_id_attribute is set: Keystone reads it only when the
   protocol's own group has none, so two places would decide which identity provider a token came
   from. Set conf.keystone.openid.remote_id_attribute instead and remove this one. See
   docs/configuration.md, section "Upgrading an install that already uses OIDC".`
+- a header's name in `remote_id_attribute`:
+  `conf.keystone.openid.remote_id_attribute is HTTP_OIDC_ISS: names that begin with HTTP_ are request headers. Set it to the
+  variable in which the sign-in module itself gives the issuer, OIDC-iss with OIDCClaimPrefix "OIDC-", and write the remote
+  types of the mapping the same way. See docs/configuration.md, section "Upgrading an install that already uses OIDC".`
 
 ## `monitoring` — metrics and alerts (#312)
 
@@ -624,8 +876,8 @@ Not measured on a cluster yet (2026-11-18): see the README's "Monitoring" sectio
 ## `blueprintContract` (contract v2)
 
 The blueprint integration descriptor (published as the ConfigMap `<name>-blueprint-descriptor`, label `krateo.io/blueprint-descriptor`, data key `blueprintContract.yaml`). The v1 key `serviceContract` was retired in 0.3.76; a Composition created earlier still stores it and the render ignores it. Chart defaults are authoritative; deployments override
-only environment-specific fields (URLs, realm). All top-level keys are required:
-`version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
+only environment-specific fields (URLs, realm). An order sets the sections it changes and leaves the others out; the
+chart's values fill them in. The sections: `version`, `blueprint`, `identity`, `roleMapping`, `sso`, `usage`, `health`,
 `tagging`, `ticketing`. `capabilities` is in the chart's values too, as a generated copy that a deployment cannot change.
 
 **Addresses.** `sso` addresses under `*.example.com` are placeholders in the values and are never published. The descriptor
@@ -633,11 +885,25 @@ replaces them with the installation's own:
 
 - `sso.deepLink`: `console.url` when it is set, otherwise, with `publicEndpoints` on and Horizon selected,
   `https://horizon.<baseDomain>/auth/switch/{project}/`;
-- `sso.logout.backchannelLogoutUrl`: with `publicEndpoints` on and Horizon selected.
+- `sso.logout.backchannelLogoutUrl`: `<console.horizonUrl>/auth/backchannel-logout/` when `console.horizonUrl` is set;
+  otherwise, with `publicEndpoints` on and Horizon selected, `https://horizon.<baseDomain>/auth/backchannel-logout/`.
+  Either only while Horizon's sign-out receiver is on.
 
-**Without both addresses no descriptor is published.** Enable `publicEndpoints` with a `baseDomain` and Horizon among the
-components, or set `console.url` together with `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
-not enough: contract v2 requires the logout address too). The release notes of the Helm render (`NOTES.txt`) say the same. An
+`console.horizonUrl` is for an installation whose `console.url` is on another host, for example a sign-in address. It gives
+an address only where something answers: with Horizon not selected, or its sign-out receiver
+(`componentValues.horizon.conf.horizon.backchannel_logout.enabled`) off, there is no logout address and so no descriptor.
+The same holds for `publicEndpoints`, and for every logout mode: with mode `saml-slo` the descriptor is published with the contract's
+`sloUrl`, and without a `backchannelLogoutUrl` where nothing answers it. An address set in the contract is published as given.
+
+An address whose host is under `example.com` counts as not set, wherever it comes from: the contract (`sloUrl` too),
+`console.url`, `console.horizonUrl` or `publicEndpoints.baseDomain`. It is never published.
+
+**Without both addresses no descriptor is published.** Enable `publicEndpoints` with a `baseDomain`, Horizon among the
+components and its sign-out receiver on, or set `console.url` together with `console.horizonUrl` or `blueprintContract.sso.logout.backchannelLogoutUrl` (`console.url` alone is
+not enough: contract v2 requires the logout address too). The ConfigMap `<release>-descriptor-not-published` exists exactly
+then, in the order's namespace and in its `status.managed`, and its `reason` says what is missing:
+`kubectl -n <namespace> get configmap -o name | grep descriptor-not-published` finds it. In an order the Helm release is
+the order's name with a suffix core-provider adds, for example `openstack-47625wx7`. Helm's `NOTES.txt` says the same. An
 upgrade from a release that published a descriptor without these addresses removes the ConfigMap. `status.url` and
 `status.ticketing.queue` do not depend on the descriptor.
 
@@ -648,6 +914,13 @@ nothing rescopes a token. Set `blueprint.owner` and `ticketing.routing.queue` to
 nor for alerts; health and usage are what the platform receives. The events the instance page shows are those of the
 Composition itself. The optional `monitoring` component creates alert-provider `Alert` resources, which show on the portal's
 alerts page and are not recorded on the instance.
+
+**Who may set it.** The platform, except `ticketing.category`, `ticketing.subcategory` and
+`ticketing.routing.defaultPriority`, which are open to whoever may order. The last two need `ticketing.category` beside
+them. Open fields outside the contract (`console.url`, `publicEndpoints`, Horizon's sign-out receiver, the component list)
+still decide the descriptor while the contract holds the chart's placeholder addresses: README, "Fields that only the
+platform may set".
+
 `identity.keycloak.client.realmRef` is unset by default, which means the organisation's realm; set it only for another realm.
 
 | Key | Shape | Purpose |

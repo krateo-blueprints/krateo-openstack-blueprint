@@ -33,7 +33,8 @@ four things hold, and each is checked here:
      matches everywhere and proves nothing about THIS credential. Each projection (the admin openrc,
      the DB_CONNECTION, the RabbitMQ connection, rabbitmq's admin-user Secret) must also be an
      ExternalSecret reading the item's root through the store, with no Secret of that name (barbican's
-     KEK alone keeps a value the install set, see value_wins, so it is rendered here without one); and
+     KEK and swift's hash path prefix and suffix keep a value the install set, see value_wins, so they are rendered here
+     without one); and
      EVERY remoteRef of every ExternalSecret a consumer renders must read a known root.
   4. ROOTS ARE PERMANENT. Every root Secret name shipped in the latest release tag is still an item
      here (every item, `source: provided` included; no visible tag is a failure; hack/credential_roots.py). Renaming or removing one makes ESO generate a new password that no backend accepts
@@ -75,7 +76,7 @@ four things hold, and each is checked here:
      retired: its item stays (installs that ran 0.3.57 hold the root), marked retired, and no
      component may list it.
   11. THE GENERATED MEMCACHE KEY IS READ. keystonemiddleware's memcache_secret_key (one item per
-     service, every chart whose configmap-etc.yaml sets it) arrives as a drop-in Secret. The files
+     service, every chart whose configmap-etc.yaml or secret-etc.yaml sets it) arrives as a drop-in Secret. The files
      that carried the published key are found in the default render; with the reference, every
      container of a Deployment, StatefulSet or DaemonSet (the long-running servers keystonemiddleware
      runs in; Jobs and init containers never validate a token) that mounts one of them must also receive
@@ -104,7 +105,7 @@ four things hold, and each is checked here:
      decision engine lost every drop-in). Which programs accept the flag is measured, in
      hack/oslo-config-dir-programs.yaml: an unlisted program fails, a listed rejecting one must not get the flag
      (0.3.66 gave it to barbican-db-manage, an argparse program, and its db-sync crash-looped), and a stale entry
-     fails. 19b: an unguarded --config-dir names a directory mounted at defaults.
+     fails. A program listed as not_in_image is not judged, and fails where it would start in that image. 19b: an unguarded --config-dir names a directory mounted at defaults.
   16b. RELOCATED FILES. A file that carried a service user's password and that the references render drops from
      its Secret (glance's swift-store.conf) is rendered by an ExternalSecret reading that user's root, identical
      to the values-mode file with the sentinel, and mounted at the same path by every container that read it.
@@ -144,7 +145,7 @@ four things hold, and each is checked here:
      existing user's password, so a generated one never reached MariaDB), and db-drop.py must drop that user.
   24. NOVA'S CELL MAPPINGS HOLD NO PASSWORD. db-sync writes every cell mapping URL as a template nova formats from each
      process's own config (cell1 and cell0 database, cell1 transport), and the templates format to exactly the URLs
-     nova.conf names: a literal would store the password in nova_api, and a process that cached it before an update
+     nova.conf names: a literal would store the password in the API database, and a process that cached it before an update
      kept it until it exited (CELL_CACHE). 24b: every container that loads cell mappings has the [database] connection
      and [DEFAULT] transport_url the templates format from.
   15c. hack/mq-users.yaml is exactly what the charts render: every per-service endpoints.oslo_messaging.auth key, rendered
@@ -308,6 +309,8 @@ RULES = {
     # Retired in 0.3.58: no guest user exists (check 10). The item stays, marked retired, because
     # installs that ran 0.3.57 hold its root; no component may list it.
     "oslo-messaging-guest": {"retired": True},
+    # ceilometer's chart has no test user since it stands on openstack-helm b664a483f; the item stays, as above.
+    "identity-user-ceilometer-test": {"retired": True},
     "oslo-messaging-erlang-cookie": {
         "what": "is RabbitMQ itself (the Erlang distribution cookie of its nodes)",
         "consumes": lambda d, has: d == "rabbitmq",
@@ -343,11 +346,13 @@ RULES = {
     },
 }
 
-# keystonemiddleware's memcache secret key, one item per service: every chart whose configmap-etc.yaml
+# keystonemiddleware's memcache secret key, one item per service: every chart whose configmap-etc.yaml, or secret-etc.yaml
+# where the chart has moved to upstream's new name for it,
 # sets memcache_secret_key (derived from the repo, not listed by hand, so a new consumer cannot be missed).
 MEMCACHE = sorted(d for d in os.listdir(BP)
-                  if os.path.isfile(os.path.join(BP, d, "chart", "templates", "configmap-etc.yaml"))
-                  and "memcache_secret_key" in open(os.path.join(BP, d, "chart", "templates", "configmap-etc.yaml")).read())
+                  if any("memcache_secret_key" in open(p).read() for p in
+                         (os.path.join(BP, d, "chart", "templates", f) for f in ("configmap-etc.yaml", "secret-etc.yaml"))
+                         if os.path.isfile(p)))
 # The metadata proxy shared secret: one value, signed by neutron's metadata agents and verified by
 # nova-api-metadata. Each chart holds it under its own conf paths (neutron: three agents' sections).
 RULES["metadata-proxy-shared-secret"] = {
@@ -391,8 +396,9 @@ RULES["zaqar-signed-url-secret-key"] = {
 }
 # barbican's simple_crypto KEK (#319): 2026.1 has no default, so a barbican without one answers 500 on every secret store.
 # Server-side only, delivered as a drop-in holding the BASE64 of the generated 32 character root (a Fernet key).
-# value_wins: the one credential whose value in values beats the reference. It encrypts what barbican has stored, so replacing
-# a KEK an install already set would make every stored secret unreadable. hack/validate-barbican-kek.py renders that case.
+# value_wins: a credential whose value in values is not replaced by the reference. It encrypts what barbican has stored, so
+# the chart refuses both together unless conf.simple_crypto_own_kek says that the install has always used its own.
+# hack/validate-barbican-kek.py renders both cases.
 RULES["barbican-simple-crypto-kek"] = {
     "value_wins": True,
     "what": "is barbican (its simple_crypto key-encryption key)",
@@ -402,6 +408,21 @@ RULES["barbican-simple-crypto-kek"] = {
     "dropin": lambda chart: ("barbican-simple-crypto-kek", "83-simple-crypto-kek.conf",
                              "[simple_crypto_plugin]\nkek = {{ .password | b64enc }}\n"),
 }
+# swift's hash path prefix and suffix (0.4.0): swift.conf is rendered whole, by an ExternalSecret or from values. value_wins: an
+# install that goes on with devices it already has must keep the values they were written with. hack/validate-swift-hash-path.py
+# renders the refusals and runs the check of the devices.
+for _part in ("prefix", "suffix"):
+    RULES["swift-hash-path-%s" % _part] = {
+        "value_wins": True,
+        "what": "is swift (its hash path %s)" % _part,
+        "consumes": lambda d, has: d == "swift",
+        "password_path": (lambda p: lambda chart: "conf.swift.swift_hash_path_%s" % p)(_part),
+        "projections": lambda chart, cv: ["swift-conf"],
+        # the chart requires both references, so gate_values fills in the one a render leaves out. Name another root there:
+        # what the check asks is whether a changed reference restarts the readers.
+        "without": (lambda p: lambda chart: nested("endpoints.object_store.auth.hash_path_%sFrom.secret" % p,
+                                                   "gate-another-root"))(_part),
+    }
 # manila's service-instance login (0.3.67): an SSH key pair replaces the published password (check 21). The sentinel
 # sits where the password did, so check 3 fails if the password survives the reference.
 RULES["manila-service-instance-ssh-key"] = {
@@ -442,6 +463,15 @@ IDUSER_VARIANTS = {
 }
 
 
+def test_user_with_pod(chart):
+    """Whether the chart renders its Keystone test user's Secret only together with the test pod, its one reader."""
+    f = os.path.join(BP, chart, "chart", "templates", "secret-keystone.yaml")
+    return os.path.exists(f) and "manifests.pod_rally_test" in open(f).read()
+
+
+TEST_PASSWORD = "GateTestPod" + os.urandom(4).hex()   # of this run only: the charts refuse a published one
+
+
 def iduser_dropin(chart, u):
     """The drop-in that delivers user u's password to chart's main config: a dedicated one (IDUSER_DROPINS),
     or the chart's single identity drop-in (slice 2b: the chart lists its entries in
@@ -478,9 +508,16 @@ for _cid, _u in IDUSER_BY_ITEM.items():
                           % IDUSERS[u].get(chart, "gate_unmapped"))(_u),
         "projections": lambda chart, cv: [],
         "carriers": True,
+        # a password of its own: with the published one the chart refuses the test pod, and the renders that leave one
+        # reference out, or take every password from values, would measure only that refusal
+        "enable": (lambda u: lambda chart: {"manifests": {"pod_rally_test": True},
+                                            "endpoints": {"identity": {"auth": {"test": {"password": TEST_PASSWORD}}}}}
+                   if IDUSERS[u].get(chart) == "test" and test_user_with_pod(chart) else {})(_u),
         "dropin_for": (lambda u: lambda chart: iduser_dropin(chart, u))(_u),
         "variants": (lambda u: lambda chart: [IDUSER_VARIANTS[(chart, u)]] if (chart, u) in IDUSER_VARIANTS else [])(_u),
     }
+# Retired in 0.4.0: the designate chart has no test pod, so it renders no Secret for this user. The item stays.
+RULES["identity-user-designate-test"] = {"retired": True}
 for _svc in MEMCACHE:
     RULES["memcache-%s" % _svc] = {
         "what": "is %s (its keystonemiddleware memcache secret key)" % _svc,
@@ -526,6 +563,19 @@ def db_keys(chart, u):
     return [tuple(k.split(".", 1)) for k in (DBUSERS.get(u) or {}).get(chart, [])]
 
 
+def db_secrets(chart, cv, u):
+    """The Secrets that carry user u's URL as DB_CONNECTION: secrets.<family>.<key> of each key it renders under. A chart
+    moved to upstream's 2026.2 has none: its db-init reads the config, and so the drop-in (checks 3, 22) is the only one."""
+    names = [((cv.get("secrets") or {}).get(fam) or {}).get(key) for fam, key in db_keys(chart, u)]
+    return [n for n in names if n or not (db_dropin_for(chart) and merged_upstream(chart))]
+
+
+def merged_upstream(chart):
+    """Whether hack/upstream.d says the chart was merged to upstream's 2026.2."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "upstream.d", chart + ".yaml")) as fh:
+        return (yaml.safe_load(fh) or {}).get("basis") == "merged"
+
+
 def db_dropin_for(chart):
     f = os.path.join(BP, chart, "chart", "templates", "_db_dropin_entries.tpl")
     return ("%s-db-connection" % chart, DB_DROPIN_FILE) if os.path.exists(f) else None
@@ -538,8 +588,7 @@ for _cid, _u in DBUSER_BY_ITEM.items():
         "password_path": (lambda u: lambda chart: ["endpoints.%s.auth.%s.password" % k for k in db_keys(chart, u)]
                           or ["endpoints.oslo_db.auth.gate_unmapped.password"])(_u),
         # <chart>-db-user and its siblings (DB_CONNECTION): the secrets.<family>.<key> of each key the user renders under
-        "projections": (lambda u: lambda chart, cv: [((cv.get("secrets") or {}).get(fam) or {}).get(key)
-                                                     for fam, key in db_keys(chart, u)])(_u),
+        "projections": (lambda u: lambda chart, cv: db_secrets(chart, cv, u))(_u),
         "db": True,
         # db-drop is off by default and reads the main config: render it on, or its readers pass unchecked. So are the
         # workloads IDUSER_VARIANTS turns on (nova's ironic compute, masakari's monitors, neutron's ironic agent): their
@@ -547,7 +596,10 @@ for _cid, _u in DBUSER_BY_ITEM.items():
         # masakarimonitors.conf, nova's computes nova-compute.conf, which omits the databases) must not.
         "variants": lambda chart: ([{"manifests": {"job_db_drop": True}}]
                                    if os.path.exists(os.path.join(BP, chart, "chart", "templates", "job-db-drop.yaml"))
-                                   else []) + [v for (ch, _), v in sorted(IDUSER_VARIANTS.items()) if ch == chart]
+                                   else [])
+                                  + ([{"manifests": {"job_credential_cleanup": True}}]
+                                     if os.path.exists(os.path.join(BP, chart, "chart", "templates", "job-credential-cleanup.yaml"))
+                                     else []) + [v for (ch, _), v in sorted(IDUSER_VARIANTS.items()) if ch == chart]
                                   + DB_VARIANTS.get(chart, []),
     }
     if any(c in DB_FILEREAD for c in DBUSERS[_u]):
@@ -583,17 +635,17 @@ def all_workloads(chart):
     workload runs must be checked too, and so must a non-reader."""
     man = (yaml.safe_load(open(os.path.join(BP, chart, "chart", "values.yaml"))) or {}).get("manifests") or {}
     on = {k: True for k, v in man.items() if v is False and (k.startswith(("daemonset_", "deployment_", "statefulset_",
-                                                                             "cron_", "job_")) or k.endswith("_monitor"))
-          and k != "job_image_repo_sync"}
-    return {"manifests": on} if on else None
+                                                                             "cron_", "job_")) or k.endswith("_monitor"))}
+    return gate_values.every_workload(chart, on) if on else None
 
 
 # Workloads a manifest alone does not switch on: nova's console proxies follow console.console_kind, neutron's SR-IOV
-# agent network.backend.
+# agent and its OVN maintenance worker network.backend.
 MQ_VARIANTS = {
     "nova": [{"console": {"console_kind": "spice"}, "manifests": {"deployment_spiceproxy": True}},
              {"console": {"console_kind": "serial"}, "manifests": {"deployment_serialproxy": True}}],
-    "neutron": [{"network": {"backend": ["openvswitch", "sriov"]}, "manifests": {"daemonset_sriov_agent": True}}],
+    "neutron": [{"network": {"backend": ["openvswitch", "sriov"]}, "manifests": {"daemonset_sriov_agent": True}},
+                {"network": {"backend": ["ovn"]}}],
 }
 
 for _cid, _u in MQUSER_BY_ITEM.items():
@@ -610,6 +662,13 @@ for _cid, _u in MQUSER_BY_ITEM.items():
         "mq": True,
         "variants": lambda chart: [v for v in [all_workloads(chart)] if v] + MQ_VARIANTS.get(chart, []),
     }
+
+# manila with one StatefulSet per share backend writes a COPY of its configuration to manila-etc. Upstream takes the copy
+# before the passwords are removed, so every credential in manila.conf is rendered in that mode too.
+_MANILA_SPLIT = {"pod": {"split_share_backends": True}}
+IDUSER_VARIANTS[("manila", "manila")] = _MANILA_SPLIT
+MQ_VARIANTS["manila"] = [_MANILA_SPLIT]
+RULES["memcache-manila"]["variants"] = lambda chart: [_MANILA_SPLIT]
 
 
 def no_guest_user(tmp):
@@ -641,11 +700,11 @@ def no_guest_user(tmp):
 def cookie_rotation_cases(tmp, refs):
     """9. Render the rabbitmq chart with its one StatefulSet lookup (rabbitmq.erlang_cookie_live) replaced by
     stand-in live objects, and check what each case renders: refused, hold, rotate or normal."""
-    lookup = 'lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-rabbitmq" .deployment_name)'
-    src = os.path.join(BP, "rabbitmq", "chart", "templates", "_erlang_cookie.tpl")
+    lookup = 'lookup "apps/v1" "StatefulSet" .Release.Namespace (include "rabbitmq.broker_name" .)'
+    src = os.path.join(BP, "rabbitmq", "chart", "templates", "_broker.tpl")
     text = open(src).read()
     if text.count(lookup) != 1:
-        fail("rabbitmq: _erlang_cookie.tpl no longer looks up the live StatefulSet exactly once (%s), so the cookie "
+        fail("rabbitmq: _broker.tpl no longer looks up the live StatefulSet exactly once (%s), so the cookie "
              "rotation cannot know how many nodes run" % lookup)
         return
     old, new = "rabbitmq-erlang-cookie", "rabbitmq-erlang-cookie-generated"
@@ -668,7 +727,7 @@ def cookie_rotation_cases(tmp, refs):
             obj = ('(dict "spec" (dict "replicas" %d "template" (dict "spec" (dict "volumes" (list (dict "name" '
                    '"rabbitmq-erlang-cookie" "secret" (dict "secretName" "%s")))))) "status" (dict "replicas" %d))'
                    % (live[0], live[2], live[1]))
-        open(os.path.join(chart, "templates", "_erlang_cookie.tpl"), "w").write(text.replace(lookup, obj))
+        open(os.path.join(chart, "templates", "_broker.tpl"), "w").write(text.replace(lookup, obj))
         values = json.loads(json.dumps(refs))
         deep_merge(values, {"pod": {"replicas": {"server": wanted}}})
         rc, out, err = helm_template(chart, "rabbitmq-gate1234", values)
@@ -681,8 +740,8 @@ def cookie_rotation_cases(tmp, refs):
             continue
         docs = [d for d in yaml.safe_load_all(out) if d]
         sts = [d for d in docs if d.get("kind") == "StatefulSet"]
-        if [d["metadata"]["name"] for d in sts] != ["rabbitmq-rabbitmq"]:
-            fail("rabbitmq: the StatefulSet is %s, but the lookup reads <deployment>-rabbitmq (rabbitmq-rabbitmq)"
+        if [d["metadata"]["name"] for d in sts] != ["openstack-rabbitmq"]:
+            fail("rabbitmq: the StatefulSet is %s, but the lookup reads broker.name (openstack-rabbitmq)"
                  % [d["metadata"]["name"] for d in sts])
             continue
         spec = sts[0]["spec"]
@@ -1331,7 +1390,7 @@ def nova_format_url(template, default):
 
 
 def cell_mapping_check(docs_s, docs, sentinel, label=""):
-    """24. nova's db-sync writes only TEMPLATES into nova_api.cell_mappings: every cell_v2 map_cell0, create_cell and
+    """24. nova's db-sync writes only TEMPLATES into the API database's cell_mappings: every cell_v2 map_cell0, create_cell and
     update_cell passes --database_connection (and, but for cell0, --transport-url) as a quoted literal that holds
     {password} and no shell variable, so no password is stored and no process caches a stale one (nova keeps each cell's
     connections per process, keyed by cell UUID, until it exits). Formatted from the values-mode nova.conf, the
@@ -1438,7 +1497,7 @@ ONE_ACCOUNT_CHECKED = []
 
 
 def one_account_check(tmp):
-    """25. ONE ACCOUNT, ONE PASSWORD. A MariaDB username a chart names under several keys (nova's oslo_db, oslo_db_api and
+    """25. ONE ACCOUNT, ONE PASSWORD. A MariaDB username a chart names under several keys (nova's oslo_db, oslo_db_cell1 and
     oslo_db_cell0; octavia's oslo_db and oslo_db_persistence) is one account: db-init's ALTER USER would set two different
     passwords in turn, the last winning and the other readers refused. Rendered with two different passwords in values,
     with two different references, and with a reference on one key only, the chart must refuse, naming both keys; with
@@ -1477,9 +1536,10 @@ def one_account_check(tmp):
                 elif not ok and rc == 0:
                     fail("25: %s: MariaDB user %s renders with %s under %s; one account has one password, so it must be "
                          "refused" % (chart, u, label, names))
-                elif not ok and not (names[0] in err and names[-1] in err):
-                    fail("25: %s: MariaDB user %s with %s is refused, but not by naming %s and %s: %s" % (
-                        chart, u, label, names[0], names[-1], err.strip()[:200]))
+                elif not ok and not (names[-1] in err and any(n in err for n in names[:-1])):
+                    # the last key is the one that differs; any of the others is a right second name
+                    fail("25: %s: MariaDB user %s with %s is refused, but not by naming %s and one of %s: %s" % (
+                        chart, u, label, names[-1], names[:-1], err.strip()[:200]))
                 elif not ok and ("GateSame7f3c" in err or "GateOther7f3c" in err):
                     fail("25: %s: the refusal for MariaDB user %s prints a password" % (chart, u))
                 else:
@@ -1576,6 +1636,17 @@ def identity_map_check(tmp):
         for k, sv in sent.items():
             if sv in decoded:
                 rendered[(d, k)] = users[k].get("username")
+        # a listed test user whose Secret comes only with the test pod: nothing by default, and there with the pod
+        if "test" in sent and (d, "test") not in rendered and test_user_with_pod(d) and \
+                any(cs.get(d) == "test" for cs in IDUSERS.values()):
+            rc, out, err = helm_template(w, d + "-gate1234", {
+                "manifests": {"pod_rally_test": True},
+                "endpoints": {"identity": {"auth": {"test": {"password": sent["test"]}}}}})
+            if rc != 0:
+                fail("%s: does not render with its test pod for the identity map: %s" % (d, err.strip()[:200]))
+            elif any(sent["test"] in (object_text(doc, k) or "") for doc in yaml.safe_load_all(out)
+                     if doc and doc.get("kind") == "Secret" for k in (doc.get("data") or {})):
+                rendered[(d, "test")] = users["test"].get("username")
     mapped = {(c, k): u for u, cs in IDUSERS.items() for c, k in cs.items()}
     for pair in sorted(set(rendered) - set(mapped)):
         fail("identity map: %s renders key %s (user %s) but hack/identity-users.yaml does not list it" % (pair[0], pair[1], rendered[pair]))
@@ -2101,6 +2172,8 @@ OSLO_PROJECTS = ("aodh", "barbican", "blazar", "ceilometer", "cinder", "cloudkit
 _CDP = yaml.safe_load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "oslo-config-dir-programs.yaml")))
 CONFIG_DIR_ACCEPTS = set(_CDP.get("accepts") or [])
 CONFIG_DIR_REJECTS = {r["name"]: r.get("measured", "") for r in (_CDP.get("rejects") or [])}
+# Not in the chart's default image, so neither measured: {program: that image}. The chart refuses the switch with it.
+CONFIG_DIR_NOT_IN_IMAGE = {r["name"]: r["image"] for r in (_CDP.get("not_in_image") or [])}
 OSLO_PROGRAM = re.compile(r"(?:^\s*|[;&|(]\s*|\bexec\s+|\btimeout\s+\d+\s+)((?:%s)-[a-z0-9-]+)(?=\s|$)" % "|".join(OSLO_PROJECTS))
 PY_PROGRAM = re.compile(r"""(?:subprocess\.(?:call|run|check_call|check_output|Popen)|os\.exec\w+)\(\s*\[\s*['"]((?:%s)-[a-z0-9-]+)['"]""" % "|".join(OSLO_PROJECTS))
 CONFIG_DIR_CHECKED = []
@@ -2144,6 +2217,8 @@ def container_scripts(pod, cont, docs):
     texts = []
     if len(cmd) >= 3 and cmd[0].endswith("sh") and cmd[1] == "-c":
         texts.append(cmd[2])
+    elif cmd and OSLO_PROGRAM.match(str(cmd[0])):
+        texts.append(" ".join(str(x) for x in cmd))
     words = set(re.findall(r"/[\w./-]+", " ".join(cmd)))
     for m in cont.get("volumeMounts") or []:
         if m["mountPath"] in words and m.get("subPath"):
@@ -2182,6 +2257,11 @@ def config_dir_check(chart, docs):
                     code = line.split("#", 1)[0] if not line.lstrip().startswith("#") else ""
                     for prog in OSLO_PROGRAM.findall(code):
                         CONFIG_DIR_CHECKED.append((chart, podname, cont["name"], prog))
+                        if prog in CONFIG_DIR_NOT_IN_IMAGE:
+                            if cont.get("image") == CONFIG_DIR_NOT_IN_IMAGE[prog]:
+                                fail("19: %s: %s container %s starts %s in %s, which does not contain it; "
+                                     "hack/oslo-config-dir-programs.yaml" % (chart, podname, cont["name"], prog, cont["image"]))
+                            continue
                         has_flag = re.search(r"--config-dir[ =]", code) is not None
                         if prog in CONFIG_DIR_REJECTS:
                             if has_flag:
@@ -2221,7 +2301,10 @@ def init_confd_survey(tmp):
             if rc != 0:
                 fail("19c: %s%s: does not render: %s" % (d, label, err.strip()[:200]))
                 continue
-            init_confd_check(d, [x for x in yaml.safe_load_all(out) if x], label)
+            docs = [x for x in yaml.safe_load_all(out) if x]
+            init_confd_check(d, docs, label)
+            if label:  # 19 reads the render at defaults itself; here the programs that are off there
+                config_dir_check(d, docs)
 
 
 def config_dir_defaults(chart, docs0):
@@ -3010,6 +3093,7 @@ def main():
                     break
                 minus = refs_for(c, skip=cid)
                 deep_merge(minus, json.loads(json.dumps(enabled)))
+                deep_merge(minus, RULES[cid].get("without", lambda chart: {})(c["name"]))
                 rcm, outm, errm = helm_template(w, release, minus)
                 if rcm != 0:
                     fail("%s: does not render with every reference but %s: %s" % (c["name"], cid, errm.strip()[:200]))
@@ -3299,7 +3383,8 @@ def main():
     if checked and not CONFIG_DIR_CHECKED:
         fail("19: no OpenStack program was found in any container that mounts a .conf.d; the check had no input")
     seen = {p for _, _, _, p in CONFIG_DIR_CHECKED}
-    for stale in sorted((CONFIG_DIR_ACCEPTS | set(CONFIG_DIR_REJECTS)) - seen):
+    listed = CONFIG_DIR_ACCEPTS | set(CONFIG_DIR_REJECTS) | {p for p in CONFIG_DIR_NOT_IN_IMAGE if p.startswith(OSLO_PROJECTS)}
+    for stale in sorted(listed - seen):
         fail("19: hack/oslo-config-dir-programs.yaml lists %s, which no chart starts in a container with a .conf.d; "
              "remove it (a list that keeps entries nothing checks stops meaning anything)" % stale)
     if failures:

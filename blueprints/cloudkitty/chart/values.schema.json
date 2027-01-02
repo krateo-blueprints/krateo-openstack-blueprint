@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack cloudkitty",
-  "description": "Configuration for the OpenStack cloudkitty service (OpenStack-Helm cloudkitty, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack cloudkitty service (OpenStack-Helm cloudkitty, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -69,12 +69,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "deployment_processor": {
-          "type": "boolean"
-        },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -124,6 +118,9 @@
           "type": "boolean"
         },
         "secret_ks_etc": {
+          "type": "boolean"
+        },
+        "statefulset_processor": {
           "type": "boolean"
         }
       },
@@ -247,6 +244,12 @@
           "description": "Rendered nowhere. The umbrella sets it from rerunHooks.<component>; changing it makes core-provider run a helm upgrade, which re-runs every hook (#297)."
         }
       }
+    },
+    "tls": {
+      "type": "object",
+      "title": "tls",
+      "description": "Deep-merged into the chart's `tls` values.",
+      "x-kubernetes-preserve-unknown-fields": true
     }
   }
 }

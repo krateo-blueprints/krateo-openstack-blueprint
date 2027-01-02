@@ -36,6 +36,11 @@ the same proxy, resolved per request:
 - **The result:** a host that does not resolve fails its own location at request time, with a 502, and nginx still
   starts.
 
+It also answers a path under /api/ that no location serves with 503 and `no-store`: upstream's `location /` would give the
+console's start page with status 200, which the browser may keep for a day. It refuses a location that is no plain path
+and an endpoint address with characters nginx would read as configuration; such a catalog entry keeps a new pod from
+starting, and a running one keeps its old configuration.
+
 Locations that proxy to an `upstream` block (skyline's own API, over its unix socket) are left alone, since they
 resolve nothing. With no nameserver in resolv.conf, the script refuses (exit 1): every rewritten location would fail.
 hack/validate-skyline-nginx.py runs this script on a config generated from upstream's template, runs `nginx -t` on the
@@ -59,6 +64,24 @@ LOCATION = re.compile(r"location[ \t]+(?P<loc>/\S*)[ \t]*\{[^{}]*$")
 
 
 def tolerant(text, ns):
+    # The catalog's addresses and region names are written into nginx's configuration as they are.
+    # A line break in one of them starts a line of its own: from the first API location on, only the lines upstream's
+    # template has there are accepted.
+    if re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u2028\u2029]", text):
+        raise SystemExit("skyline-nginx-tolerant: a control character in the catalog: refusing")
+    for line in text.splitlines():
+        s = line.strip()
+        if s.startswith("location ") and not re.fullmatch(r"location /[A-Za-z0-9_./-]* \{", s):
+            raise SystemExit("skyline-nginx-tolerant: a location that is no plain path: refusing")
+        if re.match(r"proxy_(pass|redirect|set_header Host)\b", s) and (
+                s.count(";") != 1 or not s.endswith(";") or re.search(r"[{}#'\"\\]", s)):
+            raise SystemExit("skyline-nginx-tolerant: an endpoint address with characters nginx would read as "
+                             "configuration: refusing")
+    api = re.search(r"^[ \t]*location /api/", text, re.M)
+    for line in text[api.start():].splitlines() if api else []:
+        s = line.strip()
+        if s and s != "}" and not s.startswith("#") and not re.fullmatch(r"location \S+ \{|proxy_[a-z_]+ [^;]+;", s):
+            raise SystemExit("skyline-nginx-tolerant: a line that upstream's template does not have: refusing")
     upstreams = set(re.findall(r"^[ \t]*upstream[ \t]+(\S+)[ \t]*\{", text, re.M))
     out, pos, n = [], 0, 0
     for m in PROXY.finditer(text):
@@ -86,6 +109,12 @@ def tolerant(text, ns):
         raise SystemExit("skyline-nginx-tolerant: no `http {` block: refusing")
     text = text[:http.end()] + "\n    # krateo (#444): endpoint hosts resolve per request, through the cluster DNS\n" \
         "    resolver %s valid=30s;\n" % " ".join(ns) + text[http.end():]
+    root = re.search(r"^[ \t]*location / \{[ \t]*$", text, re.M)
+    if not root:
+        raise SystemExit("skyline-nginx-tolerant: no `location / {`: refusing")
+    text = text[:root.start()] + "        # krateo (#444): a service without a path is an error, not the start page\n" \
+        "        location /api/ {\n            add_header Cache-Control \"no-store\" always;\n" \
+        "            return 503;\n        }\n\n" + text[root.start():]
     return text, n
 
 
@@ -96,8 +125,8 @@ def main():
     ns = nameservers(resolv)
     if not ns:
         sys.exit("skyline-nginx-tolerant: no nameserver in %s: every endpoint location would fail, refusing" % resolv)
-    text, n = tolerant(open(conf).read(), ns)
-    open(conf, "w").write(text)
+    text, n = tolerant(open(conf, newline="").read(), ns)
+    open(conf, "w", newline="").write(text)
     print("skyline-nginx-tolerant: %d endpoint location(s) resolve per request through %s" % (n, " ".join(ns)))
 
 

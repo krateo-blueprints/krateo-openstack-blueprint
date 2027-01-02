@@ -107,10 +107,10 @@ capabilities:
         (!((has(object.spec.profile) && object.spec.profile == 'full') ||
         (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ?
         !object.spec.enabled.all(c, c in [
-        'aodh', 'barbican', 'blazar', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
-        'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
+        'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
+        'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb',
         'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
-        'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+        'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
         has(object.spec.profile) && object.spec.profile != 'identity')) ||
         (has(object.metadata.annotations) &&
         'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||

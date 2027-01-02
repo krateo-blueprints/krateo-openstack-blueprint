@@ -87,7 +87,8 @@ check_mariadb() { # name, expect (ok|schema|guard), helm args...
   else echo "FAIL  mariadb $name: expected $expect with no ks-user or backup user, got $got with $left"
     fails=$((fails + 1)); fi
 }
-BK=(--set manifests.cron_job_mariadb_backup=true --set conf.backup.enabled=true --set manifests.secret_backup_restore=true)
+BK=(--set manifests.cron_job_mariadb_backup=true --set conf.backup.enabled=true --set manifests.secret_backup_restore=true
+    --set manifests.pvc_backup=true)
 check_mariadb "local backups, nothing remote"            ok     "${BK[@]}"
 check_mariadb "job_ks_user: false"                       ok     "${BK[@]}" --set manifests.job_ks_user=false
 check_mariadb "remote_backup.enabled: false"             ok     "${BK[@]}" --set conf.backup.remote_backup.enabled=false

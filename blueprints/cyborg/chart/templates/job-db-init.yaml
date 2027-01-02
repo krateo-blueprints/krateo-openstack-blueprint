@@ -13,7 +13,10 @@ limitations under the License.
 */}}
 
 {{- if .Values.manifests.job_db_init }}
-{{- $dbInitJob := dict "envAll" . "serviceName" "cyborg" -}}
+{{- $dbInitJob := dict
+  "envAll" .
+  "serviceName" "cyborg"
+-}}
 {{- $_ := set $dbInitJob "etcSources" (include "cyborg.dropin_etc_sources" . | fromJsonArray) -}}
 {{- if .Values.pod.tolerations.cyborg.enabled -}}
 {{- $_ := set $dbInitJob "tolerationsEnabled" true -}}

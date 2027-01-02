@@ -7,6 +7,10 @@
 # Each entry:
 #   component    the blueprint
 #   statefulset  the StatefulSet that holds the state
+#   migratesStatefulset  the StatefulSet hack/migrate-to-pvc.py works on, where an earlier release had another name:
+#                the migration ends on a release that still runs that one (rabbitmq: up to 0.3.89, #618)
+#   migratesUpTo the last release that runs it. The migration ends there; a later release starts another broker, so
+#                migrate-to-pvc.py finish refuses it, and hack/smoke-migrate-to-pvc.sh upgrades to exactly this one
 #   volume       the volume name, which is also the claim template's name
 #   mountPath    where the containers read it
 #   claimsSince  the first blueprint release whose chart claims this volume. migrate-to-pvc.py
@@ -18,7 +22,9 @@ durable:
     mountPath: /var/lib/mysql
     claimsSince: "0.3.36"
   - component: rabbitmq
-    statefulset: rabbitmq-rabbitmq
+    statefulset: openstack-rabbitmq
+    migratesStatefulset: rabbitmq-rabbitmq
+    migratesUpTo: "0.3.89"
     volume: rabbitmq-data
     mountPath: /var/lib/rabbitmq
     claimsSince: "0.3.36"

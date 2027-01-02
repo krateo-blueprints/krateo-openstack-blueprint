@@ -71,6 +71,17 @@ BACKENDS = ("openstack_dashboard.local.krateo_home.signin.LoggingKeystoneBackend
             "openstack_auth.backend.KeystoneBackend")
 
 
+def snippet_in_volume(mounts, spec, snippet):
+    """the snippet comes from horizon-etc through the one read-only volume mounted at local_settings.d, and nothing is
+    mounted INTO that volume: the kubelet cannot create a mount point there, so the pod would not start"""
+    d = "/etc/openstack-dashboard/local_settings.d"
+    by_dir = {path.rstrip("/"): m for path, m in mounts.items()}
+    vol = next((v for v in spec.get("volumes", []) if v["name"] == (by_dir.get(d) or {}).get("name")), {})
+    items = [i for s in (vol.get("projected") or {}).get("sources", [])
+             if (s.get("secret") or {}).get("name") == "horizon-etc" for i in s["secret"].get("items", [])]
+    return {"key": snippet, "path": snippet} in items and not [p for p in by_dir if p.startswith(d + "/")]
+
+
 def fail(msg):
     failures.append(msg)
 
@@ -151,9 +162,8 @@ def check(docs, label, package_files):
         fail("%s: no horizon container in Deployment horizon" % label)
     else:
         mounts = {m["mountPath"]: m for m in c.get("volumeMounts", [])}
-        m = mounts.get("/etc/openstack-dashboard/local_settings.d/%s" % SNIPPET)
-        if not m or m.get("name") != "horizon-etc" or m.get("subPath") != SNIPPET:
-            fail("%s: the horizon container does not mount %s from horizon-etc" % (label, SNIPPET))
+        if not snippet_in_volume(mounts, dep["spec"]["template"]["spec"], SNIPPET):
+            fail("%s: %s is not in the volume mounted at local_settings.d, or a file is mounted into it" % (label, SNIPPET))
         for name in package_files:
             m = mounts.get("%s/%s" % (PKG_DIR, name))
             if not m or m.get("name") != "horizon-bin" or m.get("subPath") != "krateo_home.%s" % name:
@@ -161,8 +171,7 @@ def check(docs, label, package_files):
 
     script = data.get("horizon.sh", "")
     copy = script.find("cp %s/*.py ${SITE_PACKAGES_ROOT}/openstack_dashboard/local/krateo_home/" % PKG_DIR)
-    link = script.find("local_settings.d/%s ${SITE_PACKAGES_ROOT}/openstack_dashboard/local/local_settings.d/%s"
-                       % (SNIPPET, SNIPPET))
+    link = script.find("for snippet in /etc/openstack-dashboard/local_settings.d/*.py; do")
     manage = script.find("manage.py")
     if copy < 0:
         fail("%s: horizon.sh does not copy the krateo_home package" % label)

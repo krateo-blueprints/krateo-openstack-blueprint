@@ -21,8 +21,9 @@ renders both modes.
 {{- lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "rabbitmqclusters.rabbitmq.com" | toJson -}}
 {{- end -}}
 
-{{/* This chart's own chart-mode StatefulSet, as JSON ({} when absent). The same lookup _erlang_cookie.tpl makes, so
-     the render identity already may read it. The gate replaces this expression. */}}
+{{/* A chart-mode StatefulSet that runs here, as JSON ({} when none): this chart's own, or the RabbitMQ 3.10 one before it
+     (_broker.tpl). */}}
 {{- define "rabbitmq.operator_chart_sts" -}}
-{{- lookup "apps/v1" "StatefulSet" .Release.Namespace (printf "%s-rabbitmq" .deployment_name) | toJson -}}
+{{- $own := include "rabbitmq.broker_live" . -}}
+{{- if $own | fromJson }}{{ $own }}{{ else }}{{ include "rabbitmq.broker_legacy_live" . }}{{ end -}}
 {{- end -}}

@@ -28,6 +28,8 @@ charts, so they are checked against the charts here, not trusted.
         complement); an empty selector `{}`, or any flow collection in the rendered file, fails;
      e. the render is refused, naming the reason, when baseDomain, the issuer or (with the policy on) nodeCIDRs is
         missing, and, on a live cluster (cluster reads stubbed), when the Gateway API or cert-manager CRDs are absent.
+     g. with ironic selected the render is refused until publicEndpoints.ironicWithoutSignIn is true (Ironic has addresses
+        that work without signing in), and without ironic nothing has to be confirmed.
   3. THE COMPONENTS: each component chart rendered with the spec the umbrella gives it:
      a. every route's backend is a Service the chart renders, on that port;
      b. the public catalog URL (ks-endpoints, keystone's bootstrap) is https://<host>.<baseDomain><path>, with no port;
@@ -81,6 +83,8 @@ ON = {
     "publicEndpoints": {
         "enabled": True,
         "baseDomain": DOMAIN,
+        # profile full selects ironic, whose public route the platform has to confirm (2g).
+        "ironicWithoutSignIn": True,
         "tls": {"issuerRef": {"name": ISSUER}},
         "networkPolicy": {"nodeCIDRs": NODE_CIDRS},
     },
@@ -114,6 +118,10 @@ _gv_spec = _gv_util.spec_from_file_location(
     "gate_values", _gv_os.path.join(_gv_os.path.dirname(_gv_os.path.abspath(__file__)), "gate_values.py"))
 gate_values = _gv_util.module_from_spec(_gv_spec)
 _gv_spec.loader.exec_module(gate_values)
+_us_spec = _gv_util.spec_from_file_location(
+    "umbrella_spec", _gv_os.path.join(_gv_os.path.dirname(_gv_os.path.abspath(__file__)), "umbrella_spec.py"))
+umbrella_spec = _gv_util.module_from_spec(_us_spec)
+_us_spec.loader.exec_module(umbrella_spec)
 
 
 def fail(msg):
@@ -485,6 +493,9 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         u = stage(umbrella, tmp, "umbrella", toolkit)
+        # A component no order may select (`withheld`) keeps its chart and its wiring, its routes included, and both stay
+        # checked here; that no order selects it is validate-provisioning-preconditions.py's to check.
+        umbrella_spec.orderable_copy(u)
 
         # ---------------- part 1: off changes nothing
         off_variants = [
@@ -590,6 +601,35 @@ def main():
             fail("2e: publicEndpoints with the policy off and no nodeCIDRs is refused: %s" % err.strip()[-200:])
         tplf = os.path.join(u, "templates", "_public-endpoints.tpl")
         orig = open(tplf).read()
+
+        # 2g: ironic has addresses that work without signing in, so its public route needs the platform's confirmation.
+        unconfirmed = copy.deepcopy(ON)
+        del unconfirmed["publicEndpoints"]["ironicWithoutSignIn"]
+        host = "ironic.%s" % DOMAIN
+        needle = "publicEndpoints.ironicWithoutSignIn is not true"
+        if not any(host in d["spec"].get("hostnames", []) for d in edge if d["kind"] == "HTTPRoute"):
+            fail("2g: confirmed, and no HTTPRoute for %s was rendered" % host)
+        count("2g")
+        for label, vals in (("not set", unconfirmed),
+                            ("false", dict(ON, publicEndpoints=dict(ON["publicEndpoints"], ironicWithoutSignIn=False)))):
+            rc, _, err = helm_template(u, "openstack-gate", vals)
+            if rc == 0 or needle not in err:
+                fail("2g: ironic selected, confirmation %s: the render is not refused naming the field" % label)
+            count("2g")
+        rc, out, err = helm_template(u, "openstack-gate", dict(unconfirmed, profile="identity"))
+        if rc != 0 or host in out:
+            fail("2g: without ironic the confirmation is not needed, yet: rc %d %s" % (rc, err.strip()[-200:]))
+        count("2g")
+        # Planted fault: with the refusal gone, the unconfirmed order renders, which the check above reports.
+        fault = orig.replace('eq $r.component "ironic"', 'eq $r.component "no-such-component"')
+        if fault == orig:
+            measurement_failed("2g: the planted fault found nothing to change in _public-endpoints.tpl")
+        open(tplf, "w").write(fault)
+        rc, _, _ = helm_template(u, "openstack-gate", unconfirmed)
+        if rc != 0:
+            fail("M: 2g: with the refusal removed the unconfirmed order still fails, so 2g measures something else")
+        count("M")
+        open(tplf, "w").write(orig)
         for label, served, want_ok in (("live, no Gateway API and no cert-manager", "", False),
                                        ("live, everything served", "true", True)):
             s = stub_define(orig, "osh.publicLiveCluster", "true")
@@ -818,7 +858,7 @@ def main():
                 x["data"]["local_settings"] = base64.b64encode(txt.encode()).decode() if x["kind"] == "Secret" else txt
         expect("M", "horizon-settings", check_horizon(hd2))
 
-    for part in ("1", "2a", "2c", "2d", "2e", "2f", "4", "M"):
+    for part in ("1", "2a", "2c", "2d", "2e", "2f", "2g", "4", "M"):
         if not counts.get(part):
             failures.append("%s: checked nothing" % part)
     if not only:

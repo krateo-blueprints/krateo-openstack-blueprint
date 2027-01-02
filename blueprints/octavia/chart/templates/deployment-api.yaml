@@ -15,6 +15,10 @@ limitations under the License.
 */}}
 
 
+{{/*
+Both probes ask /healthcheck on the API port, so a uwsgi worker has to answer. The statistics port is not probed: the
+master serves it, so it answers with every worker stuck, and it listens on 127.0.0.1 only.
+*/}}
 {{- define "octaviaApiLivenessProbeTemplate" }}
 httpGet:
   scheme: {{ tuple "load_balancer" "service" "api" . | include "helm-toolkit.endpoints.keystone_endpoint_scheme_lookup" | upper }}
@@ -34,12 +38,17 @@ httpGet:
 
 {{- $mounts_octavia_api := .Values.pod.mounts.octavia_api.octavia_api }}
 {{- $mounts_octavia_api_init := .Values.pod.mounts.octavia_api.init_container }}
+{{- $mounts_octavia_driver_agent := .Values.pod.mounts.octavia_driver_agent.octavia_driver_agent }}
 
 {{- $serviceAccountName := "octavia-api" }}
 {{ tuple $envAll "api" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 
 {{- $etcSources := .Values.pod.etcSources.octavia_api }}
-{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "octavia.transport_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-db-conn")) }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "octavia-persistence-db-conn")) }}
+{{- end }}
+{{- $mounts_octavia_api_init = dict "envAll" $envAll "component" "api" "mounts" $mounts_octavia_api_init "volume" "octavia-etc-snippets" "mountPath" "/etc/octavia/octavia.conf.d/" "files" (list "database.conf" "task_flow.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_octavia_api_init }}
 {{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "octavia.identity_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 {{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "octavia.db_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
@@ -47,6 +56,9 @@ httpGet:
 {{- /* The admin password as a drop-in (#228); oslo.config reads octavia.conf.d after octavia.conf. */}}
 {{- $etcSources = append ($etcSources | default list) (dict "secret" (dict "name" "octavia-admin-password-etc")) }}
 {{- end }}
+{{- /* Krateo (#228): octavia-driver-agent never uses RabbitMQ, so its folder leaves that password out. */}}
+{{- $driverAgentEtcSources := $etcSources }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "octavia.transport_dropin_entries" . | fromJsonArray) "octavia") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -68,7 +80,7 @@ spec:
 {{ tuple $envAll "octavia" "api" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
       annotations:
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "octavia_api" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ tuple "octavia_api" . | include "helm-toolkit.snippets.kubernetes_pod_priority_class" | indent 6 }}
@@ -91,14 +103,9 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.api | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "octavia_api" "container" "octavia_api" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - /tmp/octavia-api.sh
-            - start
-          lifecycle:
-            preStop:
-              exec:
-                command:
-                  - /tmp/octavia-api.sh
-                  - stop
+            - uwsgi
+            - --ini
+            - /etc/octavia/octavia-api-uwsgi.ini
           ports:
             - name: o-api
               containerPort: {{ (splitList ":" (index (index .Values.conf.octavia_api_uwsgi "uwsgi") "http-socket") | last) }}
@@ -109,10 +116,6 @@ spec:
               mountPath: {{ .Values.conf.octavia.oslo_concurrency.lock_path }}
             - name: pod-etc-octavia
               mountPath: /etc/octavia
-            - name: octavia-bin
-              mountPath: /tmp/octavia-api.sh
-              subPath: octavia-api.sh
-              readOnly: true
             - name: octavia-etc
               mountPath: /etc/octavia/octavia.conf
               subPath: octavia.conf
@@ -134,8 +137,55 @@ spec:
               subPath: {{ base .Values.conf.octavia.DEFAULT.log_config_append }}
               readOnly: true
             {{- end }}
+            - name: octavia-driver-agents
+              mountPath: /var/run/octavia
 {{ if $mounts_octavia_api.volumeMounts }}{{ toYaml $mounts_octavia_api.volumeMounts | indent 12 }}{{ end }}
+        - name: octavia-driver-agent
+{{ dict "envAll" $envAll "component" "driver_agent" "container" "default" "args" (list "--process" "octavia-driver-agent" "--listen" "unix:/var/run/octavia/get.sock") | include "helm-toolkit.snippets.worker_readiness_probe" | indent 10 }}
+{{ tuple $envAll "octavia_driver_agent" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.driver_agent | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "octavia_driver_agent" "container" "octavia_driver_agent" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          command:
+            - octavia-driver-agent
+            - --config-file
+            - /etc/octavia/octavia.conf
+            - --config-dir
+            - /etc/octavia/octavia.conf.d
+          volumeMounts:
+            - name: octavia-bin
+              mountPath: /tmp/worker-health-probe.py
+              subPath: worker-health-probe.py
+              readOnly: true
+            - name: pod-tmp
+              mountPath: /tmp
+            - name: oslo-lock-path
+              mountPath: {{ .Values.conf.octavia.oslo_concurrency.lock_path }}
+            - name: pod-etc-octavia
+              mountPath: /etc/octavia
+            - name: octavia-etc
+              mountPath: /etc/octavia/octavia.conf
+              subPath: octavia.conf
+              readOnly: true
+            - name: octavia-driver-agent-etc-snippets
+              mountPath: /etc/octavia/octavia.conf.d/
+              readOnly: true
+            {{- if .Values.conf.octavia.DEFAULT.log_config_append }}
+            - name: octavia-etc
+              mountPath: {{ .Values.conf.octavia.DEFAULT.log_config_append }}
+              subPath: {{ base .Values.conf.octavia.DEFAULT.log_config_append }}
+              readOnly: true
+            {{- end }}
+            - name: octavia-driver-agents
+              mountPath: /var/run/octavia
+{{ if $mounts_octavia_driver_agent.volumeMounts }}{{ toYaml $mounts_octavia_driver_agent.volumeMounts | indent 12 }}{{ end }}
+{{- range $extraContainer := $envAll.Values.pod.extraContainers.octavia_api }}
+        - {{ tpl (toYaml $extraContainer) $envAll | indent 10 | trim }}
+{{- end }}
       volumes:
+        - name: pod-tmp
+          emptyDir: {}
+        - name: octavia-driver-agents
+          emptyDir: {}
         - name: oslo-lock-path
           emptyDir: {}
         - name: pod-etc-octavia
@@ -148,6 +198,14 @@ spec:
           secret:
             secretName: octavia-etc
             defaultMode: 0444
+        - name: octavia-driver-agent-etc-snippets
+{{- if $driverAgentEtcSources }}
+          projected:
+            sources:
+{{ toYaml $driverAgentEtcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
         - name: octavia-etc-snippets
 {{- if $etcSources }}
           projected:
@@ -157,4 +215,23 @@ spec:
           emptyDir: {}
 {{ end }}
 {{ if $mounts_octavia_api.volumes }}{{ toYaml $mounts_octavia_api.volumes | indent 8 }}{{ end }}
+{{- range $extraVolume := $envAll.Values.pod.extraVolumes.octavia_api }}
+        - {{ tpl (toYaml $extraVolume) $envAll | indent 10 | trim }}
+{{- end }}
+{{- /*
+The driver agent sidecar mounts pod.mounts.octavia_driver_agent, so the
+volumes behind those mounts belong to this pod as well. A volume both
+containers need, such as a shared CA bundle, may be listed under both
+octavia_api and octavia_driver_agent; it is declared once, because a pod
+rejects duplicate volume names.
+*/}}
+{{- $api_volume_names := list }}
+{{- range $mounts_octavia_api.volumes }}
+{{- $api_volume_names = append $api_volume_names .name }}
+{{- end }}
+{{- range $mounts_octavia_driver_agent.volumes }}
+{{- if not (has .name $api_volume_names) }}
+{{ list . | toYaml | indent 8 }}
+{{- end }}
+{{- end }}
 {{- end }}

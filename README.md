@@ -54,7 +54,7 @@ Composition CRD.
 # Every component chart pins its pods to a node label, and nothing in the charts creates those
 # labels. It is NOT one label: how many you need depends on which components you select.
 #
-#   openstack-control-plane=enabled   34 of the 36 charts -- every API, database, queue,
+#   openstack-control-plane=enabled   32 of the 34 charts -- every API, database, queue,
 #                                     scheduler and conductor. BOTH profiles need it.
 #   openstack-compute-node=enabled    the hypervisor: nova-compute, libvirt, plus
 #                                     ceilometer-compute and cyborg-agent.   | profile: full
@@ -62,7 +62,7 @@ Composition CRD.
 #                                     DaemonSet and neutron's ovs agent.     |
 #   openstack-network-node=enabled    neutron's L3, DHCP and metadata agents |
 #                                     and netns cleanup (#307), and octavia's|
-#                                     worker, health-manager, driver-agent.  |
+#                                     worker and health-manager.             |
 #
 # profile: identity -- one label is enough:
 kubectl label --overwrite nodes --all openstack-control-plane=enabled
@@ -436,7 +436,11 @@ kubectl apply -f "$OS"
 ```
 
 `profile: identity` brings up MariaDB+Memcached+Keystone+Glance+Horizon; `profile: full`
-brings up **all 36 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+brings up **all 34 components** (needs a large amd64 cluster — see [`quickstart-compute.md`](quickstart-compute.md)).
+Magnum is not part of this release: its OpenStack 2026.2 image cannot create a cluster. An order that lists it is refused, and it
+returns once it has created a cluster in a test.
+Blazar is not part of this release either: its reservations are not enforced, and the end of one deletes the servers on the
+reserved host (["Blazar: not part of this release"](#blazar-not-part-of-this-release)).
 The profiles `full` and `full-strict`, and component lists that include Nova, need the compute-tier approval: see
 ["The compute tier needs an approval"](#the-compute-tier-needs-an-approval).
 
@@ -490,7 +494,7 @@ default `none` that is all five:
 
 ```yaml
 spec:
-  profile: full-strict   # 31 components, none of which needs provisioning you must do yourself
+  profile: full-strict   # 29 components, none of which needs provisioning you must do yourself
 ```
 
 It needs all four node labels, like `profile: full`: neutron's L3, DHCP and metadata agents are scheduled by
@@ -501,8 +505,8 @@ It needs all four node labels, like `profile: full`: neutron's L3, DHCP and meta
 | `cinder` | `block-storage`: a `storage.backend` other than `none` — a Ceph cluster, consumed as "Storage: consuming a Ceph cluster" describes | its Composition reports the render error *cinder needs a volume backend, and storage.backend is none (#196)*. Before the fix: `cinder-storage-init` and `cinder-volume` stayed in `Init` on `FailedMount` for `ceph-etc` |
 | `ironic` | an interface named `ironic-pxe` on each conductor node — the bare-metal provisioning NIC | `ironic-conductor-init` exits 1 with `Could not find IP for pxe to bind to`; the pod sits in `Init:CrashLoopBackOff` |
 | `manila` | `shared-filesystem`: a share backend that runs on the airshipit image. None is provided yet (CephFS comes with #308); `componentValues.manila.krateo.shareBackend: unmanaged` with your own backend under `conf.manila` | its Composition reports the render error *manila needs a share backend, and none is configured (#426)*. Before the fix: `manila-share` stayed `Running` with its service thread dead on `FileNotFoundError: 'ip'`, and from 0.3.74 its probe reported *no ESTABLISHED connection to RabbitMQ* |
-| `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>` | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
-| `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
+| `octavia` | `lb-mgmt-net` plus a Neutron port per node, named `octavia-{worker,health-manager}-port-<hostname>`. That is enough to start, not for a load balancer that carries traffic: see "Octavia: what a load balancer needs" | the `get-port` init containers log `No Port found for octavia-worker-port-…` and never finish |
+| `swift` | a StorageClass offering `ReadWriteMany`, named in `ring.shared_storage.storageClassName`; the chart refuses to render without it. And a label that matches exactly one storage node: see "swift needs exactly one storage node" | `swift-ring-builder` and `swift-storage` stay `Pending`, `swift-proxy` stays in `Init` |
 
 **Why the choice is yours and not ours.** Measured on a 4-node GKE install of `profile: full`:
 six pods at 14 restarts in `Init` plus four `Pending`, none of which could ever become `Ready` on
@@ -511,9 +515,10 @@ that cluster. `Init:` is neither `Pending` nor `CrashLoopBackOff`, so a pod cens
 first. That is the case `full-strict` exists for.
 
 But on a cluster where Ceph, the PXE NIC, `lb-mgmt-net` and an RWX StorageClass *are* present,
-those same components install and work, and dropping them out of `profile: full` would take
+those same components install and their APIs answer (a load balancer needs more than that, see "Octavia: what a load
+balancer needs"), and dropping them out of `profile: full` would take
 components away from an install that has them — a behaviour change arriving through a version
-bump, which is the one thing a blueprint must not do. So `full` keeps all 36 and `full-strict` is
+bump, which is the one thing a blueprint must not do. So `full` keeps all 34 and `full-strict` is
 the opt-in. (cinder joined the list in 0.3.43, which is why the notice above names the one
 behaviour change `full-strict` itself carries: a cinder that could not start is removed.)
 
@@ -712,6 +717,53 @@ swift looked attractive — it is a component this blueprint provides — and mo
 PVC proved unprovisionable here. If you select swift, you select it because you want object
 storage.
 
+### swift needs exactly one storage node
+
+All of swift's data is on the devices of one node. By default `labels.storage` is `openstack-control-plane=enabled`, which
+matches every control-plane node, so on a cluster with several of them give the node with the devices a label of its own:
+
+```bash
+kubectl label node <node> swift-storage=enabled
+```
+
+```yaml
+spec:
+  componentValues:
+    swift:
+      labels:
+        storage:
+          node_selector_key: swift-storage
+          node_selector_value: enabled
+```
+
+- **A storage pod on any other node does not start**, and swift does not become Ready. The pod's init containers say why:
+  `storage-init` when the node has no device, `ring-copy` when the rings name another node.
+- **Several copies of an object** (`ring.replicas`) need as many devices in `ring.devices`. They are all on this node, so they protect
+  against a broken disk and not against a broken node.
+- **The node's address is in the rings.** The storage cannot move to another node, and the node must keep its address: otherwise
+  `swift-ring-builder` refuses, and the rings stay as they are.
+- **A device added to `ring.devices`** joins at the next upgrade. A device taken out of the list stays in the rings.
+- `swift-proxy` runs on any node with `labels.api` and reads the rings from the shared volume.
+
+### swift's hash path secrets
+
+Swift mixes a secret prefix and suffix into the hash that decides where every account, container and object is stored. **They can
+never change once something is stored: everything stored before would answer 404.** The umbrella generates both when swift is
+selected, `openstack-credential-swift-hash-path-prefix` and `openstack-credential-swift-hash-path-suffix`, and swift reads them
+from the Secret `swift-conf`. Nothing rotates them: `rotate` does not know them, and a hand edit is reported on
+`status.credentialDrift` and reaches no running pod.
+
+- **Keep a copy of both Secrets outside the cluster.** They survive an upgrade and the removal of the Openstack resource, but not
+  the removal of the namespace, while the objects stay on the nodes' devices.
+- **Keep a backup of Keystone's database too** ("Scheduled MariaDB backups"). Swift stores everything under the id of its project,
+  and a new Keystone gives its projects new ids, so with the two Secrets alone nobody finds the objects again.
+- To go on with devices that already hold data, set the two values they were written with, as
+  `componentValues.swift.conf.swift.swift_hash_path_prefix` and `swift_hash_path_suffix`. A value set there wins. Anybody who can
+  read the Openstack resource can read it.
+- Each device keeps a fingerprint of its values in `.hash-path-id`. Swift's storage pods refuse to start on a device that holds
+  data and whose fingerprint does not match or is missing, and then change nothing on any device of that node. A device without
+  data, new or replaced, gets its fingerprint when all devices of the node passed.
+
 ## MariaDB and RabbitMQ need a default StorageClass
 
 From 0.3.36 both keep their data on a PersistentVolumeClaim, so the cluster needs a default
@@ -721,7 +773,7 @@ StorageClass. Check with:
 kubectl get storageclass
 ```
 
-Without one the claims stay `Pending`, `mariadb-server-0` and `rabbitmq-rabbitmq-0` stay `Pending`
+Without one the claims stay `Pending`, `mariadb-server-0` and `openstack-rabbitmq-0` stay `Pending`
 with them, and nothing that depends on them starts. To use a named class, or more capacity, set it
 before the first install, because Kubernetes refuses a later change to a StatefulSet's claims:
 
@@ -768,7 +820,7 @@ for c in mariadb rabbitmq; do
   hack/migrate-to-pvc.py prepare --context "$CTX" --namespace openstack --component "$c" --apply
 done
 
-# now apply the 0.3.38 (or later) CompositionDefinition, as in "Install" above
+# now apply the CompositionDefinition of 0.3.38 or later, up to 0.3.89, as in "Install" above
 
 for c in mariadb rabbitmq; do
   hack/migrate-to-pvc.py finish --context "$CTX" --namespace openstack --component "$c" --apply
@@ -823,6 +875,136 @@ Measured on 26 December 2026 with MariaDB 11.4.8 on one machine, its disk state 
 One write to that disk takes 0.4 ms. On a volume with slower writes each commit waits longer, so give MariaDB a StorageClass with fast
 writes. This protects against a crash of the node, not against the loss of the volume: that takes a backup.
 
+### Scheduled MariaDB backups
+
+Off by default. To switch them on, set all of these on the `Openstack` object:
+
+```yaml
+componentValues:
+  mariadb:
+    conf:
+      backup:
+        enabled: true
+    manifests:
+      cron_job_mariadb_backup: true
+      pvc_backup: true
+```
+
+`jobs.mariadb_backup.cron` is the schedule (default: daily at midnight). The archives are written to the claim
+`mariadb-backup-data`, in the same cluster as the database, so they do not protect against the loss of the cluster.
+
+The claim is created by the hook Job `mariadb-backup-setup`, outside the Helm release. So a claim that isn't bound doesn't stop
+an install, and the claim with its archives stays when the component is removed. Delete it by hand when you no longer need it.
+
+**The first backup.** The same hook Job starts the Job `mariadb-first-backup` and doesn't wait for it. As soon as the database
+answers, it makes one backup, restores it into a throwaway server to check it, and so binds the claim on a
+`WaitForFirstConsumer` StorageClass. A new server has nothing to back up, so the Job first creates the database
+`krateo_backup_check`. **The install goes on whether this backup succeeds or not, so look at it:**
+
+```bash
+kubectl -n openstack get job mariadb-first-backup              # COMPLETIONS must become 1/1
+kubectl -n openstack get pods -l application=mariadb-backup    # Pending: the claim; ImagePullBackOff: the image
+kubectl -n openstack logs job/mariadb-first-backup -c mariadb-backup | grep run_backup
+```
+
+- No such Job: `kubectl -n openstack logs job/mariadb-backup-setup` says why. That Job gives up after about 5 minutes and still
+  ends well, so that it stays below core-provider's limit of 15 minutes for a hook.
+- A pod that can't start makes the Job fail after 6 hours, or after `jobs.mariadb_backup.activeDeadlineSeconds` if you set it.
+- A failed first backup is tried again at the next upgrade, or when you change `rerunHooks.mariadb`.
+- A claim with a wrong class: set `volume.backup.class_name`, delete the Job and the claim, then change `rerunHooks.mariadb`.
+  **Delete the claim only while it is `Pending`:** a `Bound` one holds your backups.
+
+**What counts as a backup.** An archive counts only when it has a `.passed` file next to it: it was restored into a throwaway
+server. A run that ends without one fails, the first and the scheduled one alike, and its pod says `BACKUP FAILED`. An archive that
+doesn't pass is moved to `quarantine/`, which keeps three. Of the archives that failed runs leave unchecked, only the newest whole
+one is kept. Watch `.status.lastSuccessfulTime` of the CronJob `mariadb-backup`: a schedule that fails tells nobody by itself.
+
+**What is deleted.** Archives older than `conf.backup.days_to_keep` days (3) go, but at least that many days with an archive stay, and
+nothing goes while an archive is still unchecked. `0` keeps every archive. `1` is refused: the last checked backup would be deleted
+before the new one is checked.
+
+**Archives of an earlier database are set aside and never deleted.** The claim outlives the database. When a database that was
+never backed up here finds archives in the claim, after a reinstall or after the loss of its volume, its first backup renames the
+folder `archive` to `archive-before-<date>`, next to the new `archive`. These folders can fill the claim, so every run reports
+how much they take and how full the volume is, in its log and in `kubectl -n openstack describe pod -l application=mariadb-backup`.
+On a full volume the backup fails, with the same message. To see them, and to remove one that you **no longer need**, make the pod
+`mariadb-restore` from the next section and run:
+
+```bash
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'du -sh /var/backup/db/*/mariadb/archive-before-*'
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'rm -r /var/backup/db/openstack/mariadb/archive-before-20270101T000000Z'
+```
+
+`pvc_backup` does nothing without `cron_job_mariadb_backup`.
+
+### Restore MariaDB from a backup
+
+These steps have not been tried on a cluster yet.
+
+First pause the schedule, or a backup that starts meanwhile saves a half restored database. Wait until no backup runs: the second
+command must list no pod that is `Running` or `Pending`.
+
+```bash
+kubectl -n openstack patch cronjob mariadb-backup -p '{"spec":{"suspend":true}}'
+kubectl -n openstack get pods -l application=mariadb-backup
+```
+
+Make a pod from the CronJob. It has the archives, the login and the restore script:
+
+```bash
+kubectl -n openstack get cronjob mariadb-backup -o json | jq '{
+    apiVersion: "v1", kind: "Pod", metadata: {name: "mariadb-restore"},
+    spec: (.spec.jobTemplate.spec.template.spec
+      | .containers[0].command = ["sleep"] | .containers[0].args = ["infinity"])
+  }' | kubectl -n openstack apply -f -
+kubectl -n openstack wait --for=condition=Ready pod/mariadb-restore --timeout=10m
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'ls /var/backup/db/*/mariadb/archive*'
+```
+
+Take an archive that has a `.passed` file. The restore script reads only the folder `archive`. If yours is in an
+`archive-before-<date>` folder, link it there first (`cp` instead of `ln` if the volume has no links):
+
+```bash
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- sh -c 'cd /var/backup/db/openstack/mariadb &&
+  ln archive-before-20270101T000000Z/mariadb.openstack.all.2026-12-31T00:00:00Z.tar.gz* archive/'
+```
+
+The original stays where it is, whatever happens to the link. Then restore one database, or all of them:
+
+```bash
+ARCHIVE=mariadb.openstack.all.2027-01-01T00:00:00Z.tar.gz
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" keystone
+kubectl -n openstack exec mariadb-restore -c mariadb-backup -- /tmp/restore_mariadb.sh restore "$ARCHIVE" ALL
+```
+
+When the data is right, remove the pod and **start the schedule again**. Until then there are no backups.
+
+```bash
+kubectl -n openstack delete pod mariadb-restore
+kubectl -n openstack patch cronjob mariadb-backup -p '{"spec":{"suspend":false}}'
+```
+
+- **A restore replaces.** Each database it restores is dropped and made again, so everything written since the backup is lost.
+  Requests that use it meanwhile fail.
+- **`ALL` also restores the users with their passwords of that time.** The `openstack-credential-*` Secrets must be the ones from
+  then. After a rotation, or in another install, the services and the chart can't log in.
+- **Look at the data after restoring one database.** The script then ignores errors, because the archive also holds databases it
+  may not write, and reports success.
+
+**After the loss of the database volume**, the server needs an empty volume, and its state ConfigMap has to go as well: as long as
+that says the cluster is live, the server looks for its old data and doesn't start. With one server, and only when the volume is
+really lost, because this deletes it. Pause the schedule first, as above:
+
+```bash
+kubectl -n openstack scale statefulset mariadb-server --replicas=0
+kubectl -n openstack wait --for=delete pod/mariadb-server-0 --timeout=10m
+kubectl -n openstack delete pvc mysql-data-mariadb-server-0
+kubectl -n openstack delete $(kubectl -n openstack get configmap -o name | grep 'mariadb-state$')
+kubectl -n openstack scale statefulset mariadb-server --replicas=1
+```
+
+When `mariadb-server-0` is ready, restore `ALL`.
+
 **The update to 0.3.86 restarts MariaDB once.** An existing database takes the new settings as it is.
 
 ## ironic's cleaning network needs a DNS server
@@ -844,6 +1026,139 @@ To create the network yourself, switch the Job off with `manifests.job_manage_cl
 not needed. **Upgrading an install that already runs ironic:** set it before you upgrade. The Job creates the subnet only
 when it does not exist, so on an existing install the value changes nothing in neutron.
 
+## Ironic: the API address a server calls
+
+While a bare-metal server is cleaned, deployed or inspected, it runs a small agent that calls the Ironic API. Ironic tells it
+where. Without a setting that is the address from the catalog, `http://ironic-api.<namespace>.svc.cluster.local:6385`, which only pods
+can resolve: the server boots the agent and then waits until the timeout. So for real servers, give an address they reach from the
+provisioning network, for example a node port on a node that is attached to it:
+
+```yaml
+spec:
+  componentValues:
+    ironic:
+      network:
+        api:
+          node_port:
+            enabled: true
+      conf:
+        ironic:
+          service_catalog:
+            endpoint_override: http://172.24.6.10:30511   # a node's address on the provisioning network
+```
+
+Without it the conductor starts and writes a warning to its log. An address that resolves only inside the cluster is refused. The
+emulated driver `fake-hardware` alone needs nothing.
+
+**What the Ironic API answers without a login.** The agent has no credentials, so Ironic leaves these paths open by design: `/`, `/v1`,
+`/v1/lookup`, `/v1/heartbeat/<node>` and `/v1/continue_inspection`. A lookup answers only for a node that is being deployed, cleaned
+or inspected (`restrict_lookup`, on by default), and a heartbeat needs the token from that lookup. Everything else asks for a Keystone
+token. With `publicEndpoints.enabled` the host `ironic.<baseDomain>` serves the whole API, these paths included, to whoever reaches the
+gateway. Ironic has addresses that work without signing in, because servers use them while they start, so with `ironic`
+selected `publicEndpoints` is refused until the platform confirms with `publicEndpoints.ironicWithoutSignIn: true` (only the
+platform may set it). To keep them inside, block them for that host in front of the gateway, and give the servers an `endpoint_override` that
+does not go through it, such as the node port above.
+
+## Octavia: what a load balancer needs
+
+After the install the Octavia API answers, and load balancers can be created, listed and deleted in the database. For one that carries
+traffic, Octavia starts a virtual machine (an amphora) per load balancer, and that needs things this blueprint does not make
+([#163](https://github.com/krateo-blueprints/krateo-openstack-blueprint/issues/163)). The worker's log names the ones that are missing.
+
+| needed | where it goes | notes |
+|---|---|---|
+| A management network and two Neutron ports per node | ports named `octavia-worker-port-<hostname>` and `octavia-health-manager-port-<hostname>` | the pods stay in `Init` without them |
+| The network's id | `controller_worker.amp_boot_network_list` | the amphorae get their first interface there |
+| The controllers' addresses | `health_manager.controller_ip_port_list` | the addresses of the health manager ports, each with `:5555`; without them no amphora reports and failover does not work |
+| A security group | `controller_worker.amp_secgroup_list` | lets the management network in on TCP 9443, and TCP 22 if you use the key pair |
+| A flavor | `controller_worker.amp_flavor_id` | 1 vCPU, 1 GB memory and the disk size of the image are the usual minimum |
+| An amphora image in Glance with the tag `amphora`, and its owner's project id | `controller_worker.amp_image_tag`, `amp_image_owner_id` | built with `diskimage-create.sh` from Octavia's source, for the same OpenStack release |
+| A key pair, or none | `controller_worker.amp_ssh_key_name` | the default names `octavia_ssh_key`, which must exist for the admin user; set it to `""` to go without |
+| Certificates | see below | the controllers and the amphorae identify each other with them |
+
+Octavia makes all of this as the admin user in the admin project, so the network, flavor, security group and key pair must be usable there.
+
+**Certificates.** Two certificate authorities: one signs the certificate of each amphora (its key is used by Octavia itself), the other
+signs the controllers' client certificate. Octavia's guide
+[describes how to make them](https://docs.openstack.org/octavia/latest/admin/guides/certificates.html). Put the files in a Secret and mount it in
+`octavia_worker`, `octavia_housekeeping` and `octavia_health_manager`, all three the same:
+
+| file | option |
+|---|---|
+| `/etc/octavia/certs/server_ca.cert.pem` | `certificates.ca_certificate` |
+| `/etc/octavia/certs/private/server_ca.key.pem` | `certificates.ca_private_key`, with its passphrase in `certificates.ca_private_key_passphrase` |
+| `/etc/octavia/certs/server_ca-chain.cert.pem` | `haproxy_amphora.server_ca` |
+| `/etc/octavia/certs/private/client.cert-and-key.pem` | `haproxy_amphora.client_cert` |
+| `/etc/octavia/certs/client_ca.cert.pem` | `controller_worker.client_ca` |
+
+`pod.mounts` can be set by the platform's administrator only, in the order of the installation.
+
+```yaml
+spec:
+  componentValues:
+    octavia:
+      conf:
+        octavia:
+          controller_worker:
+            amp_boot_network_list: <id of the management network>
+            amp_secgroup_list: <id of the security group>
+            amp_flavor_id: <id of the flavor>
+            amp_image_owner_id: <id of the project that owns the image>
+            amp_ssh_key_name: ""
+          health_manager:
+            controller_ip_port_list: 172.31.0.11:5555,172.31.0.12:5555
+      pod:
+        mounts:                    # only the platform may set pod.mounts
+          octavia_worker:          # the same under octavia_housekeeping and octavia_health_manager
+            octavia_worker:
+              volumeMounts:
+                - name: octavia-certs
+                  mountPath: /etc/octavia/certs
+                  readOnly: true
+              volumes:
+                - name: octavia-certs
+                  secret:
+                    secretName: <your Secret>
+                    items:
+                      - key: server_ca.cert.pem
+                        path: server_ca.cert.pem
+                      - key: server_ca.key.pem
+                        path: private/server_ca.key.pem
+                      - key: server_ca-chain.cert.pem
+                        path: server_ca-chain.cert.pem
+                      - key: client.cert-and-key.pem
+                        path: private/client.cert-and-key.pem
+                      - key: client_ca.cert.pem
+                        path: client_ca.cert.pem
+```
+
+This list comes from Octavia's source and guide. A load balancer that carries traffic has not been tested with this blueprint.
+
+**The job board is off.** `conf.octavia.task_flow.jobboard_enabled` needs a Valkey or Redis server, which this blueprint does not install.
+Without it each worker runs its own work, as Octavia does by default; what is lost is that a request cut off by a worker restart is
+not resumed, and its load balancer stays in `PENDING_*` or ends in `ERROR`. Switched on, it needs the server's address in `jobboard_backend_hosts`.
+
+## Trove: what a database needs
+
+After the install the Trove API answers. To create a database, Trove also needs a guest image in Glance, a datastore version that
+names it (`trove-manage datastore_version_update`), and a network from which the instances reach the message server. This blueprint makes
+none of them.
+
+## Blazar: not part of this release
+
+Blazar records leases of compute hosts, but with the Nova image this blueprint runs (`quay.io/airshipit/nova`)
+**a reservation is not enforced**: nova-scheduler needs `BlazarFilter` from the separate package `blazar-nova`, which the
+image does not contain, so another project's server can be placed on a reserved host. **And at the end of a host lease
+Blazar deletes every server on the reserved host, whoever owns it.** So this release does not offer Blazar: no profile
+selects it, an order that lists it in `enabled` is refused with that reason, and its chart is not published. It returns
+once an enforced reservation has passed a test.
+
+Its chart stays in this repository, with the bootstrap Job that creates the aggregate `freepool`: Blazar adds hosts to it
+and never creates it (a host added without it answers 404, and 409 from then on, until the Placement provider
+`blazar_<host>` is deleted). To enforce reservations, the scheduler needs `blazar-nova` 10 in its image, and
+`BlazarFilter`, `AggregateInstanceExtraSpecsFilter` and `AggregateMultiTenancyIsolation` among its filters.
+`AvailabilityZoneFilter`, which Blazar's install guide lists, is gone from Nova 2026.2.
+
 ## Cluster size
 
 From 0.3.75, every container requests CPU and memory (#283), and every API runs two replicas (#286).
@@ -855,8 +1170,11 @@ included; DaemonSets count once per node they run on):
 | profile | control-plane pods | control-plane requests | DaemonSets, per node |
 |---|---|---|---|
 | `identity` (5 components) | 8 | 0.9 CPU, 2.2 GiB | none |
-| `full-strict` (31) | 87 | 9.3 CPU, 14.0 GiB | 1.3 CPU, 1.9 GiB |
-| `full` (36) | 106 | 11.4 CPU, 17.2 GiB | 1.8 CPU, 2.9 GiB |
+| `full-strict` (30) | 87 | 9.3 CPU, 14.0 GiB | 1.3 CPU, 1.9 GiB |
+| `full` (35) | 106 | 11.4 CPU, 17.2 GiB | 1.8 CPU, 2.9 GiB |
+
+The pods and requests in this table were summed from 0.3.x charts, when Magnum was still selected, and have not been
+summed again.
 
 So `full-strict` on three nodes requests about 13 CPU and 20 GiB, before the cluster's own system pods. During a
 rollout each rolling Deployment adds one surge pod, and each hook Job requests 0.1 CPU and 128 MiB while it runs.
@@ -1041,8 +1359,8 @@ umbrella renders none of them on its own.
 ### The compute tier needs an approval
 
 The approval for the compute tier applies to the profiles `full` and `full-strict`, and to component lists that include
-Nova, directly or through another component (`octavia`, `manila`, `trove` and `cyborg` bring it). Such an `Openstack`
-object carries the annotation `openstack.krateo.io/compute-approved`:
+Nova, directly or through another component (`octavia`, `manila`, `trove`, `cyborg`, `masakari` and `watcher` bring it).
+Such an `Openstack` object carries the annotation `openstack.krateo.io/compute-approved`:
 
 ```yaml
 metadata:
@@ -1171,6 +1489,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `bootstrap.script` | platform |
 | `bootstrap.structured.flavors` | platform |
 | `bootstrap.structured.images` | platform |
+| `bootstrap.structured.segments` | platform |
 | `bootstrap.volume_qos` | platform |
 | `bootstrap.volume_types` | platform |
 | `bootstrap.wait_for_computes.scripts` | platform |
@@ -1191,6 +1510,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.ceph.cinder.user` | platform |
 | `conf.cinder.DEFAULT.backup_posix_path` | platform |
 | `conf.cinder.coordination.backend_url` | platform |
+| `conf.cinder_api_uwsgi.uwsgi.stats` | platform |
 | `conf.cinder_sudoers` | platform |
 | `conf.cloudkitty_sudoers` | platform |
 | `conf.database.00_base` | platform |
@@ -1198,12 +1518,13 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.database.config_override` | platform |
 | `conf.database.my` | platform |
 | `conf.db_purge.before` | platform |
+| `conf.db_purge.min_days` | platform |
 | `conf.dnsmasq` | platform |
 | `conf.dynamic_options.script` | platform |
 | `conf.glance.file.filesystem_store_datadir` | platform |
 | `conf.glance.glance_store.default_swift_reference` | platform |
+| `conf.glance_api_uwsgi.uwsgi.stats` | platform |
 | `conf.glance_sudoers` | platform |
-| `conf.gnocchi.api.workers` | platform |
 | `conf.gnocchi.storage.ceph_username` | platform |
 | `conf.gnocchi.storage.provided_keyring` | platform |
 | `conf.gunicorn` | platform |
@@ -1219,6 +1540,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.hypervisor.host_network_cidr` | platform |
 | `conf.init_modules.script` | platform |
 | `conf.keystone.identity.domain_config_dir` | platform |
+| `conf.keystone_api_uwsgi` | platform |
 | `conf.ks_domains` | platform |
 | `conf.kubernetes.cgroup_controllers` | platform |
 | `conf.libvirt` | platform |
@@ -1227,6 +1549,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.mariadb_server.setup_wait.duration` | platform |
 | `conf.mariadb_server.setup_wait.iteration` | platform |
 | `conf.masakari_sudoers` | platform |
+| `conf.monitors.hostname_domain` | platform |
 | `conf.mpm_event` | platform |
 | `conf.neutron_sudoers` | platform |
 | `conf.nginx` | platform |
@@ -1274,8 +1597,6 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `conf.tests.params` | platform |
 | `conf.tftp_map_file` | platform |
 | `conf.vencrypt.cert_init_sh` | platform |
-| `conf.wsgi_aodh` | platform |
-| `conf.wsgi_ceilometer` | platform |
 | `conf.wsgi_cfn` | platform |
 | `conf.wsgi_cinder` | platform |
 | `conf.wsgi_heat` | platform |
@@ -1313,6 +1634,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `extraObjects` | platform |
 | `health_probe.logging.level` | platform |
 | `hosts_uuids` | platform |
+| `identity.openrc` | platform |
 | `images.*` | platform |
 | `jobs.*.extra_command` | platform |
 | `jobs.cell_setup.extended_wait.duration` | platform |
@@ -1327,17 +1649,21 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `mysqld_exporter.port` | platform |
 | `network.*.ingress.annotations` | platform |
 | `network.*.service.annotations` | platform |
+| `network.health_manager.interface_mtu` | platform |
 | `network.interface.sriov` | platform |
 | `network.interface.tunnel_network_cidr` | platform |
 | `network.port` | platform |
 | `network.ssh.from_subnet` | platform |
 | `network.ssh.public_key` | platform |
+| `network.worker.interface_mtu` | platform |
 | `network_policy.*.egress` | platform |
 | `network_policy.*.ingress` | platform |
 | `openstack_exporter.cloud` | platform |
 | `openstack_exporter.endpoint_type` | platform |
 | `openstack_exporter.port` | platform |
 | `openvswitch.extraContainers` | platform |
+| `pod.extraContainers` | platform |
+| `pod.extraVolumes` | platform |
 | `pod.mounts` | platform |
 | `pod.priorityClassName` | platform |
 | `pod.probes.*.*.*.params` | platform |
@@ -1358,6 +1684,7 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `ring.min_part_hours` | platform |
 | `ring.partition_power` | platform |
 | `ring.replicas` | platform |
+| `ring.shared_storage.mount_path` | platform |
 | `volume.use_local_path` | platform |
 | `volume.use_local_path_for_single_pod_cluster` | platform |
 <!-- end of the fields table -->
@@ -1370,8 +1697,11 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 | `publicEndpoints.networkPolicy.allowNamespaces` | platform |
 | `publicEndpoints.tls.issuerRef` | platform |
 | `publicEndpoints.gatewayClassName` | platform |
+| `publicEndpoints.ironicWithoutSignIn` | platform |
 | `monitoring.otlpEndpoint` | platform |
 | `external.uplinks` | platform |
+| `console` | platform: `console.horizonUrl`, its removal too; anyone: `url`, `label`, `projectId`, `requiresAcr` |
+| `blueprintContract` | platform, its removal too; anyone: `ticketing.category`, `ticketing.subcategory`, `ticketing.routing.defaultPriority` |
 | `accessEndLimitSeconds` | platform, its removal too |
 
 **When an order is placed.** `openstack-capabilities` refuses an `Openstack` object, or a component object (`Keystone`,
@@ -1380,11 +1710,46 @@ values of `openstack-capabilities` and its `files/generated-fields.json`.
 `openstack-privileged-fields` grants it; it is aggregated into no predefined role, so `operator`, `tenant-admin` and
 `org-admin` do not hold it, and neither does a role with every verb on `composition.krateo.io`. Roles that allow every
 action on every resource, such as `cluster-admin`, hold the right as well. An update that leaves a
-field as it is passes, and so does removing one: the chart's default then applies. `accessEndLimitSeconds` is the
-exception: only the platform may remove it, since without it there is no limit. `{}` passes, and so does the default
+field as it is passes, and so does removing one, outside `blueprintContract`, `console` and `accessEndLimitSeconds`: the chart's default
+then applies. What the platform set in those three, only the platform may remove: without `accessEndLimitSeconds`, for example, there is
+no limit. Whoever may delete an
+order can still order again without the platform's `accessEndLimitSeconds`, so a platform that needs the limit must set
+it at ordering time. `{}` passes, and so does the default
 the schema of an `Openstack` object fills in; `null`, `""` and `[]` count as set, at the field and above it. Where a
-field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. An
+field's path needs a map, a value of another shape (`null`, a list, a string) is refused unless it is unchanged. `console`
+is the exception: `console: null` is an empty console, so it passes unless the order holds a `console.horizonUrl`. An
 order that already holds such a value passes an update that leaves it as it is; the umbrella refuses it at render.
+
+**The integration declaration.** `blueprintContract` is the platform's as a whole: identity, role mapping, the addresses
+in `sso`, usage, health, tagging, the help desk queue and every field a later version adds. Three fields of it
+stay open, the same ones `orderLimits` releases: `ticketing.category`, `ticketing.subcategory` and
+`ticketing.routing.defaultPriority`. Everything else in it is refused when it is set, changed or removed, also by
+replacing a section or the whole of it; `{}` in place of a section an order does not hold passes. An order that carries values the platform set can still be changed everywhere
+else, and in the three open fields. The list is `privilegedFields.openstackClosedFields`: a part of an `Openstack`
+object, and the paths below it that stay open. An order may send the open fields without the other sections; the chart's
+values fill those in. `ticketing.subcategory` and `ticketing.routing.defaultPriority` need `ticketing.category` beside them.
+
+**Horizon's address.** `console.horizonUrl` is the platform's too, by the same list; the other fields of `console` stay
+open. An account that sets it in an order needs the right above.
+
+**Which published addresses nobody else can move.** Only the ones the platform writes into the contract itself:
+`blueprintContract.sso.deepLink.urlTemplate` and `blueprintContract.sso.logout.backchannelLogoutUrl` (`sloUrl` with mode
+`saml-slo`). With both set, the descriptor carries them as given, whatever else the order holds. Where the contract keeps the chart's
+placeholders, the descriptor takes its addresses from the order, and these fields of it are open to whoever may order:
+
+| Open field | What it decides in the descriptor |
+| --- | --- |
+| `console.url` | the sign-in address (`sso.deepLink.urlTemplate`), also beside a `console.horizonUrl` of the platform |
+| `publicEndpoints.enabled`, `publicEndpoints.baseDomain` | the sign-in address without `console.url`, and the sign-out address without `console.horizonUrl` |
+| `componentValues.horizon.conf.horizon.backchannel_logout.enabled` | off: no sign-out address, so no descriptor, also with `console.horizonUrl` set |
+| `enabled`, `profile` | Horizon left out: no sign-out address, so no descriptor, also with `console.horizonUrl` set |
+
+So a platform whose addresses must not move sets both in `blueprintContract.sso`, not `console.horizonUrl` alone. With `orderLimits` on,
+of these only `enabled` and `profile` stay open.
+
+**While an older version is served too.** During an update the API server can serve the earlier version of the
+`Openstack` kind beside the new one. A request through a version that does not declare `console.horizonUrl` or
+`accessEndLimitSeconds` loses them without the policy seeing it, so set these two once the older version is no longer served.
 
 **The umbrella's controller.** It holds the right by a ClusterRoleBinding that names its ServiceAccount exactly, never a
 namespace's group: `openstacks-v<version>` in the namespace core-provider runs in, `krateo-system` by default, where
@@ -1412,7 +1777,8 @@ change is done.
 **When a chart is rendered.** Every component chart, and the umbrella for each `componentValues` entry, refuses to render
 when its values hold:
 - any value of `extraObjects`, `conductor.initContainers`, `conductor.extraContainers`, `libvirt.extraContainers`,
-  `openvswitch.extraContainers`, `memcached.extraContainers` or `memcached.extraServicePorts`;
+  `openvswitch.extraContainers`, `memcached.extraContainers`, `memcached.extraServicePorts`, `pod.extraContainers` or
+  `pod.extraVolumes`;
 - a `hostPath` volume under `pod.mounts`;
 - `images.local_registry.active`, `volume.use_local_path.enabled` or
   `volume.use_local_path_for_single_pod_cluster.enabled` set to `true`;
@@ -1537,7 +1903,11 @@ chart renders no load-balancer annotations and assumes no DNS provider. How the 
   Its own Ingress objects are switched off: they were inert, because no controller serves their class. nova's noVNC
   base URL and glance's CORS origin follow too.
 - **Horizon:** its Service is `ClusterIP`, whatever you set for it. Its cookies become `Secure`, it
-  trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`.
+  trusts `X-Forwarded-Proto`, and it accepts CSRF only from `https://horizon.<baseDomain>`. It answers only requests for
+  `horizon.<baseDomain>`, for its Service `horizon-int` and for `localhost` (`kubectl port-forward`).
+- **Skyline has no public address.** No route is made for it: its session cookie carries neither `Secure` nor `HttpOnly`,
+  and its containers run as root (both as upstream ships them). Use Horizon from outside, and Skyline through
+  `kubectl port-forward`.
 - **An ingress NetworkPolicy for the install namespace.** It denies everything by default, then allows:
   - this namespace;
   - `nodeCIDRs`. These are required: neutron's agents, nova-compute, libvirt and openvswitch run on the host network,
@@ -1617,15 +1987,22 @@ gives `https://horizon.<baseDomain>/auth/switch/0123456789abcdef0123456789abcdef
 Delete what you created through the KOG providers first (servers, volumes, networks), while OpenStack still answers. Then delete
 the Openstack resource, which removes every component.
 
-Two things are kept on purpose, so that a mistaken delete can be undone by installing again:
+Three things are kept on purpose, so that a mistaken delete can be undone by installing again:
 
-- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-rabbitmq-rabbitmq-0`, and Glance's
+- **the volumes of MariaDB and RabbitMQ**, `mysql-data-mariadb-server-0` and `rabbitmq-data-openstack-rabbitmq-0`, and Glance's
   `glance-images` where the images are on a volume;
 - **the generated credentials**, the Secrets named `openstack-credential-*`, with `keystone-fernet-keys`,
-  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords.
+  `keystone-credential-keys` and `powerdns-api-key`. The kept database still expects these passwords;
+- **the resources of the external networks**, `NeutronNetwork` and `NeutronSubnet` named `external-<name>`. They hold the ids
+  under which the kept database knows the networks, so the next order takes up the same networks with their floating
+  addresses. Without an order they do nothing. Leave neutron-kog installed too: README "External networks".
 
-Keep both or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
+Keep the volumes and the credentials, or delete both: the database accepts only the passwords it was created with. Deleting them is final: what was
 encrypted with these keys, for example Barbican's secrets, cannot be read again.
+
+Swift's objects stay too, on the nodes' own devices, and even after the namespace is deleted. They can be read again only with the
+two Secrets described in "swift's hash path secrets" and the same project ids: keep a copy of the Secrets and a backup of
+Keystone's database outside the cluster.
 
 ## Editing or deleting a root Secret
 
@@ -1713,6 +2090,44 @@ delete neither root during a rotation: an edit of a generation root is reported 
 (`status.credentialDrift`).
 
 ## Upgrading an existing install
+
+### Upgrading from 0.3.89 or earlier: RabbitMQ 3.10 to 4.x
+
+RabbitMQ 3.10 cannot be updated to 4.x in place. The update starts a new, empty broker and removes the old one, so it
+needs your agreement: without it the update is refused, **nothing changes**, and the message is on the Openstack
+resource's `Ready` condition.
+
+- **Lost:** requests between OpenStack services that are under way at that moment. A server, volume or network being
+  created or deleted then can stay unfinished; delete it and repeat. Usage notifications of about the last minute.
+- **Not touched:** running servers, networks, volumes, and the database.
+- **For some minutes** creating and changing things fails, until every service has restarted. Reading keeps working.
+
+**Going forward:**
+1. Choose a time when nothing is being created.
+2. Set the new version, then agree:
+   ```yaml
+   messaging:
+     replaceBroker: true
+   ```
+   An older version does not know this field and drops it, so set it once the new version is in place.
+3. When every component is Ready, `replaceBroker` has no effect any more and can stay or go.
+
+From 0.3.35 or earlier, go to 0.3.89 first (`hack/migrate-to-pvc.py`, below), and from there to the new version.
+
+**Going back:** remove `messaging.replaceBroker` and set the previous version. The old broker starts again on its own
+volume, `rabbitmq-data-rabbitmq-rabbitmq-0`, which the update does not touch. The same interruption applies.
+
+**Going forward a second time** is refused while the 4.x volumes of the first time exist, because their queues can hold
+requests of that time, which the services would then carry out. Delete them first:
+```bash
+kubectl -n openstack get pvc -o name | grep rabbitmq-data-openstack-rabbitmq | xargs kubectl -n openstack delete
+```
+
+**When you will not go back:** delete the old volume, `rabbitmq-data-rabbitmq-rabbitmq-0`.
+
+If your `componentValues` set `rabbit_ha_queues: true`, or `endpoints.oslo_messaging.statefulset`, for any component,
+remove them first: both are refused. A client of your own that reads RabbitMQ at `rabbitmq.openstack.svc` has to use
+`openstack-rabbitmq.openstack.svc`.
 
 Bumping the blueprint version on a running install is one `kubectl apply` of the new
 `CompositionDefinition`, and the orchestrator rolls the components forward. Two things about
@@ -1966,15 +2381,16 @@ Three checks keep this true:
 
 ### barbican's key-encryption key (#319)
 
-In OpenStack 2026.1 barbican's `[simple_crypto_plugin] kek` has no default: without one the plugin cannot start and
+Since OpenStack 2026.1 barbican's `[simple_crypto_plugin] kek` has no default: without one the plugin cannot start and
 every `POST /v1/secrets` answers 500. The umbrella generates one per install when barbican is selected:
-`openstack-credential-barbican-simple-crypto-kek`, a 32 character alphanumeric root. barbican-api and the db-sync Job
+`openstack-credential-barbican-simple-crypto-kek`, a 32 character alphanumeric root. Barbican's API and its Jobs
 read its base64 (a valid Fernet key) from a drop-in, `83-simple-crypto-kek.conf`, in `/etc/barbican/barbican.conf.d/`.
 - **Never delete or replace this root.** Every secret barbican stores is wrapped with it; without it they are unreadable.
   It is not part of `rotate` (only `oslo-messaging-<service>` ids are), and a hand edit is reported on
   `status.credentialDrift` and reaches no running pod.
-- Upgrading: installs that never had a kek could not store secrets, so nothing is lost. An install that sets
-  `componentValues.barbican.conf.barbican.simple_crypto_plugin.kek` keeps that value and gets no second key.
+- Do not set `componentValues.barbican.conf.barbican.simple_crypto_plugin.kek`: it would replace the generated key, so the chart
+  refuses it. An install that has used its own key from the first day sets `componentValues.barbican.conf.simple_crypto_own_kek:
+  true` beside it, keeps that key and gets no second one. With that switch a missing or malformed key is refused.
 - Another secret store plugin (`conf.barbican.secretstore` / `conf.barbican.crypto` without `store_crypto` and
   `simple_crypto`) is left alone: no kek is delivered.
 
@@ -2301,15 +2717,15 @@ pods behind a service it waits on. It fails on any Job that is not a hook.
 
 Every hook Job is bounded by `spec.activeDeadlineSeconds`, 1800 seconds by default
 (`helm3_hook_deadline_seconds` overrides it per chart; a positive `jobs.<name>.activeDeadlineSeconds`
-overrides it per Job). Helm waits for each hook to complete, and the controller sets no limit on a
-Helm operation, so an unbounded hook that can never finish holds its release in `pending-install`
-forever with no condition on the Composition. That happened to cinder on a cold 0.3.42 install,
-waiting on Ceph objects nothing creates (#204, #196). 1800s is about 2.7 times the slowest Job
-measured anywhere (672s, on the #179 upgrade); on a cold install the slowest of 161 Jobs took 101s.
-Measured with core-provider 2.13.72 on a hook that can never start: at the deadline the operation
-fails with `job … failed: DeadlineExceeded`, the controller logs it and retries as an upgrade, once
-per deadline. **The Composition still reports `Ready=True`/`Synced=True` meanwhile**
-(core-provider#403), so read the Helm release status, not the conditions, when a component stalls.
+overrides it per Job). 1800s is about 2.7 times the slowest Job measured anywhere (672s, on the #179 upgrade); on a cold
+install the slowest of 161 Jobs took 101s.
+
+**core-provider's own limit comes first.** Current versions, 2.13.194 among them, stop each hook after 15 minutes (`cdc.helmTimeout`
+in core-provider's chart) and then try the install again, with growing pauses and no limit on the number of attempts. From the third
+failed attempt the component reports `Ready=False/InstallFailing`. So a hook that needs longer never succeeds: raise
+`cdc.helmTimeout` above your slowest Job. Older versions, 2.13.72 among them, had no limit of their own: a hook that couldn't
+start failed at the Job's deadline, with `DeadlineExceeded`, and the component still reported `Ready=True`
+(core-provider#403). That happened to cinder on a cold 0.3.42 install, waiting on Ceph objects nothing creates (#204, #196).
 `hack/validate-job-hooks.py` fails on any hook Job without a positive deadline.
 
 Two costs, both measured:
@@ -2691,15 +3107,64 @@ it refuses to render the upgrade: the Composition reports `Ready=False`, naming 
 The revision already deployed stays as it is, so the old agents keep running on their current nodes meanwhile (measured
 on an upgrade from 0.3.75: "Upgrading to 0.3.76" below).
 
-**Removing a network from `external.networks`** removes its two CRs on the release's next upgrade, and neutron-kog then asks
-neutron to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CR should stay until the
-delete succeeds (read from neutron-kog's RestDefinition, which declares a delete verb; not measured). Nothing is kept or
-listed, unlike a network a person created. Delete the floating IPs and routers first.
+**Removing a network from `external.networks`** removes its two CRs within two reconciles, and neutron-kog then asks neutron
+to delete the network. neutron answers 409 while ports or floating IPs still use it, and the CRs stay in deletion until the
+delete succeeds. Delete the floating IPs and routers first. Take the networks out of the list before you set
+`kogCredentials.enabled: false` or leave out neutron: after that nothing can delete them, and they stay as they are.
+
+**Removing the whole order deletes no network.** The CRs stay, and so does the database. Order again with the same
+`external.networks` and the networks, their ids, their floating addresses and the routers' addresses are the same as before. A
+network that the new order no longer lists is deleted, as above. Three things to know:
+
+- **The CRs are what recognises a network, by its id.** A network that somebody else made with the same name is never taken
+  over. Delete the CRs, or remove neutron-kog's CRDs, and the next order can't find its networks: neutron refuses to create
+  a second one on the same physnet or VLAN (409), and the order doesn't become Ready.
+- **Deleting a kept CR by hand** (`kubectl delete`) leaves the network in neutron, also while an order is running. To delete a
+  network, take it out of `external.networks`.
+- **If you delete the database's volumes,** leave the CRs or delete them: the next order makes the networks again, with new ids.
 
 **Not verified on a cluster yet:** the reconcile of these CRs by neutron-kog (its provider fields and the update body are
 read from its source and checked offline), the controller's RBAC to create and read the CRs, and a floating IP's traffic.
 `hack/validate-external-network.py` checks every rendered object and runs the init refusals against stand-ins for `ip` and
 `ovs-vsctl`.
+
+### When a network node or its agents stop
+
+**Routers don't move by themselves.** A router runs on one network node. While that node is down, its floating addresses and
+the outgoing traffic of its networks stop. With only the L3 agent stopped and the node alive, the router keeps working as it is:
+changes don't reach it, and machines behind it get no metadata until the agent is back. So start the agent again first.
+
+**To move a router by hand**, as an administrator:
+
+1. Find the agents: `openstack network agent list --router <router>` shows where it is,
+   `openstack network agent list --agent-type l3` shows which agents are alive.
+2. Make sure the old node no longer answers for the router. It is switched off, or you run
+   `ip netns delete qrouter-<router id>` on it. Otherwise two nodes answer for the same addresses.
+3. `openstack network agent remove router --l3 <old agent> <router>`
+4. `openstack network agent add router --l3 <new agent> <router>`
+
+**To have routers moved automatically**, order:
+
+```yaml
+componentValues:
+  neutron:
+    conf:
+      neutron:
+        DEFAULT:
+          allow_automatic_l3agent_failover: true
+```
+
+`neutron-periodic-worker` then moves every router whose L3 agent has not reported for 150 seconds to a live one. It cannot tell a
+dead node from a stopped agent. **If only the agent is down**, for example during a slow image pull or a RabbitMQ fault, the router
+still runs on the old node and answers there too, until that agent is back and cleans up. Connections can break in that time.
+Routers aren't moved back.
+
+**DHCP moves by itself** (`allow_automatic_dhcp_failover`, on by default, as in Neutron). A network whose DHCP agent has not
+reported for 150 seconds gets another one, so new machines still get an address. This is safe with the old node alive: both answer
+with the address that Neutron recorded for the machine.
+
+Moving a router by hand and the automatic move were measured on a cluster. For the DHCP agent, this was seen too: when the stopped agent
+comes back, the old namespace of a moved network can stay on its node. `ip netns delete qdhcp-<network id>` removes it there.
 
 ### Running guests on KVM
 
@@ -2909,10 +3374,15 @@ ha:
   wants.
 - **Off changes nothing:** every chart renders as it always has.
 
-**RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Above
-1, every component that lists RabbitMQ hosts gets the count, so its transport URL (and ceilometer's notification URLs)
-lists every node. A component whose `componentValues` set a different count is refused. watcher names the headless
-Service, whose DNS answers every ready node, so it needs nothing passed.
+**RabbitMQ's host count has one source,** with or without `ha`: `componentValues.rabbitmq.pod.replicas.server`. Every
+component that lists RabbitMQ hosts gets the list, so its transport URL (and ceilometer's notification URLs) lists every
+node. A component whose `componentValues` set a different count or broker is refused. watcher names the headless
+Service, whose DNS answers every ready node. Use 1 or 3: RabbitMQ 4.x keeps its users and queues by majority, so two
+nodes stop when either is lost.
+
+**RabbitMQ is 4.3 in both messaging backends (#618),** and every client runs quorum queues
+(`haTopology.messagingQuorumConf`): 4.x has no mirrored queues and 4.3 refuses the transient queues oslo.messaging
+declares by default. The broker is StatefulSet and Service `openstack-rabbitmq`, with a 10Gi volume per node.
 
 RabbitMQ and MariaDB move to their operators in later phases (#309). `hack/validate-ha-propagation.py` checks all of
 the above against the rendered charts.
@@ -2928,7 +3398,7 @@ messaging:
   [krateo-blueprints/rabbitmq-operator-blueprint](https://github.com/krateo-blueprints/rabbitmq-operator-blueprint)
   installs. That blueprint needs cert-manager.
 - **No release yet:** neither that blueprint nor this mode has a release until the H2 live tests have run.
-- **Image:** pinned to `rabbitmq:4.3.4-management`, never the operator's default.
+- **Image:** pinned to `rabbitmq:4.3.9-management`, never the operator's default.
 - **Administrator:** comes from the install's generated root.
 - **Clients:** every component lists the cluster's pods and runs quorum queues, which RabbitMQ 4.x needs.
 - **Users and vhosts:** instead of a rabbit-init Job, each component's RabbitMQ user, vhost, permissions and policies
@@ -2947,8 +3417,8 @@ messaging:
   core-provider's next retry.
 - **Refusals, on the Composition's status:** the rabbitmq component refuses a cluster without the operator's CRD,
   and an install that already runs the chart-mode broker; moving one over is a separate migration (H2c).
-- **Off (`chart`, the default):** nothing changes.
-- **Gate:** `hack/validate-messaging-operator.py` checks all of the above.
+- **`chart`, the default:** the same RabbitMQ version, the same quorum queues; users and vhosts come from the rabbit-init Jobs.
+- **Gate:** `hack/validate-messaging-operator.py` checks all of the above, for both backends.
 
 **nova-compute's liveness checks the process only (#146).** Upstream's liveness and startup probes ping nova-compute
 over RPC, so a RabbitMQ outage restarted every hypervisor's agent at once and repaired nothing. Readiness keeps the RPC
@@ -3036,9 +3506,10 @@ Two settings to check **before** an upgrade from 0.3.78 or earlier to 0.3.80 or 
 
 - **The console and deep-link addresses.** The descriptor (`<name>-blueprint-descriptor`) replaces the `*.example.com`
   placeholders with the installation's own addresses: `console.url` when it is set, otherwise `https://horizon.<baseDomain>`
-  when `publicEndpoints` is on and Horizon is selected; the logout address only the latter. From the release after 0.3.89,
+  when `publicEndpoints` is on and Horizon is selected; the logout address is `<console.horizonUrl>/auth/backchannel-logout/` when `console.horizonUrl` is set,
+  otherwise the latter, and either only while Horizon's sign-out receiver is on. A host under `example.com` counts as not set. From the release after 0.3.89,
   without both no descriptor is published, and one published by an earlier release is removed. With `console.url` and no
-  public endpoints, set `blueprintContract.sso.logout.backchannelLogoutUrl` as well. Note that `console.url` is what the
+  public endpoints, set `console.horizonUrl` as well (or `blueprintContract.sso.logout.backchannelLogoutUrl`). Note that `console.url` is what the
   platform's link opens, so a console address there opens the console, not a project.
 
 ### Upgrading to 0.3.84: Horizon is no longer on NodePort 31000

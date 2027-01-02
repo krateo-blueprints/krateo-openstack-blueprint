@@ -9,5 +9,4 @@ description: Log entry, rendered into docs/log.md by hack/render-log.py.
   be read, and an order that lets users make credentials that outlive a sign-in. docs/configuration.md,
   "accessEndLimitSeconds", says what is counted and what is not.
 - Not set (the default), nothing changes.
-- Only the platform may set, change or remove the field where `openstack-capabilities` is installed. The new list
-  `privilegedFields.openstackKeepFields` names the fields only the platform may remove.
+- Only the platform may set, change or remove the field where `openstack-capabilities` is installed.

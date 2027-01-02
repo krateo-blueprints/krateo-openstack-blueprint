@@ -1,0 +1,8 @@
+chart: blueprints/redis/chart
+upstream: redis
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+drop:
+  - path: "templates/test/_python_redis_tests.py.tpl"
+    why: It needs an image that is published only as `latest`; the test runs redis-cli instead (#131).

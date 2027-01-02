@@ -46,9 +46,9 @@ charts:
   blueprints/libvirt/chart:
     source: measured
     image: libvirt
-    tag: 2026.1-ubuntu_noble-20261228
-    version: "10.0.0"
-    how: "docker run of that exact image, linux/amd64, digest sha256:6fb833ee361af0f44794f2e87c9d9cc92934cbce41a9ed76dee62761dcdd7da7 (OVH, 2026-12-29, #617): libvirtd --version -> libvirtd (libvirt) 10.0.0; dpkg: libvirt-daemon, libvirt0 and libvirt-clients 10.0.0-2ubuntu8.20. Earlier, the 20261117 build: Trivy package list (CI run 44192027861), 10.0.0"
+    tag: 2026.2-ubuntu_resolute-20261228
+    version: "12.0.0"
+    how: "docker run of that exact image, linux/amd64, digest sha256:388f8f80c3c0cc393fd39e6bcae61af86c7406aa09790b97231b943950066dfe (OVH, 2027-01-01, #621): libvirtd --version -> libvirtd (libvirt) 12.0.0; dpkg: libvirt-daemon, libvirt0 and libvirt-clients 12.0.0-1ubuntu5.7"
   blueprints/magnum/chart:
     source: series
   blueprints/manila/chart:
@@ -72,9 +72,10 @@ charts:
     source: series
   blueprints/octavia/chart:
     source: series
+  # nova, not keystone: keystone is the first chart on 2026.2 and nova one of the last, so this says 2026.2 when most do.
   blueprints/openstack/chart:
     source: series-of
-    chart: blueprints/keystone/chart
+    chart: blueprints/nova/chart
   # Krateo's own chart (#312): what it runs that versions it is openstack-exporter; the collector and mysqld-exporter
   # images carry their own versions in their tags. Measured, not `tag`: the tag rule drops a suffix after `-`, which
   # would read 2.0.0-alpha as the release 2.0.0.
@@ -120,7 +121,7 @@ charts:
     source: series
   blueprints/openstack/capabilities:
     source: series-of
-    chart: blueprints/keystone/chart
+    chart: blueprints/nova/chart
   charts/helm-toolkit:
     source: library
   distribution/identity-derive-poc:

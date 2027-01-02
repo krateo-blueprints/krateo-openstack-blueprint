@@ -1,13 +1,24 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 # Full OpenStack-Helm mariadb defaults with the blueprint's validated overrides applied
-# (2026.1-ubuntu_noble images, single-replica, Krateo-CDC-friendly). A small curated
+# (dated images, single-replica, Krateo-CDC-friendly). A small curated
 # subset is overridable per Composition (see values.schema.json).
 conf:
   backup:
     base_path: /var/backup
     days_to_keep: 3
     enabled: false
-    mysqldump_options: '--single-transaction --quick --add-drop-database --add-drop-table
-      --add-locks --databases
+    mysqldump_options: '--single-transaction --quick --add-drop-database --add-drop-table --add-locks --databases
 
       '
     validateData:
@@ -49,8 +60,7 @@ conf:
 
       bind_address=0.0.0.0
 
-      port={{ tuple "oslo_db" "direct" "mysql" . | include "helm-toolkit.endpoints.endpoint_port_lookup"
-      }}
+      port={{ tuple "oslo_db" "direct" "mysql" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
 
 
       # When a client connects, the server will perform hostname resolution,
@@ -133,8 +143,7 @@ conf:
 
       #
 
-      # The buffer pool is where data and indexes are cached: having it as large as
-      possible
+      # The buffer pool is where data and indexes are cached: having it as large as possible
 
       # will ensure you use memory and not disks for most read operations.
 
@@ -183,16 +192,13 @@ conf:
 
       innodb_flush_log_at_trx_commit=1
 
-      wsrep_cluster_name={{ tuple "oslo_db" "direct" . | include "helm-toolkit.endpoints.hostname_namespaced_endpoint_lookup"
-      | replace "." "_" }}
+      wsrep_cluster_name={{ tuple "oslo_db" "direct" . | include "helm-toolkit.endpoints.hostname_namespaced_endpoint_lookup" | replace "." "_" }}
 
       wsrep_on=1
 
       wsrep_provider=/usr/lib/galera/libgalera_smm.so
 
-      wsrep_provider_options="evs.suspect_timeout=PT30S; gmcast.peer_timeout=PT15S;
-      gmcast.listen_addr=tcp://0.0.0.0:{{ tuple "oslo_db" "direct" "wsrep" . | include
-      "helm-toolkit.endpoints.endpoint_port_lookup" }}"
+      wsrep_provider_options="evs.suspect_timeout=PT30S; gmcast.peer_timeout=PT15S; gmcast.listen_addr=tcp://0.0.0.0:{{ tuple "oslo_db" "direct" "wsrep" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}"
 
       wsrep_slave_threads=12
 
@@ -226,8 +232,7 @@ conf:
 
       protocol=tcp
 
-      port={{ tuple "oslo_db" "direct" "mysql" . | include "helm-toolkit.endpoints.endpoint_port_lookup"
-      }}
+      port={{ tuple "oslo_db" "direct" "mysql" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
 
       {{ if .Values.manifests.certificates }}
 
@@ -284,14 +289,6 @@ conf:
     - --number-char-cols=1
     - --number-int-cols=1
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - mariadb-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
   static:
     cluster_wait:
       services:
@@ -299,10 +296,6 @@ dependencies:
         service: oslo_db
     controller:
       services: null
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     mariadb_backup:
       services:
       - endpoint: internal
@@ -333,18 +326,6 @@ endpoints:
       dns_tcp:
         default: 53
     scheme: http
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   monitoring:
     host_fqdn_override:
       default: null
@@ -423,25 +404,21 @@ endpoints:
       default: http
 extraObjects: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
     # Krateo (#302, #206): the pre-delete hook-cleanup Job's image, which must have python. It ran in ks_user's
     # openstack-client image until #302 removed the ks-user Job and that key with it.
-    hook_cleanup: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    hook_cleanup: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     mariadb: quay.io/airshipit/mariadb:ubuntu_noble-20261228
-    mariadb_backup: quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+    mariadb_backup: quay.io/airshipit/porthole-mysqlclient-utility:c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
     mariadb_controller: quay.io/airshipit/mariadb:ubuntu_noble-20261228
-    prometheus_create_mysql_user: quay.io/airshipit/mariadb:11.4.8-noble
-    prometheus_mysql_exporter: docker.io/prom/mysqld-exporter:v0.12.1
-    prometheus_mysql_exporter_helm_tests: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
+    prometheus_create_mysql_user: quay.io/airshipit/mariadb:ubuntu_noble-20261228
+    prometheus_mysql_exporter: quay.io/prometheus/mysqld-exporter:v0.21.0
+    prometheus_mysql_exporter_helm_tests: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
     scripted_test: quay.io/airshipit/mariadb:ubuntu_noble-20261228
+    # The cluster-wait Job's image (off by default). Its script needs python3 with pymysql and pykube.
+    mariadb_scripted_test: quay.io/airshipit/mariadb:ubuntu_noble-20261228
 jobs:
   cluster_wait:
     clusterCheckRetries: 30
@@ -482,7 +459,6 @@ manifests:
   cron_job_mariadb_backup: false
   deployment_controller: true
   job_cluster_wait: false
-  job_image_repo_sync: true
   monitoring:
     prometheus:
       configmap_bin: true
@@ -500,7 +476,6 @@ manifests:
   secret_sst_password: true
   service: true
   service_discovery: true
-  service_error: false
   service_master: true
   statefulset: true
 monitoring:
@@ -632,12 +607,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
       mariadb_backup:
         requests:
           cpu: 100m
@@ -755,12 +724,9 @@ pod:
     mariadb:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
 release_group: null
 secrets:
   mariadb:

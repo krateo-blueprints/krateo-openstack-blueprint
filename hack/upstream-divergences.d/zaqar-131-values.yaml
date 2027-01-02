@@ -20,7 +20,7 @@ assertions:
       The kubernetes-entrypoint wait that makes a STANDALONE Zaqar Composition order itself
       behind redis. The umbrella's creation gate covers the orchestrated case; nothing
       covers the standalone one but this.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: "drivers:message_store:redis"
     why: >-
       Derives the uri from endpoints.message_store, exactly as the block above it derives

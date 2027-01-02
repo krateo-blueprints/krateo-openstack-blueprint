@@ -10,7 +10,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
----
 release_group: null
 
 labels:
@@ -30,63 +29,31 @@ labels:
 images:
   tags:
     test: docker.io/xrally/xrally-openstack:2.0.0
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    blazar_db_sync: quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261228
-    blazar_api: quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261228
-    blazar_manager: quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    blazar_db_sync: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
+    blazar_api: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
+    blazar_manager: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30788
   manager:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30789
 
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - blazar-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
@@ -120,6 +87,9 @@ dependencies:
           service: identity
         - endpoint: internal
           service: reservation
+        # The free pool is a Nova aggregate.
+        - endpoint: internal
+          service: compute
     db_init:
       services:
         - endpoint: internal
@@ -164,11 +134,6 @@ dependencies:
           service: reservation
         - endpoint: internal
           service: compute
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
-
 secrets:
   identity:
     admin: blazar-keystone-admin
@@ -177,14 +142,10 @@ secrets:
     test: blazar-keystone-test
   oslo_db:
     admin: blazar-db-admin
-    blazar: blazar-db-user
   oslo_messaging:
     admin: blazar-rabbitmq-admin
     blazar: blazar-rabbitmq-user
   tls:
-    oslo_db:
-      blazar:
-        internal: blazar-mariadb-client
     reservation:
       api:
         public: blazar-tls-public
@@ -192,6 +153,8 @@ secrets:
         nginx: blazar-tls-nginx
         nginx_cluster: blazar-tls-nginx-cluster
 
+    client:
+      blazar: blazar-client
 identity:
   openrc:
     exclude_vars: []
@@ -199,18 +162,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   identity:
     name: keystone
     auth:
@@ -280,9 +231,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       blazar:
         username: blazar
         password: password
@@ -300,9 +248,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       blazar:
         username: blazar
         password: password
@@ -377,15 +322,6 @@ endpoints:
       dns:
         default: 53
         protocol: UDP
-  ingress:
-    namespace: null
-    name: ingress
-    hosts:
-      default: ingress
-    port:
-      ingress:
-        default: 80
-
 pod:
   probes:
     manager:
@@ -401,14 +337,17 @@ pod:
     rpc_retries: 2
     api:
       default:
+        # Slack on purpose: a request may wait 60 seconds for the manager, so a busy API can miss a probe and still work.
+        # Restarted only after five minutes without one answer; harakiri (conf.blazar_api_uwsgi) acts before that.
         liveness:
-          enabled: True
+          enabled: true
           params:
             initialDelaySeconds: 60
-            periodSeconds: 10
-            timeoutSeconds: 5
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
         readiness:
-          enabled: True
+          enabled: true
           params:
             initialDelaySeconds: 60
             periodSeconds: 10
@@ -450,9 +389,6 @@ pod:
     blazar:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
@@ -460,27 +396,27 @@ pod:
     blazar_api:
       init_container: null
       blazar_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     blazar_manager:
       init_container: null
       blazar_manager:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     blazar_bootstrap:
       init_container: null
       blazar_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     blazar_db_sync:
       blazar_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     blazar_tests:
       init_container: null
       blazar_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
     manager: 1
@@ -584,12 +520,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -597,6 +527,10 @@ pod:
       limits:
         memory: 128Mi
 
+  etcSources:
+    blazar_api: []
+    blazar_db_sync: []
+    blazar_manager: []
 jobs:
   bootstrap:
     backoffLimit: 5
@@ -632,15 +566,15 @@ conf:
       debug: false
       log_config_append: /etc/blazar/logging.conf
       api_paste_config: /etc/blazar/api-paste.ini
-      os_auth_protocol:
-      os_auth_host:
-      os_auth_port:
-      os_region_name:
-      os_admin_username:
-      os_admin_password:
-      os_admin_project_name:
-      os_admin_user_domain_name:
-      os_admin_project_domain_name:
+      os_auth_protocol: null
+      os_auth_host: null
+      os_auth_port: null
+      os_region_name: null
+      os_admin_username: null
+      os_admin_password: null
+      os_admin_project_name: null
+      os_admin_user_domain_name: null
+      os_admin_project_domain_name: null
     database:
       max_retries: -1
       # -- Database connection URI. When empty the URI is auto-generated
@@ -663,14 +597,17 @@ conf:
       lock_path: /var/lock
     manager:
       plugins: physical.host.plugin,virtual.instance.plugin,flavor.instance.plugin,virtual.floatingip.plugin
+    # Blazar reads the free pool's name here. nova-scheduler's BlazarFilter reads its own
+    # [blazar:physical:host] aggregate_freepool_name: a name changed here has to be changed there as well.
+    nova:
+      aggregate_freepool_name: freepool
     enforcement:
       enabled_filters:
         - MaxLeaseDurationFilter
       max_lease_duration: 86400
     physical_host_plugin:
-      aggregate_freepool_name: freepool
       blazar_username: blazar
-      # blazar_password: the blazar user's (endpoints.identity.auth.blazar), filled in by templates/configmap-etc.yaml;
+      # blazar_password: the blazar user's (endpoints.identity.auth.blazar), filled in by templates/secret-etc.yaml;
       # with passwordFrom it arrives as a drop-in (#228). Setting it here overrides it in values mode only.
       blazar_project_name: service
       blazar_user_domain_name: service
@@ -694,7 +631,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_blazar:
       level: INFO
       handlers:
@@ -789,8 +727,7 @@ conf:
     tests:
       # NOTE:This is a dummy test added as a placeholder and currently, Rally does not support Blazar scenarios.
       Dummy.dummy:
-        -
-          args:
+        - args:
             sleep: 5
           runner:
             type: "constant"
@@ -800,12 +737,42 @@ conf:
             failure_rate:
               max: 0
     templates: []
+  blazar_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      module: blazar.wsgi.api:application
+      need-app: true
+      processes: 2
+      procname-prefix-spaced: "blazar-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # When no request starts or ends for this many seconds while one is running, in practice when all threads are stuck,
+      # the worker starts again. A request may wait 60 seconds for the manager (rpc_response_timeout); three times that
+      # leaves working requests alone. One stuck request beside healthy ones is not ended by this.
+      harakiri: 180
+      # Requests served at the same time by one process, so a slow client does not hold up the others and the probes.
+      threads: 4
+      thunder-lock: true
+      worker-reload-mercy: 80
 
+# The chart's bootstrap Job. It creates the Nova aggregate conf.blazar.nova.aggregate_freepool_name when it is missing:
+# Blazar adds compute hosts to it and never creates it, and a host added without it answers 404 and then, for ever, 409.
+# `script` takes further commands, run after that as the blazar user.
 bootstrap:
-  enabled: false
+  enabled: true
   ks_user: blazar
-  script: |
-    openstack token issue
+  script: ""
 
 manifests:
   certificates: false
@@ -813,12 +780,10 @@ manifests:
   configmap_etc: true
   deployment_api: true
   deployment_manager: true
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_drop: false
   job_db_sync: true
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -831,8 +796,6 @@ manifests:
   secret_ks_etc: true
   secret_rabbitmq: true
   service_api: true
-  service_ingress_api: false
-
 network_policy:
   blazar:
     ingress:
@@ -883,4 +846,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

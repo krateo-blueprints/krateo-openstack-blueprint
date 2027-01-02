@@ -1,0 +1,71 @@
+# The upstream every vendored chart moves to, and the decisions that hold for all of them. hack/revendor.py reads it.
+# To move again: change commit, date and images here, then merge chart by chart. Each hack/upstream.d/<chart>.yaml says
+# where that chart stands today.
+repository: https://github.com/openstack/openstack-helm
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+# An image tag that ends in `series` gets `suffix`, the dated build of the same image. A tag only our values have moves from
+# `previous` to the same, when it comes from `registry`. Images under `own` are built here and move by a decision in the record.
+images:
+  registry: quay.io/airshipit/
+  own: ghcr.io/krateo-blueprints/
+  previous: ":2026.1-ubuntu_noble"
+  series: ":2026.2-ubuntu_resolute"
+  suffix: "-20261228"
+# Decisions about values.yaml keys, in the form hack/revendor.py documents. A chart's own record comes first.
+values:
+  - path: "*mariadb_db*"
+    take: absent
+    why: Credentials are generated and rotated here (#228) and operators are chosen in the umbrella (#309); db-init stays.
+  - path: "*rabbitmq_topology*"
+    take: absent
+    why: As above, for the messaging account; rabbit-init stays.
+  - path: "*identity_entities*"
+    take: absent
+    why: It needs Keystone's identity controller, which watches custom resources in the whole cluster; the ks jobs stay.
+  - path: "*.custom_resources"
+    take: absent
+    why: Waits for the objects of the controllers above, which nobody makes here, so a pod with one never starts.
+  - path: "*.custom_resources.*"
+    take: absent
+    why: As above.
+  - path: "manifests.job_db_init*"
+    take: ours
+    why: The jobs do the work the three controllers would do.
+  - path: "manifests.job_rabbit_init*"
+    take: ours
+    why: The jobs do the work the three controllers would do.
+  - path: "manifests.job_ks_*"
+    take: ours
+    why: The jobs do the work the three controllers would do.
+  - path: "conf.*.oslo_messaging_rabbit.*"
+    take: ours
+    why: Queue types must match the broker, and an existing broker refuses a queue declared differently (#618).
+  - path: "conf.rabbitmq.policies"
+    take: ours
+    why: As above.
+  - path: "endpoints.*.auth.*.password"
+    take: ours
+    why: Upstream publishes default passwords; ours are generated (#228).
+  - path: "conf.logging.logger_root.handlers"
+    take: theirs
+    why: Everything goes to stdout, as upstream now does.
+  - path: "manifests.*ingress*"
+    take: absent
+    why: Upstream removed the Ingress templates; services are exposed by the umbrella's publicEndpoints.
+  - path: "manifests.job_image_repo_sync"
+    take: absent
+    why: Upstream removed the job.
+  - path: "extraObjects"
+    take: ours
+    why: >-
+      Upstream's default became a map, which also takes a list. The schema, and so the installed CRD, says a list, and a type
+      cannot change under existing objects.
+# Files of upstream that no chart brings in.
+drop:
+  - path: "templates/mariadb-db.yaml"
+    why: See manifests.mariadb_db above.
+  - path: "templates/rabbitmq-topology.yaml"
+    why: See manifests.rabbitmq_topology above.
+  - path: "templates/identity-entities.yaml"
+    why: See manifests.identity_entities above.

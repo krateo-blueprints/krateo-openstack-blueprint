@@ -1,0 +1,8 @@
+# Blazar never creates the free pool it adds hosts to, and a host added without it answers 409 for ever after. The
+# filter that would enforce a reservation is not in the Nova image: naming it in a default stops nova-scheduler.
+name: "Blazar's free pool is made once, and no default names a filter the image lacks"
+job: capability-roles
+order: 101
+run: |
+  python3 hack/validate-blazar-freepool.py --self-test .
+  python3 hack/validate-blazar-freepool.py .

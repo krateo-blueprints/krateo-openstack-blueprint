@@ -93,8 +93,8 @@ spec:
               mountPath: /tmp/rabbit-init.sh
               subPath: rabbit-init.sh
               readOnly: true
-{{- if $envAll.Values.manifests.certificates }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $tlsSecret "path" $tlsPath | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
+{{- if ne $tlsSecret "" }}
+{{- dict "enabled" true "name" "client-certs" "path" $tlsPath | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{- end }}
           env:
           - name: RABBITMQ_ADMIN_CONNECTION
@@ -107,9 +107,10 @@ spec:
               secretKeyRef:
                 name: {{ index $envAll.Values.secrets.oslo_messaging $serviceName }}
                 key: RABBITMQ_CONNECTION
+          - name: RABBITMQ_EXPECTED_HOST
+            value: {{ tuple "oslo_messaging" "internal" $envAll | include "helm-toolkit.endpoints.endpoint_host_lookup" | quote }}
 {{- if $envAll.Values.conf.rabbitmq }}
-{{- /* Krateo (#309 H2b): with quorum queues (endpoints.oslo_messaging.quorum_queues, set by the umbrella's
-       messaging.backend operator), every policy definition loses its ha-* keys. Classic queue mirroring is gone in
+{{- /* Krateo (#309 H2b): with quorum queues (endpoints.oslo_messaging.quorum_queues, set by the umbrella), every policy definition loses its ha-* keys. Classic queue mirroring is gone in
        RabbitMQ 4.x, which refuses a policy that names it, so the import would fail; quorum queues replicate by
        themselves. Everything else in the policy (message-ttl, ...) is kept. Off, the configuration passes unchanged. */}}
 {{- $aux := $envAll.Values.conf.rabbitmq }}
@@ -126,7 +127,7 @@ spec:
           - name: RABBITMQ_AUXILIARY_CONFIGURATION
             value: {{ toJson $aux | quote }}
 {{- end }}
-{{- if and $envAll.Values.manifests.certificates (ne $tlsSecret "") }}
+{{- if ne $tlsSecret "" }}
           - name: RABBITMQ_X509
             value: "REQUIRE X509"
           - name: USER_CERT_PATH
@@ -145,8 +146,8 @@ spec:
             name: {{ $configMapBin | quote }}
             defaultMode: 0555
 {{- end }}
-{{- if $envAll.Values.manifests.certificates }}
-{{- dict "enabled" $envAll.Values.manifests.certificates "name" $tlsSecret | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- if ne $tlsSecret "" }}
+{{- dict "enabled" true "name" "client-certs" "secretName" $tlsSecret | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{- end }}
 {{- end }}
 {{- end -}}

@@ -12,8 +12,8 @@ size only.
      live process counts of all 72 container kinds of that run. Each must be rendered as an integer from 1 to MAX. The defaults
      live in the images, so no render shows them, and the list is explicit.
   2. No rendered text of any chart asks the machine: cpu_count, nproc, os.sched_getaffinity.
-  3. gnocchi-api recycles its workers: --reload-on-rss, between 100 and half of the container's memory limit in MiB, divided by its
-     number of processes.
+  3. gnocchi-api recycles its workers: reload-on-rss in the uWSGI file it starts with, between 100 and half of the container's memory
+     limit in MiB, divided by its number of processes.
 
 Fails when helm or PyYAML is missing, and when a chart does not render.
 """
@@ -78,18 +78,23 @@ def mib(v):
     return float(m.group(1)) * (1024 if m.group(2) == "Gi" else 1) if m else None
 
 
-def judge_recycle(script, limit):
-    m = re.search(r"--reload-on-rss\s+(\d+)", script or "")
-    n = re.search(r"--processes\s+(\d+)", script or "")
-    if not m or not n:
-        return ["gnocchi-api starts uWSGI without --reload-on-rss or --processes"]
-    top = (mib(limit) or 0) / 2 / int(n.group(1))
-    if not 100 <= int(m.group(1)) <= top:
-        return ["gnocchi-api recycles at %s MiB with %s processes, want 100 to %d under its limit %s" % (m.group(1), n.group(1), top, limit)]
+def judge_recycle(command, files, limit):
+    name = next((os.path.basename(w) for w in (command or []) if str(w).endswith(".ini")), None)
+    conf = ini(files.get(name) or "")
+    rss, n = conf.get(("uwsgi", "reload-on-rss"), ""), conf.get(("uwsgi", "processes"), "")
+    if not rss.isdigit() or not n.isdigit() or int(n) < 1:
+        return ["gnocchi-api starts uWSGI without reload-on-rss or processes (%s)" % (name or "no uWSGI file in its command")]
+    top = (mib(limit) or 0) / 2 / int(n)
+    if not 100 <= int(rss) <= top:
+        return ["gnocchi-api recycles at %s MiB with %s processes, want 100 to %d under its limit %s" % (rss, n, top, limit)]
     return []
 
 
 def self_test():
+    cmd = ["uwsgi", "--ini", "/etc/gnocchi/g.ini"]
+
+    def g(text):
+        return {"g.ini": "[uwsgi]\n" + text}
     ok = {"cloudkitty.conf": "[orchestrator]\nmax_workers = 1\nmax_workers_reprocessing = 1\n"}
     cases = [
         ("fixed", judge_workers("cloudkitty", ok), 0),
@@ -100,10 +105,11 @@ def self_test():
         ("skyline's old gunicorn", judge_asks("skyline", {"g.py": "workers = (1 + multiprocessing.cpu_count()) // 2"}), 1),
         ("a shell that asks", judge_asks("x", {"a.sh": "exec uwsgi --processes $(nproc)"}), 1),
         ("a comment that mentions it", judge_asks("x", {"a.sh": "# not nproc\nexec uwsgi --processes 2"}), 0),
-        ("recycling", judge_recycle("uwsgi --processes 2 --reload-on-rss 200", "1Gi"), 0),
-        ("no recycling", judge_recycle("uwsgi --processes 2", "1Gi"), 1),
-        ("recycling above what the limit allows", judge_recycle("uwsgi --processes 2 --reload-on-rss 400", "1Gi"), 1),
-        ("no limit known", judge_recycle("uwsgi --processes 2 --reload-on-rss 200", None), 1),
+        ("recycling", judge_recycle(cmd, g("processes = 2\nreload-on-rss = 200"), "1Gi"), 0),
+        ("no recycling", judge_recycle(cmd, g("processes = 2"), "1Gi"), 1),
+        ("recycling above what the limit allows", judge_recycle(cmd, g("processes = 2\nreload-on-rss = 400"), "1Gi"), 1),
+        ("no limit known", judge_recycle(cmd, g("processes = 2\nreload-on-rss = 200"), None), 1),
+        ("a command that reads another file", judge_recycle(["uwsgi", "--ini", "/etc/x.ini"], g("processes = 2\nreload-on-rss = 200"), "1Gi"), 1),
     ]
     wrong = [(n, g, w) for n, g, w in cases if len(g) != w]
     for n, g, w in wrong:
@@ -118,7 +124,7 @@ def main():
     if shutil.which("helm") is None:
         print("FAILED MEASUREMENT: helm not on PATH, so nothing was rendered")
         return 2
-    fails, n, texts, recycled = [], 0, 0, False
+    fails, n, texts, recycled, api = [], 0, 0, False, None
     comps = [c["name"] for c in yaml.safe_load(open(os.path.join(ROOT, "blueprints", "openstack", "chart", "values.yaml")))["components"]]
     with tempfile.TemporaryDirectory() as tmp:
         for c in comps:
@@ -147,10 +153,11 @@ def main():
                 for x in ((d.get("spec") or {}).get("template") or {}).get("spec", {}).get("containers", []) if d.get("kind") in ("Deployment", "StatefulSet", "DaemonSet") else []:
                     files["command of %s/%s" % (d["metadata"]["name"], x["name"])] = "\n".join(str(y) for y in (x.get("command") or []) + (x.get("args") or []))
                     if c == "gnocchi" and x["name"] == "gnocchi-api":
-                        script = next((files[k] for k in files if k == "gnocchi-api.sh"), None)
-                        fails += judge_recycle(script, ((x.get("resources") or {}).get("limits") or {}).get("memory"))
-                        recycled = True
+                        api = (x.get("command") or []) + (x.get("args") or []), ((x.get("resources") or {}).get("limits") or {}).get("memory")
             texts += len(files)
+            if c == "gnocchi" and api:
+                fails += judge_recycle(api[0], files, api[1])
+                recycled = True
             if c in WORKERS:
                 fails += judge_workers(c, files)
             fails += judge_asks(c, files)

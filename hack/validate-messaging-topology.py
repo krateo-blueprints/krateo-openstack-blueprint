@@ -80,13 +80,14 @@ def _load(name):
 # render_identity (H2 run 2): every render this gate makes from the umbrella's operator spec must hold no two resources
 # of one identity, which helm template accepts and helm install refuses.
 LEDGER = _load("render_identity").Ledger(os.path.basename(__file__))
+umbrella_spec = _load("umbrella_spec")
 
 
 def emit(tag, docs):
     if not EMIT:
         return
     # rabbitmq.com objects, and the ExternalSecrets whose Secrets the operators' webhooks read (eso_model, #405).
-    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).startswith("rabbitmq.com/")
+    objs = [d for d in docs if d and (str(d.get("apiVersion", "")).partition("/")[:2] == ("rabbitmq.com", "/")
                                       or d.get("kind") == "ExternalSecret")]
     if objs:
         with open(os.path.join(EMIT, "%s.yaml" % tag), "w") as f:
@@ -138,12 +139,15 @@ def helm_template(chart, release, values):
 def op_specs(tmp):
     comp = open(os.path.join(UMBRELLA, "templates", "compositions.yaml")).read()
     start = comp.find("{{- $ov := ")
-    op = comp.find('include "osh.messagingOperatorValues"', start)
+    op = comp.find('include "osh.messagingValues"', start)
     end = comp.find("{{- end }}", op) if op >= 0 else -1
     if start < 0 or end < 0:
-        fail("1: compositions.yaml builds no spec through osh.messagingOperatorValues")
+        fail("1: compositions.yaml builds no spec through osh.messagingValues")
         return None
     u = stage(UMBRELLA, tmp, "umbrella")
+    # A component no order may select (`withheld`) keeps its chart and its wiring, and both stay checked here: its chart
+    # is rendered below in operator mode, so the umbrella has to write the user projection it imports.
+    umbrella_spec.orderable_copy(u)
     open(os.path.join(u, "templates", "zz-gate-topology-probe.yaml"), "w").write(
         '{{- $sel := splitList " " (include "osh.selected" (list $)) }}\n{{- $dr := include "osh.deregistration" (list $ (splitList " " (include "osh.selected" (list $))) (list)) | fromYaml }}\n{{- range $c := .Values.components }}\n'
         + comp[start:end + len("{{- end }}")] + '\n# TOPOSPEC {{ $c.name }} {{ $ov | toJson }}\n{{- end }}\n')
@@ -253,7 +257,7 @@ def main():
             manifests = dict(cv.get("manifests") or {})
             manifests.update((spec.get("manifests") or {}))
             runs = manifests.get("job_rabbit_init", True) and manifests.get("secret_rabbitmq", True)
-            topo_docs = [d for d in docs if d.get("apiVersion", "").startswith("rabbitmq.com/") and d.get("kind") in KINDS]
+            topo_docs = [d for d in docs if d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/") and d.get("kind") in KINDS]
             for d in topo_docs:
                 rendered_crs.add((d["kind"], d["metadata"]["name"]))
             emit(chart, docs)   # emit() keeps the rabbitmq.com objects and the ExternalSecrets (the projections)
@@ -396,9 +400,9 @@ def main():
             fail("2b: nova with job_rabbit_init off does not render in operator mode: %s" % err.strip()[:200])
         else:
             ndocs = [d for d in yaml.safe_load_all(out) if d]
-            stray = [d["metadata"]["name"] for d in ndocs if d.get("apiVersion", "").startswith("rabbitmq.com/")]
+            stray = [d["metadata"]["name"] for d in ndocs if d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/")]
             bad = [(wl, c.get("name")) for wl, _, _, crs in waits(ndocs) for c in crs
-                   if (c.get("apiVersion") or "").startswith("rabbitmq.com/")]
+                   if (c.get("apiVersion") or "").partition("/")[:2] == ("rabbitmq.com", "/")]
             if stray or bad:
                 fail("2b: nova with job_rabbit_init off renders %s and waits on %s" % (stray, bad[:3]))
             if not waits(ndocs):
@@ -423,7 +427,7 @@ def main():
         rc, out, err = helm_template(w, "nova", {})
         docs = [d for d in yaml.safe_load_all(out) if d] if rc == 0 else []
         if not any(d.get("kind") == "Job" and d["metadata"]["name"] == "nova-rabbit-init" for d in docs) or \
-                any(d.get("apiVersion", "").startswith("rabbitmq.com/") for d in docs):
+                any(d.get("apiVersion", "").partition("/")[:2] == ("rabbitmq.com", "/") for d in docs):
             fail("4: nova at its defaults must render its rabbit-init Job and no rabbitmq.com resource")
         counts["4"] = True
     report()

@@ -118,10 +118,10 @@ blueprintContract:
           (!((has(object.spec.profile) && object.spec.profile == 'full') ||
           (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ?
           !object.spec.enabled.all(c, c in [
-          'aodh', 'barbican', 'blazar', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
-          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
+          'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
+          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb',
           'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
-          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
           has(object.spec.profile) && object.spec.profile != 'identity')) ||
           (has(object.metadata.annotations) &&
           'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||
@@ -195,7 +195,8 @@ orderLimits:
 # approvals.openstack.krateo.io (ClusterRole openstack-privileged-fields), for the object's namespace and name, cannot
 # set or change them, in an `Openstack` object or in any component object of the kinds below. The right is aggregated
 # into no predefined role. An update that leaves such a field as it is passes, and so does removing it: the chart's
-# default then applies. {} passes, and so does, for the fields of an `Openstack` object, the default its schema fills
+# default then applies. Not so for the parts under openstackClosedFields: removing what the platform set there is a change,
+# and refused. {} passes, and so does, for the fields of an `Openstack` object, the default its schema fills
 # in; null, "" and [] count as set, at the field and above it. README, "Fields that only the platform may set".
 privilegedFields:
   enabled: true
@@ -270,6 +271,8 @@ privilegedFields:
     - openvswitch.extraContainers
     - memcached.extraContainers
     - memcached.extraServicePorts
+    - pod.extraContainers
+    - pod.extraVolumes
     - conf.apache
     - conf.mpm_event
     - conf.nginx
@@ -277,8 +280,6 @@ privilegedFields:
     - conf.security
     - conf.sso_callback_template
     - conf.tftp_map_file
-    - conf.wsgi_aodh
-    - conf.wsgi_ceilometer
     - conf.wsgi_cfn
     - conf.wsgi_cinder
     - conf.wsgi_heat
@@ -288,6 +289,7 @@ privilegedFields:
     - conf.wsgi_placement
     - conf.wsgi_script
     - conf.horizon.apache
+    - conf.horizon.local_settings_d
     - conf.horizon.security
     - conf.horizon.local_settings.template
     - conf.database.my
@@ -297,6 +299,7 @@ privilegedFields:
     - conf.init_modules.script
     - conf.dynamic_options.script
     - conf.vencrypt.cert_init_sh
+    - conf.keystone_api_uwsgi
     - conf.hooks.scripts
     - conf.swift_store
     - conductor.pxe.script
@@ -306,6 +309,7 @@ privilegedFields:
     - network.ssh.public_key
     - images.*
     - bootstrap.script
+    - identity.openrc
     - bootstrap.image.script
     - bootstrap.wait_for_computes.scripts
     - jobs.*.extra_command
@@ -341,6 +345,22 @@ privilegedFields:
   # Maps of switches below componentFields that anybody may turn off (false); turning one on is the platform's.
   componentOffSwitches:
     - manifests
+  # Parts of an `Openstack` object, directly under spec, that are the platform's as a whole: each lists the dotted paths
+  # below it that anybody may set. Every other field of the part is refused, one added to the schema later included, and
+  # so is removing one. `console: null` is an empty console and passes where no horizonUrl is held. The fields of blueprintContract released here are the ones orderLimits.allowedFields releases;
+  # hack/validate-privileged-fields.py fails when the two differ. Of console, only horizonUrl is the platform's.
+  # accessEndLimitSeconds is one value with nothing open: without it there is no limit, so removing it is no safe default.
+  openstackClosedFields:
+    accessEndLimitSeconds: []
+    console:
+      - label
+      - projectId
+      - requiresAcr
+      - url
+    blueprintContract:
+      - ticketing.category
+      - ticketing.subcategory
+      - ticketing.routing.defaultPriority
   # Dotted paths under spec of an `Openstack` object.
   openstackFields:
     - ociRepo
@@ -349,10 +369,6 @@ privilegedFields:
     - publicEndpoints.networkPolicy.allowNamespaces
     - publicEndpoints.tls.issuerRef
     - publicEndpoints.gatewayClassName
+    - publicEndpoints.ironicWithoutSignIn
     - monitoring.otlpEndpoint
     - external.uplinks
-    - accessEndLimitSeconds
-  # Fields of openstackFields whose removal is the platform's too: without the field there is no limit, so removing it is
-  # not a return to a safe default. Top-level fields only.
-  openstackKeepFields:
-    - accessEndLimitSeconds

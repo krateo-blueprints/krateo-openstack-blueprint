@@ -4,7 +4,7 @@ carries, built from each user's generated root and delivered as ONE drop-in per 
 
 A per-service MariaDB user's password sits inside a URL ([database] connection, [api_database] connection, gnocchi's
 [indexer] url, ...). The chart lists every such option as an entry {endpoint, user, section, option, tls}: `endpoint` the
-oslo_db family (oslo_db, oslo_db_api, oslo_db_cell0, oslo_db_persistence), `user` its endpoints.<endpoint>.auth key,
+oslo_db family (oslo_db, oslo_db_cell0, oslo_db_cell1, oslo_db_persistence), `user` its endpoints.<endpoint>.auth key,
 (section, option) where the URL sits in .Values.conf.<confKey> (or .Values.conf.<entry.conf>), and `tls` whether the
 chart appends the MariaDB TLS query string to it in this render (the chart's own condition, evaluated where the entries
 are listed: manifests.certificates, tls.oslo_db, ...). For every entry whose user has a

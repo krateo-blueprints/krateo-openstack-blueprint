@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack octavia",
-  "description": "Configuration for the OpenStack octavia service (OpenStack-Helm octavia, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the OpenStack octavia service (OpenStack-Helm octavia, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. The API answers after the install. A load balancer that carries traffic also needs certificates, an amphora image, a flavor, a management network with a port per node, a security group and the controllers' addresses, which the chart does not make: see the README, \"Octavia: what a load balancer needs\".",
   "properties": {
     "images": {
       "type": "object",
@@ -35,13 +35,6 @@
               "minimum": 1,
               "maximum": 5,
               "default": 2
-            },
-            "driver_agent": {
-              "type": "integer",
-              "title": "Octavia driver_agent replicas",
-              "minimum": 1,
-              "maximum": 5,
-              "default": 1
             },
             "housekeeping": {
               "type": "integer",
@@ -82,13 +75,7 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "deployment_driver_agent": {
-          "type": "boolean"
-        },
         "deployment_housekeeping": {
-          "type": "boolean"
-        },
-        "ingress_api": {
           "type": "boolean"
         },
         "job_bootstrap": {
@@ -101,9 +88,6 @@
           "type": "boolean"
         },
         "job_db_drop": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_rabbit_init": {
@@ -127,16 +111,7 @@
         "network_policy": {
           "type": "boolean"
         },
-        "secret_credential_keys": {
-          "type": "boolean"
-        },
         "secret_db": {
-          "type": "boolean"
-        },
-        "secret_db_persistence": {
-          "type": "boolean"
-        },
-        "secret_ingress_tls": {
           "type": "boolean"
         },
         "secret_keystone": {
@@ -146,9 +121,6 @@
           "type": "boolean"
         },
         "secret_registry": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         },
         "service_api": {
@@ -181,18 +153,6 @@
       "type": "object",
       "properties": {
         "api": {
-          "type": "object",
-          "properties": {
-            "node_selector_key": {
-              "type": "string"
-            },
-            "node_selector_value": {
-              "type": "string"
-            }
-          },
-          "x-kubernetes-preserve-unknown-fields": true
-        },
-        "driver_agent": {
           "type": "object",
           "properties": {
             "node_selector_key": {

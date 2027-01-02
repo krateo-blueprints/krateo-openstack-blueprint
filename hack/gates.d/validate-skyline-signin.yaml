@@ -1,0 +1,6 @@
+# The divergence file sees that the hook is there, not what it does.
+name: "Skyline signs in on a platform without Neutron, and only that changes"
+job: job-hooks
+order: 218
+run: |
+  python3 hack/validate-skyline-signin.py .

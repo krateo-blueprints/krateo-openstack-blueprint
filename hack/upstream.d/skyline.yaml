@@ -1,0 +1,19 @@
+chart: blueprints/skyline/chart
+upstream: skyline
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      Upstream waits for a custom resource of Keystone's identity controller, which is not vendored: the pods would wait
+      for ever. The ks-user job does that work.
+  - path: "conf.nginx.worker_processes"
+    value: 2
+    why: >-
+      Upstream leaves nginx to start one worker for each CPU of the node.
+  - path: "conf.skyline.default.debug"
+    value: false
+    why: >-
+      At debug, the body of every answer from OpenStack is written to the log.

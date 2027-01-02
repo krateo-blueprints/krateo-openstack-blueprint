@@ -21,6 +21,7 @@
     }
   },
   "console": {
+    "horizonUrl": "",
     "label": "Open the console",
     "projectId": "",
     "requiresAcr": "",
@@ -46,6 +47,7 @@
     "hsts": {
       "maxAge": 31536000
     },
+    "ironicWithoutSignIn": false,
     "networkPolicy": {
       "enabled": true
     },

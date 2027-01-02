@@ -107,12 +107,18 @@ blazar:
 ceilometer: []
 cinder:
 - cinder-api
+- cinder-volume
 cloudkitty:
 - cloudkitty-api
+- cloudkitty-processor
 cyborg:
 - cyborg-api
+- cyborg-conductor
 designate:
 - designate-api
+- designate-central
+- designate-producer
+- designate-worker
 - minidns
 freezer:
 - freezer-api
@@ -124,6 +130,7 @@ gnocchi:
 heat:
 - heat-api
 - heat-cfn
+- heat-engine
 horizon:
 - horizon-int
 ironic:
@@ -133,24 +140,33 @@ keystone:
 libvirt: []
 magnum:
 - magnum-api
+- magnum-conductor
 manila:
 - manila-api
+- manila-data
+- manila-scheduler
 mariadb:
 - mariadb
 - mariadb-discovery
 - mariadb-server
 masakari:
 - masakari-api
+- masakari-engine
 memcached:
 - memcached
 mistral:
 - mistral-api
+- mistral-engine
+- mistral-event-engine
 neutron:
+- neutron-rpc-server
 - neutron-server
 nova:
 - nova-api
+- nova-conductor
 - nova-metadata
 - nova-novncproxy
+- nova-scheduler
 octavia:
 - octavia-api
 openstack-monitoring:
@@ -162,22 +178,23 @@ placement:
 powerdns:
 - powerdns
 rabbitmq:
-- rabbitmq
+- openstack-rabbitmq
 - rabbitmq-mgr-7b1733
 redis:
 - redis
 skyline:
-- skyline
 - skyline-api
 swift:
 - swift-proxy
 tacker:
 - tacker-api
-- tacker-conductor
+- tacker-conductor-headless
 trove:
 - trove-api
 watcher:
 - watcher-api
+- watcher-applier
+- watcher-decision-engine
 zaqar:
 - zaqar-api
 {{- end -}}

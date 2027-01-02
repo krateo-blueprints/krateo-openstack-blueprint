@@ -13,7 +13,7 @@ assertions:
     present: 'include "helm-toolkit.snippets.oslo_config_args" (dict "args" (include "heat.config_args.engine"'
     why: >-
       The start script's exec line renders heat.config_args.engine; a literal argument list here forks the one definition the probe reads too.
-  - file: templates/deployment-engine.yaml
+  - file: templates/statefulset-engine.yaml
     present: '"config" (include "heat.config_args.engine" $envAll | fromYamlArray)'
     why: >-
       The worker readiness probe is given the program's configuration from the same definition its exec line renders.

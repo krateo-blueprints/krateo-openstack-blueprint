@@ -691,7 +691,7 @@ def mutations(r):
          lambda: sub(P(osm, "files", "alerts.yaml"), "      kind: cited\n      pinnedTo: openstack-monitoring:mysqld_exporter",
                      "      kind: guessed\n      pinnedTo: openstack-monitoring:mysqld_exporter")),
         ("a metric is cited at a branch", part_alerts,
-         lambda: sub(P(osm, "files", "alerts.yaml"), "rabbitmq-server/blob/v3.10.18/", "rabbitmq-server/blob/main/")),
+         lambda: sub(P(osm, "files", "alerts.yaml"), "rabbitmq-server/blob/v4.3.9/", "rabbitmq-server/blob/main/")),
         ("the alpha-tag exception loses its issue", part_alerts,
          lambda: sub(P(r, "hack", "app-versions.yaml"), '      issue: "348"\n', "")),
         ("the exporter image moves without re-citing", part_alerts,

@@ -23,7 +23,7 @@ limitations under the License.
 {{- $dbSyncJob := dict "envAll" . "serviceName" "barbican" "podVolMounts" $podVolMounts "podVols" .Values.pod.mounts.barbican_db_sync.barbican_db_sync.volumes "jobAnnotations" (include "metadata.annotations.job.db_sync" . | fromYaml) -}}
 {{- $_ := set $dbSyncJob "etcSources" (include "barbican.dropin_etc_sources" . | fromJsonArray) -}}
 {{- if .Values.tls.oslo_db -}}
-{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.secrets.tls.oslo_db.barbican.internal -}}
+{{- $_ := set $dbSyncJob "dbAdminTlsSecret" .Values.secrets.tls.client.barbican -}}
 {{- end -}}
 {{- if .Values.pod.tolerations.barbican.enabled -}}
 {{- $_ := set $dbSyncJob "tolerationsEnabled" true -}}

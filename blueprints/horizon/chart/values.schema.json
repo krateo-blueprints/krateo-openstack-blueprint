@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack horizon",
-  "description": "Configuration for the Horizon dashboard (OpenStack-Helm horizon, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the Horizon dashboard (OpenStack-Helm horizon, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -240,6 +240,29 @@
                       "type": "string",
                       "title": "Session engine",
                       "description": "Django session engine. django.contrib.sessions.backends.db (the default) keeps sessions in Horizon's MariaDB, which the back-channel logout receiver requires. Changing it logs every Horizon user out once."
+                    },
+                    "default_service_regions": {
+                      "type": "array",
+                      "title": "Default service regions",
+                      "description": "The region Horizon opens a service in. Each entry names a service (its catalog type, or '*') and a region.",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "service": {
+                            "type": "string",
+                            "title": "Service"
+                          },
+                          "region": {
+                            "type": "string",
+                            "title": "Region"
+                          }
+                        },
+                        "required": [
+                          "service",
+                          "region"
+                        ],
+                        "x-kubernetes-preserve-unknown-fields": true
+                      }
                     }
                   },
                   "x-kubernetes-preserve-unknown-fields": true
@@ -258,9 +281,6 @@
       "title": "Manifest switches",
       "description": "Deep-merged into the chart's manifests values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
       "properties": {
-        "certificates": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -273,9 +293,6 @@
         "deployment": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_db_drop": {
           "type": "boolean"
         },
@@ -283,9 +300,6 @@
           "type": "boolean"
         },
         "job_db_sync": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "network_policy": {
@@ -300,9 +314,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -310,9 +321,6 @@
           "type": "boolean"
         },
         "service": {
-          "type": "boolean"
-        },
-        "service_ingress": {
           "type": "boolean"
         }
       },

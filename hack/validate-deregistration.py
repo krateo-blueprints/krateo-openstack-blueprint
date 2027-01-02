@@ -298,7 +298,8 @@ def check_chart(w, spec, fails, label=""):
     pw = env_of(cat).get("OS_PASSWORD") or {}
     ref = (pw.get("valueFrom") or {}).get("secretKeyRef")
     if "value" in pw or not ref:
-        fails.append("3%s: the catalog step's OS_PASSWORD is not a secretKeyRef (%s): never a literal (#228)" % (label, pw))
+        how = "it has a literal value, not printed" if "value" in pw else "it has no secretKeyRef"
+        fails.append("3%s: the catalog step's OS_PASSWORD is not a secretKeyRef (%s): never a literal (#228)" % (label, how))
     if any("PASSWORD" in n for n in env_of(jc)):
         fails.append("3%s: the jobs container carries a password variable" % label)
     roles = [d for d in docs if d.get("kind") == "Role" and d["metadata"]["name"] == "keystone-deregister-jobs"]
@@ -419,8 +420,8 @@ class K8s(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
         sel = (q.get("labelSelector") or [""])[0]
-        m = re.match(r"application in \((.*)\)$", sel)
-        names = set(m.group(1).split(",")) if m else None
+        head = "application in ("
+        names = set(sel[len(head):-1].split(",")) if sel.startswith(head) and sel.endswith(")") else None
         items = [j for j in K8s.jobs if names is None or (j["metadata"].get("labels") or {}).get("application") in names]
         body = json.dumps({"items": items}).encode()
         self.send_response(200)

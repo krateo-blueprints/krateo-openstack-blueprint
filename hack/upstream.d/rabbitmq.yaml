@@ -1,0 +1,5 @@
+chart: blueprints/rabbitmq/chart
+upstream: rabbitmq
+commit: e66e0ecb27db5ee6c935b151b6527887101b10db
+date: "2026-05-06"
+basis: exact

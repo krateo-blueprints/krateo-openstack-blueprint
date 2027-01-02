@@ -1,0 +1,129 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{/*
+manifests.deployment_engine defaulted to true, so an override that set it to
+false to disable the engine would otherwise be silently ignored after the
+rename and the engine would start.
+*/}}
+{{- if hasKey .Values.manifests "deployment_engine" }}
+{{- fail "manifests.deployment_engine has been renamed to manifests.statefulset_engine" }}
+{{- end }}
+
+{{- if .Values.manifests.statefulset_engine }}
+{{- $envAll := . }}
+
+{{- $mounts_masakari_engine := .Values.pod.mounts.masakari_engine.masakari_engine }}
+{{- $mounts_masakari_engine_init := .Values.pod.mounts.masakari_engine.init_container }}
+{{- /* the generated drop-ins (#228) join upstream's conf.d sources */}}
+{{- $etcSources := concat (.Values.pod.etcSources.masakari_engine | default list) (include "masakari.dropin_etc_sources" . | fromJsonArray) }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "masakari.transport_dropin_entries" . | fromJsonArray) "masakari") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+
+{{- $serviceAccountName := "masakari-engine" }}
+{{- tuple $envAll "masakari_engine" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: masakari-engine
+  annotations:
+    {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" }}
+  labels:
+{{ tuple $envAll "masakari" "engine" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
+spec:
+  serviceName: masakari-engine
+  replicas: {{ .Values.pod.replicas.masakari_engine }}
+  selector:
+    matchLabels:
+{{ tuple $envAll "masakari" "engine" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+  podManagementPolicy: Parallel
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
+  template:
+    metadata:
+      labels:
+{{ tuple $envAll "masakari" "engine" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
+      annotations:
+{{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
+        configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "masakari_engine" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
+    spec:
+      serviceAccountName: {{ $serviceAccountName }}
+{{ dict "envAll" $envAll "application" "masakari" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
+      affinity:
+{{ tuple $envAll "masakari" "engine" | include "helm-toolkit.snippets.kubernetes_pod_anti_affinity" | indent 8 }}
+{{- if $envAll.Values.pod.tolerations.masakari.enabled }}
+{{ tuple $envAll "masakari" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
+{{- end }}
+      nodeSelector:
+        {{ .Values.labels.masakari.node_selector_key | quote }}: {{ .Values.labels.masakari.node_selector_value | quote }}
+      terminationGracePeriodSeconds: {{ .Values.pod.lifecycle.termination_grace_period.masakari_engine.timeout | default "30" }}
+      initContainers:
+{{ tuple $envAll "masakari_engine" $mounts_masakari_engine_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
+      containers:
+        - name: masakari-engine
+{{ dict "envAll" $envAll "component" "engine" "container" "default" "args" (list "--process" "masakari-engine" "--exchange" "masakari" "--rpc-topic" "ha_engine") "config" (include "masakari.config_args.engine" $envAll | fromYamlArray) | include "helm-toolkit.snippets.worker_readiness_probe" | indent 10 }}
+{{ tuple $envAll "masakari_engine" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.masakari_engine | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "masakari" "container" "masakari_engine" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          command:
+            - /tmp/masakari-engine.sh
+            - start
+          volumeMounts:
+            - name: masakari-bin
+              mountPath: /tmp/worker-health-probe.py
+              subPath: worker-health-probe.py
+              readOnly: true
+            - name: masakari-bin
+              mountPath: /tmp/masakari-engine.sh
+              subPath: masakari-engine.sh
+              readOnly: true
+            - name: pod-tmp
+              mountPath: /tmp
+            - name: oslo-lock-path
+              mountPath: {{ .Values.conf.masakari.oslo_concurrency.lock_path }}
+            - name: etcmasakari
+              mountPath: /etc/masakari
+            - name: masakari-etc
+              mountPath: /etc/masakari/masakari.conf
+              subPath: masakari.conf
+            - name: masakari-etc-snippets
+              mountPath: /etc/masakari/masakari.conf.d/
+              readOnly: true
+{{ if $mounts_masakari_engine.volumeMounts }}{{ toYaml $mounts_masakari_engine.volumeMounts | indent 12 }}{{ end }}
+      volumes:
+        - name: pod-tmp
+          emptyDir: {}
+        - name: oslo-lock-path
+          emptyDir: {}
+        - name: etcmasakari
+          emptyDir: {}
+        - name: masakari-bin
+          configMap:
+            name: masakari-bin
+            defaultMode: 0555
+        - name: masakari-etc
+          secret:
+            secretName: masakari-etc
+            defaultMode: 0444
+        - name: masakari-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{ if $mounts_masakari_engine.volumes}}{{ toYaml $mounts_masakari_engine.volumes | indent 8 }}{{ end }}
+{{- end }}

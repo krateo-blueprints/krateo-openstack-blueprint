@@ -387,12 +387,14 @@ def collect(root, names, opt_in=False):
                 errors.append(f"{name}: {err}")
                 continue
             services, workloads = [], []
+            written = gate_values.written_selectors(docs)
             for d in docs:
                 kind = d.get("kind")
                 if kind == "Service":
                     services.append({
                         "name": d["metadata"]["name"],
-                        "selector": (d.get("spec") or {}).get("selector") or {},
+                        # The `mariadb` Service has none in the chart: mariadb-controller writes it.
+                        "selector": (d.get("spec") or {}).get("selector") or written.get(d["metadata"]["name"]) or {},
                     })
                 elif kind in WORKLOAD_KINDS:
                     tpl = (d.get("spec") or {}).get("template") or {}

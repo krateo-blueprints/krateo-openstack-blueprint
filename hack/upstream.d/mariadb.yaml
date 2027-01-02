@@ -1,0 +1,36 @@
+chart: blueprints/mariadb/chart
+upstream: mariadb
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  # Not "*db_controller*": that also matches mariadb_controller, which stays.
+  - path: "*.db_controller*"
+    take: absent
+    why: The second controller is not vendored; see drop.
+  - path: "*_db_controller*"
+    take: absent
+    why: >-
+      The second controller is not vendored; see drop. Databases and users come from the db-init and db-sync jobs.
+  - path: "manifests.crds"
+    take: absent
+    why: The second controller's custom resource definitions; see drop.
+  - path: "images.tags.ks_user"
+    take: absent
+    why: The ks-user Job was removed with the remote backups (#302).
+  - path: "images.tags.mariadb_scripted_test"
+    value: quay.io/airshipit/mariadb:ubuntu_noble-20261228
+    why: Upstream's tag is rebuilt in place; this is the dated build of the same image, the one the server runs.
+  - path: "pod.resources.controller.*"
+    take: ours
+    why: >-
+      Sized with the other containers (#283). The controller is one Python loop over a few pods.
+drop:
+  - path: "templates/deployment-db-controller.yaml"
+    why: >-
+      A controller that creates databases and users from custom resources. Credentials are generated and rotated here
+      (#228) and operators are chosen in the umbrella (#309).
+  - path: "templates/bin/_mariadb_db_controller.py.tpl"
+    why: That controller's script.
+  - path: "templates/crds.yaml"
+    why: That controller's custom resource definitions.

@@ -45,6 +45,16 @@ This gate renders the keystone chart and checks:
   - every ref-without-oidc-*.yaml (oidc.cryptoPassphraseRef or oidc.caBundleRef with OIDC not
     configured) is refused: the chart would render a mod_auth_openidc directive that Apache refuses
     without the module, and keystone-api crash-loops (#237);
+  - every without-apache-*.yaml (OIDC, a federated method or remote_id_attribute, with Keystone under uWSGI) and every
+    openid-without-*.yaml (openid among the methods, no OIDC directive in the Apache config) is refused, and every
+    accepted-*.yaml renders;
+  - every enabled-*.yaml, also with a conf.wsgi_script of its own, renders a wsgi.py that keeps the reserved names for
+    the sign-in module. The rendered file is run on made-up request environments, and again with one part of it broken
+    at a time, which must be noticed. What it does in Apache is shown live, not here;
+  - what would go around that file, or hide the reserved names from the chart, is refused (REFUSED_CONFIG), and so is a
+    remote_id_attribute that names a request header;
+  - manifests.certificates, which the chart no longer reads, is refused;
+  - an AppArmor profile under pod.mandatory_access_control is refused, not dropped;
   - the refusals an upgrading install can hit (a literal secret, OIDC without a passphrase or
     without remote_id_attribute, remote_id_attribute in [federation]) point
     at docs/configuration.md's "Upgrading an install that already uses OIDC", and that section
@@ -58,9 +68,11 @@ Usage: hack/validate-keystone-oidc-secret.py [repo-root]
 import argparse
 import base64
 import importlib.util
+import json
 import re
 import sys
 import tempfile
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -76,14 +88,14 @@ UPGRADE_DOC = "docs/configuration.md"
 UPGRADE_HEADING = "Upgrading an install that already uses OIDC"
 UPGRADE_POINTER = f'See {UPGRADE_DOC}, section "{UPGRADE_HEADING}"'
 # directive -> (values reference under oidc, env var)
-SECRETS = {
+DIRECTIVES = {
     "OIDCClientSecret": ("clientSecretRef", "OIDC_CLIENT_SECRET"),
     "OIDCCryptoPassphrase": ("cryptoPassphraseRef", "OIDC_CRYPTO_PASSPHRASE"),
 }
 
 
 def env_form(directive):
-    return "${%s}" % SECRETS[directive][1]
+    return "${%s}" % DIRECTIVES[directive][1]
 
 
 def pattern(directive):
@@ -115,7 +127,7 @@ def directives(docs):
     """(directive, where, value) for every secret directive in rendered config."""
     found = []
     for where, text in config_texts(docs):
-        for directive in SECRETS:
+        for directive in DIRECTIVES:
             for m in pattern(directive).finditer(text):
                 found.append((directive, where, (m.group(1) or "").strip().strip('"').strip("'")))
     return found
@@ -154,6 +166,115 @@ def api_container(docs):
     return None
 
 
+OWN_SCRIPT = "from keystone.server import wsgi\n\n\ndef application(environ, start_response):\n    return wsgi.initialize_public_application()(environ, start_response)"
+SCRIPT_LINE = "WSGIScriptAlias / /var/www/cgi-bin/keystone/wsgi.py"
+PREFIX_LINE = 'OIDCClaimPrefix "OIDC-"'
+# (what, line of enabled-values.yaml, what it becomes, words of the refusal)
+REFUSED_CONFIG = [
+    ("another script", SCRIPT_LINE, "WSGIScriptAlias / /var/lib/openstack/bin/keystone-wsgi-public", ["the chart's own script"]),
+    ("another script for one address", SCRIPT_LINE, SCRIPT_LINE + "\nWSGIScriptAlias /v3/auth /srv/other.py", ["the chart's own script"]),
+    ("another script by pattern", SCRIPT_LINE, 'WSGIScriptAliasMatch "^/v3" /srv/wsgi.py', ["the chart's own script"]),
+    ("another script on a continued line", SCRIPT_LINE, "WSGIScriptAlias / \\\n/srv/wsgi.py", ["the chart's own script"]),
+    ("another object of the script", SCRIPT_LINE, SCRIPT_LINE + " callable-object=app", ["the chart's own script"]),
+    ("another object for all", SCRIPT_LINE, SCRIPT_LINE + "\nWSGICallableObject app", ["the chart's own script"]),
+    ("a handler script", SCRIPT_LINE, SCRIPT_LINE + "\nWSGIHandlerScript h /srv/h.py", ["the chart's own script"]),
+    ("a script that chooses the object", SCRIPT_LINE, SCRIPT_LINE + "\nWSGIDispatchScript /srv/d.py", ["the chart's own script"]),
+    ("a directive in quotes", SCRIPT_LINE, SCRIPT_LINE + '\n"WSGICallableObject" app', ["the chart's own script"]),
+    ("a handler", SCRIPT_LINE, SCRIPT_LINE + "\nAddHandler wsgi-script .py", ["the chart's own script"]),
+    ("a part of the config in another file", SCRIPT_LINE, SCRIPT_LINE + "\nIncludeOptional /etc/apache2/more/*.conf", ["the chart's own script"]),
+    ("claims as headers only", PREFIX_LINE, PREFIX_LINE + "\nOIDCPassClaimsAs headers", ["OIDCPassClaimsAs both"]),
+    ("claims as headers only, in quotes, with an encoding", PREFIX_LINE, PREFIX_LINE + '\noidcpassclaimsas "headers" latin1', ["OIDCPassClaimsAs both"]),
+    ("no claims", PREFIX_LINE, PREFIX_LINE + "\nOIDCPassClaimsAs none", ["OIDCPassClaimsAs both"]),
+    ("an empty prefix", PREFIX_LINE, 'OIDCClaimPrefix ""', ["write OIDCClaimPrefix with a prefix"]),
+    ("no prefix", PREFIX_LINE, "OIDCClaimPrefix", ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix in single quotes", PREFIX_LINE, "OIDCClaimPrefix 'CLAIM-'", ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix from a variable", PREFIX_LINE, 'OIDCClaimPrefix "${P}"', ["write OIDCClaimPrefix with a prefix"]),
+    ("a prefix Keystone needs itself", PREFIX_LINE, 'OIDCClaimPrefix "X-"', ["Keystone needs a header among them"]),
+    ("a prefix that looks like a header", PREFIX_LINE, "OIDCClaimPrefix HTTP_OIDC_", ["Keystone needs a header among them"]),
+]
+
+
+def run_wsgi(text, environ):
+    """What Keystone receives when the rendered wsgi.py serves a request with these variables, and the answer."""
+    got = []
+
+    def keystone_app(env, _start_response):
+        got.append(dict(env))
+        return [b"answer"]
+
+    server = types.ModuleType("keystone.server")
+    server.wsgi = types.SimpleNamespace(initialize_public_application=lambda: keystone_app)
+    fakes = {"keystone": types.ModuleType("keystone"), "keystone.server": server}
+    old = {k: sys.modules.get(k) for k in fakes}
+    sys.modules.update(fakes)
+    try:
+        ns = {"__name__": "_mod_wsgi_"}
+        exec(compile(text, "wsgi.py", "exec"), ns)
+        answer = ns["application"](dict(environ), lambda *_: None)
+    finally:
+        for k, v in old.items():
+            sys.modules.pop(k)
+            if v is not None:
+                sys.modules[k] = v
+    if len(got) != 1 or answer != [b"answer"]:
+        raise RuntimeError(f"Keystone was called {len(got)} times, answer {answer!r}")
+    return got[0]
+
+
+def header(name):
+    """The variable in which WSGI gives a request header."""
+    return "HTTP_" + name.upper().replace("-", "_")
+
+
+def wsgi_findings(text, prefixes):
+    """Every reserved name that reaches Keystone, and every other variable that does not. Empty is good."""
+    plain = {"REQUEST_METHOD": "GET", "PATH_INFO": "/v3", "QUERY_STRING": "", "REMOTE_ADDR": "192.0.2.1", "wsgi.url_scheme": "http",
+             "CONTENT_TYPE": "application/json", "CONTENT_LENGTH": "2"}
+    for n in ("Host", "X-Auth-Token", "X-Subject-Token", "X-Forwarded-Proto", "OpenStack-Identity-Access-Rules", "Authorization", "Accept",
+              "Cookie", "Referer", "User-Agent", "X-OIDC-iss", "Claims"):
+        plain[header(n)] = "kept"
+    module = {p + c: "from the module" for p in prefixes for c in ("iss", "sub", "groups", "preferred_username")}
+    module.update(REMOTE_USER="from the module", AUTH_TYPE="openid-connect")
+    every = list(dict.fromkeys(list(prefixes) + ["OIDC-", "OIDC_CLAIM_"]))
+    forged = {header(p + c): v for p in every for c, v in (("iss", "made up"), ("sub", "made up, made up"), ("groups", ""), ("Preferred-Username", "x"), ("", "x"))}
+    out = []
+    for what, sent in (("a probe", plain), ("a sign-in", {**plain, **module}), ("made-up names", {**plain, **forged}),
+                       ("a sign-in and made-up names", {**forged, **plain, **module}),
+                       ("made-up names at the token address", {**plain, **forged, "REQUEST_METHOD": "POST", "PATH_INFO": "/v3/auth/tokens"}),
+                       ("made-up names at the command-line address",
+                        {**plain, **forged, "PATH_INFO": "/v3/OS-FEDERATION/identity_providers/a/protocols/openid/auth"})):
+        try:
+            got = run_wsgi(text, sent)
+        except Exception as e:  # noqa: BLE001
+            return [f"wsgi.py does not serve {what}: {type(e).__name__}: {e}"]
+        want = {k: v for k, v in sent.items() if k not in forged}
+        if got != want:
+            out.append(f"{what}: reserved names that reach Keystone: {sorted(set(got) - set(want))}; names it misses: {sorted(set(want) - set(got))}")
+    return out
+
+
+def wsgi_self_test(text, prefixes):
+    """One part of a good wsgi.py broken at a time. Returns what went unnoticed."""
+    names = re.search(r"(?m)^application = ReservedNames\(application, (\[.*\])\)$", text)
+    if not names:
+        return ["the chart's last line of wsgi.py is not found, so nothing was broken"]
+    listed = json.loads(names.group(1))
+    planted = [("the wrapper is not applied", names.group(0), ""),
+               ("nothing is taken out", "del environ[name]", "pass"),
+               ("only the first name is taken out", "                del environ[name]\n", "                del environ[name]\n                break\n"),
+               ("the module's own variables are taken out too", ".startswith(self.names)", ".startswith(self.names + ('OIDC_', 'CLAIM_'))"),
+               ("every header is taken out", ".startswith(self.names)", ".startswith('HTTP_')"),
+               ("only names with a value are taken out", "if name.upper()", "if environ[name] and name.upper()")]
+    planted += [(f"{n} is not reserved", names.group(1), json.dumps([x for x in listed if x != n] or ["HTTP_NOTHING_"])) for n in listed]
+    out = []
+    for what, old, new in planted:
+        if text.count(old) != 1:
+            out.append(f"'{what}': the text to change is there {text.count(old)} times")
+        elif not wsgi_findings(text.replace(old, new), prefixes):
+            out.append(f"not noticed: {what}")
+    return out
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("root", nargs="?", default=".")
@@ -175,6 +296,9 @@ def main() -> int:
     federation_remote_id = sorted(tests.glob("federation-remote-id-*.yaml"))
     literal_ca = sorted(tests.glob("free-form-ca-path-*.yaml"))
     ref_without_oidc = sorted(tests.glob("ref-without-oidc-*.yaml"))
+    no_apache = sorted(tests.glob("without-apache-*.yaml"))
+    no_directive = sorted(tests.glob("openid-without-*.yaml"))
+    accepted = sorted(tests.glob("accepted-*.yaml"))
     rel = tests.relative_to(root) if tests.is_relative_to(root) else tests
     for files, what in ((enabled, "enabled-*.yaml: the chart-owned directives were never rendered"),
                         (literal, "literal-*.yaml: the refusal was never exercised"),
@@ -182,13 +306,16 @@ def main() -> int:
                         (no_remote_id, "missing-remote-id-*.yaml: OIDC without remote_id_attribute was never tried"),
                         (federation_remote_id, "federation-remote-id-*.yaml: [federation] remote_id_attribute was never tried"),
                         (literal_ca, "free-form-ca-path-*.yaml: OIDCCABundlePath in the free-form config was never tried"),
-                        (ref_without_oidc, "ref-without-oidc-*.yaml: an OIDC reference without OIDC configured was never tried")):
+                        (ref_without_oidc, "ref-without-oidc-*.yaml: an OIDC reference without OIDC configured was never tried"),
+                        (no_apache, "without-apache-*.yaml: federation with Keystone under uWSGI was never tried"),
+                        (no_directive, "openid-without-*.yaml: openid without an OIDC directive was never tried"),
+                        (accepted, "accepted-*.yaml: the refusals were never seen to let something pass")):
         if not files:
             print(f"FAIL: no {rel}/{what} -- nothing was measured")
             return 1
 
     failures, rendered_directives = [], 0
-    covered_enabled, covered_literal, covered_ca = set(), set(), set()
+    covered_enabled, covered_literal, covered_ca, covered_rules = set(), set(), set(), set()
     doc = root / UPGRADE_DOC
     if not doc.is_file() or f"\n## {UPGRADE_HEADING}\n" not in doc.read_text():
         failures.append(f"{UPGRADE_DOC} has no '## {UPGRADE_HEADING}' section, which every refusal "
@@ -272,7 +399,7 @@ def main() -> int:
             if c is None:
                 bad.append(f"{source}: no keystone-api container rendered")
             set_refs = []
-            for directive, (refkey, env) in SECRETS.items():
+            for directive, (refkey, env) in DIRECTIVES.items():
                 ref = oidc.get(refkey) or {}
                 if not (ref.get("name") and ref.get("key")):
                     continue
@@ -306,6 +433,19 @@ def main() -> int:
                 want = f"{conf_dir}/{OWNED_KEY}"
                 if mounts != [want]:
                     bad.append(f"{source}: {OWNED_KEY} is not mounted at {want} (got {mounts})")
+            prefixes = re.findall(r'(?m)^[ \t]*OIDCClaimPrefix[ \t]+"?([A-Za-z0-9_-]+)', f.read_text()) or ["OIDC_CLAIM_"]
+            own_script = values_file("own-script.yaml", {"conf": {"wsgi_script": OWN_SCRIPT}})
+            for which, more in (("conf.wsgi_script of the chart", []), ("its own conf.wsgi_script", ["-f", str(own_script)])):
+                texts = [text for where, text in config_texts(render(["-f", str(f), *more]) if more else docs)
+                         if where == "ConfigMap/keystone-bin wsgi.py"]
+                found_ = wsgi_findings(texts[0], prefixes) if len(texts) == 1 else [f"{len(texts)} files wsgi.py"]
+                if not found_:
+                    found_ = ["self-test: " + x for x in wsgi_self_test(texts[0], prefixes)]
+                    covered_rules.add((which, prefixes[0] == "OIDC-"))
+                bad += [f"{source}, {which}: {x}" for x in found_]
+            served = [m.get("mountPath") for m in (c or {}).get("volumeMounts") or [] if m.get("subPath") == "wsgi.py"]
+            if served != ["/var/www/cgi-bin/keystone/wsgi.py"]:
+                bad.append(f"{source}: wsgi.py is mounted at {served}")
             if not set_refs:
                 bad.append(f"{source}: sets neither oidc.clientSecretRef nor oidc.cryptoPassphraseRef")
             ca = oidc.get("caBundleRef") or {}
@@ -349,7 +489,7 @@ def main() -> int:
         # A secret written into the free-form config must be refused, and for that reason.
         for f in literal:
             text = f.read_text()
-            named = [d for d in SECRETS if pattern(d).search(text)]
+            named = [d for d in DIRECTIVES if pattern(d).search(text)]
             if len(named) != 1:
                 failures.append(f"{f.relative_to(root)}: must write exactly one secret directive, "
                                 f"found {named}")
@@ -379,6 +519,43 @@ def main() -> int:
         # directive that Apache refuses without the module, so keystone-api would crash-loop (#237).
         for f in ref_without_oidc:
             refused(str(f.relative_to(root)), ["-f", str(f)], ["is set but OIDC is not configured"])
+        for f in no_apache:
+            refused(str(f.relative_to(root)), ["-f", str(f)], ["conf.wsgi_keystone is not set"])
+        for f in no_directive:
+            refused(str(f.relative_to(root)), ["-f", str(f)], ["conf.wsgi_keystone holds no OIDC directive"])
+        for f in accepted:
+            try:
+                render(["-f", str(f)])
+                print(f"OK   {f.relative_to(root)}: rendered")
+            except Exception as e:
+                failures.append(f"{f.relative_to(root)}: does not render: {str(e)[-300:]}")
+        # What would go around wsgi.py, or hide the reserved names, and headers named as the issuer's variable.
+        good = (tests / "enabled-values.yaml").read_text()
+        for n, (what, old, new, words) in enumerate(REFUSED_CONFIG):
+            lines = [x for x in good.splitlines() if x.strip() == old]
+            if len(lines) != 1:
+                failures.append(f"enabled-values.yaml has the line {old!r} {len(lines)} times, so '{what}' was not tried")
+                continue
+            indent = lines[0][:-len(old)]
+            p = work / f"refused-{n}.yaml"
+            p.write_text(good.replace(lines[0], "\n".join(indent + x for x in new.split("\n"))))
+            refused(f"Apache config with {what}", ["-f", str(p)], words)
+        on = ["-f", str(tests / "enabled-values.yaml")]
+        for group in ("openid", "mapped"):
+            refused(f"a request header as [{group}] remote_id_attribute", on + ["--set", f"conf.keystone.{group}.remote_id_attribute=HTTP_OIDC_ISS"],
+                    [f"conf.keystone.{group}.remote_id_attribute is HTTP_OIDC_ISS", UPGRADE_POINTER])
+        refused("the same with manifests.secret_etc off", on + ["--set", "conf.keystone.openid.remote_id_attribute=HTTP_OIDC_ISS,manifests.secret_etc=false"],
+                ["conf.keystone.openid.remote_id_attribute is HTTP_OIDC_ISS"])
+        for method in ("mapped", "saml2", "x509"):
+            refused(f"OIDC with the method {method} and no issuer variable for it", on + ["--set", f"conf.keystone.auth.methods=password\\,openid\\,{method}"],
+                    [f"conf.keystone.{method}.remote_id_attribute is not set", UPGRADE_POINTER])
+        refused("the method x509 without Apache", ["--set", "conf.keystone.auth.methods=password\\,token\\,x509"], ["conf.wsgi_keystone is not set"])
+        refused("[mapped] remote_id_attribute without Apache", ["--set", "conf.keystone.mapped.remote_id_attribute=OIDC-iss"], ["conf.wsgi_keystone is not set"])
+        refused("manifests.certificates", ["--set", "manifests.certificates=true"], ["manifests.certificates is no longer read"])
+        refused("an AppArmor profile under pod.mandatory_access_control",
+                ["--set", "pod.mandatory_access_control.type=apparmor",
+                 "--set", "pod.mandatory_access_control.keystone-api.keystone-api=runtime/default"],
+                ["AppArmor profiles can no longer be set"])
         refused("half oidc.caBundleRef (name, no key)", ["--set", "oidc.caBundleRef.name=keycloak-ca"],
                 ["oidc.caBundleRef needs both name and key"])
         refused("oidc.caBundleRef.kind not ConfigMap/Secret (values schema)",
@@ -390,10 +567,12 @@ def main() -> int:
             refused(f"half oidc.{refkey} (name, no key)",
                     ["--set", f"oidc.{refkey}.name=some-secret"], [f"oidc.{refkey} needs both name and key"])
 
+    if len(covered_rules) != 4:
+        failures.append(f"wsgi.py was not shown to work with each of two scripts and two claim prefixes, only with {sorted(covered_rules)}")
     for kind in ("ConfigMap", "Secret"):
         if kind not in covered_ca:
             failures.append(f"no enabled-*.yaml fixture rendered a correct CA bundle from a {kind}")
-    for directive in SECRETS:
+    for directive in DIRECTIVES:
         if directive not in covered_enabled:
             failures.append(f"no enabled-*.yaml fixture rendered a correct chart-owned {directive}")
         if directive not in covered_literal:

@@ -3,7 +3,8 @@
 #
 #   1. Install that component's RELEASED 0.3.35 chart, which keeps its state on a hostPath.
 #   2. Write a marker into it: a row for mariadb, a vhost for rabbitmq.
-#   3. Run prepare, then upgrade to this tree's chart, then run finish.
+#   3. Run prepare, then upgrade to this tree's chart, then run finish. For rabbitmq, whose StatefulSet this tree no longer
+#      runs (#618), upgrade to the released chart durable-state.yaml names (migratesUpTo), after finish has refused a later one.
 #   4. Read the marker back from the pod that now runs on the claim.
 #   5. Run prepare again, which must report there is nothing left to migrate.
 #   6. On a second fresh install, empty the node path the way a kind node restart did (#177),
@@ -27,7 +28,7 @@ set -euo pipefail
 COMPONENT="${1:?usage: $0 <mariadb|rabbitmq> [repo-root]}"
 ROOT="$(cd "${2:-$(dirname "$0")/..}" && pwd)"
 FROM="0.3.35"
-TO="0.3.36"
+TO="0.3.36"   # rabbitmq: replaced below by the last release that still runs its StatefulSet
 CLUSTER="mig-${COMPONENT}"
 WORK="$(mktemp -d)"
 KC="$WORK/kubeconfig"
@@ -45,6 +46,9 @@ case "$COMPONENT" in
     STS="rabbitmq-rabbitmq"
     KIND="Rabbitmq"
     HOSTPATH="/var/lib/rabbitmq"
+    # this tree starts another broker under another name (#618), so the migration ends on that release
+    TO="$(sed -n 's/^ *migratesUpTo: "\(.*\)"$/\1/p' "$ROOT/hack/durable-state.yaml")"
+    [ -n "$TO" ] || { echo "FAIL: hack/durable-state.yaml names no migratesUpTo, so there is nothing to upgrade to" >&2; exit 2; }
     ;;
   *)
     echo "unknown component $COMPONENT" >&2
@@ -192,13 +196,17 @@ spec:
 EOF
 kubectl --kubeconfig "$KC" --context "$CTX" wait --for=condition=Established crd/compositiondefinitions.core.krateo.io >/dev/null
 
-step "charts: released $FROM, and $TO from this tree"
+step "charts: released $FROM, and $TO ($([ "$COMPONENT" = rabbitmq ] && echo released || echo from this tree))"
 mkdir -p "$WORK/from" "$WORK/to"
 helm pull "oci://ghcr.io/krateo-blueprints/charts/$COMPONENT" --version "$FROM" --untar --untardir "$WORK/from" >/dev/null
-cp -R "$ROOT/blueprints/$COMPONENT/chart" "$WORK/to/$COMPONENT"
-sed -i.bak "s/CHART_VERSION/$TO/" "$WORK/to/$COMPONENT/Chart.yaml"
-mkdir -p "$WORK/to/$COMPONENT/charts"
-cp -R "$ROOT/charts/helm-toolkit" "$WORK/to/$COMPONENT/charts/"
+if [ "$COMPONENT" = rabbitmq ]; then
+  helm pull "oci://ghcr.io/krateo-blueprints/charts/$COMPONENT" --version "$TO" --untar --untardir "$WORK/to" >/dev/null
+else
+  cp -R "$ROOT/blueprints/$COMPONENT/chart" "$WORK/to/$COMPONENT"
+  sed -i.bak "s/CHART_VERSION/$TO/" "$WORK/to/$COMPONENT/Chart.yaml"
+  mkdir -p "$WORK/to/$COMPONENT/charts"
+  cp -R "$ROOT/charts/helm-toolkit" "$WORK/to/$COMPONENT/charts/"
+fi
 
 step "install $FROM and write a marker"
 fresh_install
@@ -215,6 +223,12 @@ step "finish refuses while the definition is still at $FROM, even with the label
 set_label "$TO"
 if migrate finish --apply; then fail "finish ran while the CompositionDefinition still rendered $FROM"; fi
 [ -z "$(k get sts "$STS" --ignore-not-found -o name)" ] || fail "a refused finish changed the StatefulSet"
+
+if [ "$COMPONENT" = rabbitmq ]; then
+  step "finish refuses a release after $TO, which runs another StatefulSet"
+  set_definition 99.0.0
+  if migrate finish --apply; then fail "finish ran while the CompositionDefinition rendered a release without $STS"; fi
+fi
 
 step "upgrade to $TO, then finish, with the label back at $FROM"
 h upgrade "$COMPONENT" "$WORK/to/$COMPONENT" --wait=false >/dev/null

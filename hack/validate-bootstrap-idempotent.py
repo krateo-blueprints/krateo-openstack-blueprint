@@ -50,6 +50,7 @@ if shutil.which("helm") is None:
 # one name (measured live, #295).
 UNIQUE_NAME = {
     "flavor": "nova refuses a second flavor of one name (FlavorExists)",
+    "aggregate": "nova refuses a second aggregate of one name (AggregateNameExists)",
     "volume type": "cinder refuses a second volume type of one name (VolumeTypeExists)",
     "volume qos": "cinder refuses a second QoS spec of one name (QoSSpecsExists)",
     "share type": "manila refuses a second share type of one name (ShareTypeExists)",
@@ -242,9 +243,8 @@ def main():
             man = v.get("manifests") or {}
             on = {k: True for k, x in man.items() if x is False and (k.startswith(("daemonset_", "deployment_",
                                                                                     "statefulset_", "cron_", "job_"))
-                                                                    or k.endswith("_monitor"))
-                  and k != "job_image_repo_sync"}
-            modes = [("", {}), (" (every workload on)", {"manifests": on})]
+                                                                    or k.endswith("_monitor"))}
+            modes = [("", {}), (" (every workload on)", gate_values.every_workload(d, on))]
             w = stage(os.path.join(BP, d, "chart"), tmp, d)
             seen = set()
             for label, vals in modes:

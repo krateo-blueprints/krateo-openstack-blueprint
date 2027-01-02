@@ -56,21 +56,6 @@ metadata:
   labels:
 {{ tuple $envAll "swift" "etc" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
 data:
-  swift.conf: |
-    [swift-hash]
-    swift_hash_path_suffix = {{ .Values.conf.swift.swift_hash_path_suffix }}
-    swift_hash_path_prefix = {{ .Values.conf.swift.swift_hash_path_prefix }}
-{{- range $policy := .Values.conf.swift.storage_policies }}
-    [storage-policy:{{ $policy.index }}]
-    name = {{ $policy.name }}
-{{- if $policy.default }}
-    default = {{ $policy.default }}
-{{- end }}
-{{- if $policy.deprecated }}
-    deprecated = {{ $policy.deprecated }}
-{{- end }}
-{{- end }}
-
   proxy-server.conf: |
 {{ include "helm-toolkit.utils.to_ini" .Values.conf.proxy_server | indent 4 }}
 

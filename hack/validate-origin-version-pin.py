@@ -69,8 +69,9 @@ survives and the release name never changes. This asserts that mechanism, in six
 
  4. NOTHING NEW IS READ FROM THE CLUSTER. Every `lookup` in the chart is classified by its
     name argument: a named GET of one object (cheap, blessed) or a LIST of everything of a kind
-    (expensive). Every list-shaped lookup must sit in compositions.yaml, above the `range` over
-    components -- there are exactly two, the CRD list and the node list -- and _helpers.tpl,
+    (expensive). Every cluster-wide list must sit in compositions.yaml, above the `range` over
+    components -- there are exactly two, the CRD list and the node list. Two lists in the release
+    namespace are allowed in external-networks.yaml (NAMESPACED_LIST_LOOKUPS says why). _helpers.tpl,
     where the per-component helpers live, must contain none at all. osh.crdExists carries the
     measurement: with the CRD fetch inside it, a 0.3.28 upgrade against a 257-CRD cluster spent
     13 MINUTES rendering, and composition-dynamic-controller renders under a timeout, so that
@@ -126,11 +127,23 @@ README = ROOT / "README.md"
 # on a0-openstack-d3.
 ORIGIN_ANNOTATION = "krateo.io/composition-origin-version"
 
-# The only two full-list cluster reads this chart is allowed, both hoisted above the component
-# loop in compositions.yaml. Anything else list-shaped is the 13-minute mistake.
+# The only two cluster-wide list reads this chart is allowed, both hoisted above the component
+# loop in compositions.yaml. Anything else list-shaped is the 13-minute mistake, except the two below.
 ALLOWED_LIST_LOOKUPS = {
     ("apiextensions.k8s.io/v1", "CustomResourceDefinition"),
     ("v1", "Node"),
+}
+
+# The two lists external-networks.yaml may read, each once per render, in the release namespace, outside every loop and define.
+# Removing an order keeps these objects, so the chart has to find those whose entry is gone from external.networks, and a GET needs
+# the name that is gone. The 13 minutes came from a list of all CRDs of a cluster, with their schemas, read once per component and
+# dependency. These are read once, in one namespace: one network and one subnet per entry of external.networks, and what others
+# keep there. Measured on kind (Kubernetes 1.36.4, 252 CRDs, helm with a live lookup, median of 30): both reads together take 13 ms with
+# 2 networks and 2 subnets, 27 ms with 50 and 50.
+EXTERNAL = TEMPLATES / "external-networks.yaml"
+NAMESPACED_LIST_LOOKUPS = {
+    ("network.openstack.krateo.io/v2-0", "NeutronNetwork"),
+    ("network.openstack.krateo.io/v2-0", "NeutronSubnet"),
 }
 
 # The four selections the install paths actually use, exactly as the sibling gates exercise
@@ -235,7 +248,8 @@ helpers_code = strip_comments(helpers_text)
 # ---------------------------------------------------------------------------
 CALL_SITE = re.compile(
     r"^\s*apiVersion:\s*\{\{\s*include\s+\"(?P<helper>osh\.[A-Za-z]+)\"\s*"
-    r"\(list\s+(?P<args>[^)]*(?:\([^)]*\)[^)]*)*)\)\s*\}\}\s*$",
+    # any text in which each ")" closes an earlier "(", written so that it splits in one way only
+    r"\(list\s+(?P<args>(?:[^()]*\([^)]*\))*[^)]*)\)\s*\}\}\s*$",
     re.M,
 )
 call_sites = CALL_SITE.findall(comp_code)
@@ -563,48 +577,112 @@ for p, calls in all_lookups.items():
                 "gate must be able to read every lookup's name argument to tell a named GET "
                 "from a full-list fetch, and it cannot read this one.")
 
-list_lookups = []
-for p, calls in all_lookups.items():
-    for args in calls:
-        if len(args) == 4 and unquote(args[3]) == "":
-            list_lookups.append((p, unquote(args[0]), unquote(args[1])))
-
-if any(p == HELPERS for p, _, _ in list_lookups):
-    problems.append(
-        "_helpers.tpl contains a full-list `lookup`. Every helper in there is called once per "
-        "component or once per dependency edge -- 154 times for profile=full -- so a list "
-        "fetch inside one pulls the cluster's entire inventory that many times. With the CRD "
-        "fetch in osh.crdExists, a 0.3.28 upgrade on a 257-CRD cluster spent 13 MINUTES "
-        "rendering, and composition-dynamic-controller renders under a timeout: that wedges "
-        "the umbrella rather than delaying it. The list belongs in compositions.yaml, hoisted "
-        "above the component loop and threaded in as an argument.")
-
-for p, group, kind in list_lookups:
-    if p != COMPOSITIONS:
-        problems.append(
-            f"{p.relative_to(ROOT).as_posix()}: full-list `lookup` of {group}/{kind}. Every "
-            "cluster-wide read must live in compositions.yaml above the component range, where "
-            "its cost is paid once per render and is visible at the call site.")
-    if (group, kind) not in ALLOWED_LIST_LOOKUPS:
-        problems.append(
-            f"new full-list `lookup` of {group}/{kind}. The pin was specifically not allowed to "
-            "add one: it reads the one object it needs with a named GET. If a new cluster-wide "
-            "read is genuinely required, hoist it above the component range, thread it through "
-            "as an argument, and add it here with the measurement that justifies it.")
-
-range_at = comp_code.find("range $c := .Values.components")
-if range_at < 0:
+RANGE = "range $c := .Values.components"
+codes = {p: strip_comments(p.read_text(errors="replace")) for p in template_files}
+if RANGE not in codes[COMPOSITIONS]:
     measurement_failed(
         "compositions.yaml has no `range $c := .Values.components`, so this gate cannot tell "
         "which lookups are inside the component loop -- the question part 4 exists to answer.")
-for mo in re.finditer(r"\blookup\b", comp_code):
-    args = lookup_args(comp_code[mo.start():])[0]
-    if len(args) == 4 and unquote(args[3]) == "" and mo.start() > range_at:
-        problems.append(
-            f"compositions.yaml performs a full-list `lookup` of {unquote(args[0])}/"
-            f"{unquote(args[1])} INSIDE the component range. That is one full fetch per "
-            "selected component -- 34 for profile=full -- which is the 13-minute render "
-            "osh.crdExists records. Hoist it above the range.")
+BLOCK = re.compile(r"\{\{-?\s*(range|if|with|define|block|end)\b")
+
+
+def enclosing(text, at):
+    """The blocks that are open at offset `at`: ["if", "range", ...]."""
+    stack = []
+    for mo in BLOCK.finditer(text, 0, at):
+        if mo.group(1) != "end":
+            stack.append(mo.group(1))
+        elif stack:
+            stack.pop()
+    return stack
+
+
+def list_reads(text):
+    """[(offset, group, kind, namespace token)] of every `lookup` with an empty name."""
+    return [(mo.start(), unquote(a[0]), unquote(a[1]), a[2])
+            for mo, a in zip(re.finditer(r"\blookup\b", text), lookup_args(text)) if len(a) == 4 and unquote(a[3]) == ""]
+
+
+def list_read_problems(codes):
+    """What part 4 refuses in the list reads of {template path: its text without comments}."""
+    out = []
+    reads = [(p, *r) for p, text in codes.items() for r in list_reads(text)]
+    if any(p == HELPERS for p, *_ in reads):
+        out.append(
+            "_helpers.tpl contains a full-list `lookup`. Every helper in there is called once per "
+            "component or once per dependency edge -- 154 times for profile=full -- so a list "
+            "fetch inside one pulls the cluster's entire inventory that many times. With the CRD "
+            "fetch in osh.crdExists, a 0.3.28 upgrade on a 257-CRD cluster spent 13 MINUTES "
+            "rendering, and composition-dynamic-controller renders under a timeout: that wedges "
+            "the umbrella rather than delaying it. The list belongs in compositions.yaml, hoisted "
+            "above the component loop and threaded in as an argument.")
+    for p, at, group, kind, ns in reads:
+        rel = p.relative_to(ROOT).as_posix()
+        if p == EXTERNAL and (group, kind) in NAMESPACED_LIST_LOOKUPS:
+            if ns != "$ns" or re.findall(r"\$ns\s*:?=(?!=)\s*([^}]*?)\s*-?\}\}", codes[p]) != ["$.Release.Namespace"]:
+                out.append(f"{rel}: the list of {kind} is read in namespace {ns}. It may be read in $ns only, set once, to "
+                           "$.Release.Namespace: an empty one lists the whole cluster.")
+            loops = [b for b in enclosing(codes[p], at) if b in ("range", "define", "block")]
+            if loops:
+                out.append(f"{rel}: the list of {kind} is read inside {' and '.join(loops)}. It may be read once per render only.")
+            if sum(1 for q, _, g, k, _ in reads if (q, g, k) == (p, group, kind)) != 1:
+                out.append(f"{rel}: the list of {kind} is read more than once.")
+            continue
+        if p != COMPOSITIONS:
+            out.append(
+                f"{rel}: full-list `lookup` of {group}/{kind}. Every "
+                "cluster-wide read must live in compositions.yaml above the component range, where "
+                "its cost is paid once per render and is visible at the call site.")
+        if (group, kind) not in ALLOWED_LIST_LOOKUPS:
+            out.append(
+                f"new full-list `lookup` of {group}/{kind}. The pin was specifically not allowed to "
+                "add one: it reads the one object it needs with a named GET. If a new cluster-wide "
+                "read is genuinely required, hoist it above the component range, thread it through "
+                "as an argument, and add it here with the measurement that justifies it.")
+        if p == COMPOSITIONS and at > codes[p].find(RANGE):
+            out.append(
+                f"compositions.yaml performs a full-list `lookup` of {group}/"
+                f"{kind} INSIDE the component range. That is one full fetch per "
+                "selected component -- 34 for profile=full -- which is the 13-minute render "
+                "osh.crdExists records. Hoist it above the range.")
+    for group, kind in sorted(NAMESPACED_LIST_LOOKUPS):
+        if not any((p, g, k) == (EXTERNAL, group, kind) for p, _, g, k, _ in reads):
+            out.append(f"external-networks.yaml no longer lists {kind}: take it out of NAMESPACED_LIST_LOOKUPS, nothing needs it.")
+    return out
+
+
+list_lookups = [r for text in codes.values() for r in list_reads(text)]
+found = list_read_problems(codes)
+problems += found
+NET_LIST = '(lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns "")'
+LINE = "{{- $planted := " + NET_LIST + " }}\n"
+IN_LOOP = "{{- range $c := $.Values.components }}\n" + LINE + "{{- end }}\n"
+PLANTED = (
+    ("a third kind", EXTERNAL, lambda t: t + LINE.replace("NeutronNetwork", "NeutronRouter"), "new full-list `lookup` of"),
+    ("the same kind of another group", EXTERNAL, lambda t: t + LINE.replace("network.openstack", "other.openstack"), "new full-list `lookup` of"),
+    ("an empty namespace", EXTERNAL, lambda t: t.replace(NET_LIST, NET_LIST.replace("$ns", '""')), "is read in namespace"),
+    ("another namespace variable", EXTERNAL, lambda t: t.replace(NET_LIST, NET_LIST.replace("$ns", "$other")), "is read in namespace"),
+    ("$ns set to nothing", EXTERNAL, lambda t: t.replace("$ns := $.Release.Namespace", '$ns := ""'), "is read in namespace"),
+    ("$ns set again", EXTERNAL, lambda t: '{{- $ns = "" }}\n' + t, "is read in namespace"),
+    ("the read twice", EXTERNAL, lambda t: t + LINE, "is read more than once"),
+    ("the read in a loop over components of its own file", EXTERNAL,
+     lambda t: t.replace(NET_LIST, "dict") + IN_LOOP, "is read inside range"),
+    ("the read in a define of its own file", EXTERNAL,
+     lambda t: t.replace(NET_LIST, "dict") + '{{- define "osh.planted" }}\n' + LINE + "{{- end }}\n", "is read inside define"),
+    ("the read inside the component loop", COMPOSITIONS,
+     lambda t: re.sub(r"(\{\{-? *range \$c := \.Values\.components[^}]*\}\}\n)", lambda m: m.group(1) + LINE, t, count=1), "INSIDE the component range"),
+    ("the read above the component loop", COMPOSITIONS, lambda t: LINE + t, "new full-list `lookup` of"),
+    ("the read in _helpers.tpl", HELPERS, lambda t: t + '{{- define "osh.planted" }}\n' + LINE + "{{- end }}\n", "_helpers.tpl contains a full-list"),
+    ("the read in another template", TEMPLATES / "planted.yaml", lambda t: LINE, "must live in compositions.yaml"),
+    ("an allowance nothing uses", EXTERNAL, lambda t: t.replace(NET_LIST, "dict"), "no longer lists NeutronNetwork"),
+)
+# With a real finding above the gate is red already, and a planted one could be its twin.
+for label, path, plant, needle in PLANTED if not found else ():
+    text = plant(codes.get(path, ""))
+    if text == codes.get(path, ""):
+        measurement_failed(f"part 4, {label}: nothing was planted, so the list rules above are not proven")
+    if not any(needle in x for x in list_read_problems({**codes, path: text})):
+        measurement_failed(f"part 4, {label}: planted and not refused, so the list rules above prove nothing")
 
 if ob:
     origin_calls = lookup_args(ob)
@@ -733,6 +811,7 @@ for needle, why in CALL_SITE_MUST_MENTION:
 print(f"origin-version pin: {len(kinds)} component kinds, "
       f"{sum(len(v) for v in all_lookups.values())} lookups "
       f"({len(list_lookups)} full-list, {named_in_helpers} named in _helpers.tpl), "
+      f"{0 if found else len(PLANTED)} planted list reads refused, "
       f"{len(CASES)} decisions exercised, {len(SELECTIONS)} selections rendered twice")
 if problems:
     print()

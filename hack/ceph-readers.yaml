@@ -16,6 +16,7 @@ readers:
         workloads:
           - Deployment/cinder-volume
           - StatefulSet/cinder-volume
+          - Deployment/cinder-backup
         why: >-
           bin/_ceph-keyring.sh.tpl writes /etc/ceph/ceph.client.<rbd_user>.keyring from it into the pod's etcceph
           emptyDir, which cinder-volume's RBD driver reads.
@@ -26,6 +27,12 @@ readers:
         why: >-
           cinder-volume runs the RBDDriver (librbd as client.<rbd_user>); upstream mounts the key at
           /tmp/client-keyring as well as reading the keyring file.
+      - container: cinder-backup
+        workloads:
+          - Deployment/cinder-backup
+        why: >-
+          cinder-backup reads the volumes it backs up with librbd as client.<rbd_user>; upstream mounts the key at
+          /tmp/client-keyring while the backup driver is not Ceph.
       - container: ceph-keyring-placement
         workloads:
           - Job/cinder-storage-init
@@ -36,6 +43,10 @@ readers:
           - Deployment/cinder-volume
           - StatefulSet/cinder-volume
         why: librbd reads /etc/ceph/ceph.conf for mon_host.
+      - container: cinder-backup
+        workloads:
+          - Deployment/cinder-backup
+        why: librbd reads /etc/ceph/ceph.conf for mon_host, to read the volumes it backs up.
       - container: cinder-storage-init-rbd1
         workloads:
           - Job/cinder-storage-init

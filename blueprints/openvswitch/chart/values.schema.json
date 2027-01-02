@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack openvswitch",
-  "description": "Configuration for the Open vSwitch agent (OpenStack-Helm openvswitch, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the Open vSwitch agent (OpenStack-Helm openvswitch, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -42,12 +42,6 @@
           "type": "boolean"
         },
         "daemonset": {
-          "type": "boolean"
-        },
-        "daemonset_ovs_vswitchd": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "network_policy": {

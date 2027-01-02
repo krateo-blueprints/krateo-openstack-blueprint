@@ -66,7 +66,7 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Barbican` | Key manager | compute |
 | `Designate` | DNS service | compute |
 | `Octavia` | Load balancing (LBaaS) | compute |
-| `Magnum` | Container infra (k8s) | compute |
+| `Magnum` | Container clusters: not part of this release, see the note below the table | compute |
 | `Manila` | Shared filesystems | compute |
 | `Mistral` | Workflow service | compute |
 | `Ceilometer` | Telemetry collection | compute |
@@ -77,7 +77,7 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Watcher` | Resource optimization | compute |
 | `Tacker` | NFV orchestration | compute |
 | `Cyborg` | Accelerator management | compute |
-| `Blazar` | Resource reservation | compute |
+| `Blazar` | Resource reservation: not part of this release, see the note below the table | compute |
 | `Redis` | Zaqar's message store | compute |
 | `Zaqar` | Messaging service | compute |
 | `Freezer` | Backup as a service | compute |
@@ -85,6 +85,14 @@ PascalCase of that name, in the group version derived from the chart version (ch
 | `Gnocchi` | Metrics storage | compute |
 | `Swift` | Object storage | compute |
 | `Openstack` | Orchestrator (sequences the above) | umbrella |
+
+Magnum is not part of this release: with OpenStack 2026.2 its image has no cluster driver, so it cannot create a cluster.
+No profile selects it, an order that lists it in `enabled` is refused, and its chart is not published. It returns once it
+has created a cluster in a test. Its chart stays in this repository.
+
+Blazar is not part of this release: its reservations are not enforced with the Nova image in use, and the end of a host
+reservation deletes every server on the reserved host, whoever owns it. It is left out in the same way
+([README](../README.md#blazar-not-part-of-this-release)).
 
 Each component Composition's `spec` is the curated chart values for that component (see
 [configuration](./configuration.md#componentvaluesname--per-component-overrides) for the
@@ -118,9 +126,11 @@ typed by `blueprints/openstack/chart/values.schema.json`:
 
 ## `blueprintContract` schema (contract v2)
 
-Required top-level keys: `version` (const `v2`), `blueprint`, `identity`, `roleMapping`,
+Top-level keys: `version` (const `v2`), `blueprint`, `identity`, `roleMapping`,
 `sso`, `usage`, `health`, `tagging`, `ticketing` (`capabilities` is part of the published
-descriptor but comes from the per-cluster chart, so it is not required here and not settable).
+descriptor but comes from the per-cluster chart, so it is not settable here). An order may set any of
+them alone; the chart's values hold the rest. A section that is sent asks for its own required fields: `ticketing` for
+`category`, `sso` for `deepLink` and `logout`.
 A Composition stored by 0.3.74 or 0.3.75 still carries the retired v1 `serviceContract` key; it is ignored.
 `additionalProperties: false` throughout.
 

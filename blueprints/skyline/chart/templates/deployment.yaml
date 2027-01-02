@@ -42,7 +42,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "skyline" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -89,9 +89,7 @@ spec:
         - name: nginx
 {{ tuple $envAll $envAll.Values.pod.resources.nginx | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
           command:
-            - /bin/sh
-            - -c
-            - cp /etc/nginx/.skyline/nginx.conf /etc/nginx/nginx.conf && nginx -g 'daemon off;'
+            - /tmp/skyline-nginx.sh
 {{ tuple $envAll "skyline_nginx" | include "helm-toolkit.snippets.image" | indent 10 }}
           ports:
             - name: api
@@ -113,8 +111,13 @@ spec:
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp
+            - name: skyline-bin
+              mountPath: /tmp/skyline-nginx.sh
+              subPath: skyline-nginx.sh
+              readOnly: true
             - name: nginx-etc
               mountPath: /etc/nginx/.skyline
+              readOnly: true
             - name: skyline-var-lib
               mountPath: /var/lib/skyline
         - name: skyline
@@ -122,7 +125,10 @@ spec:
 {{ tuple $envAll $envAll.Values.pod.resources.skyline | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "skyline" "container" "skyline" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
           command:
-            - /tmp/skyline-apiserver.sh
+            - gunicorn
+            - -c
+            - /etc/skyline/gunicorn.py
+            - skyline_apiserver.main:app
           # An exec probe, not httpGet, because gunicorn binds a unix socket rather than a
           # port: `bind = "unix:/var/lib/skyline/skyline.sock"` in the image's gunicorn.py.
           # There is no TCP listener on this container to probe.
@@ -172,11 +178,41 @@ spec:
               mountPath: /etc/skyline/gunicorn.py
               subPath: gunicorn.py
               readOnly: true
-            - name: skyline-bin
-              mountPath: /tmp/skyline-apiserver.sh
-              subPath: skyline-apiserver.sh
+{{- range $key, $value := $envAll.Values.conf.policy }}
+            - name: skyline-etc
+              mountPath: {{ printf "/etc/skyline/policy/%s_policy.yaml" $key | quote }}
+              subPath: {{ printf "%s_policy.yaml" $key | quote }}
               readOnly: true
+{{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 12 }}
 {{ if $mounts_skyline.volumeMounts }}{{ toYaml $mounts_skyline.volumeMounts | indent 12 }}{{ end }}
+        # Keeps nginx's paths in step with Keystone's catalog. A container of its own, because it reads skyline.yaml, which
+        # holds passwords: nginx, which answers the network, does not get that file.
+        - name: catalog-refresh
+{{ tuple $envAll "skyline" | include "helm-toolkit.snippets.image" | indent 10 }}
+{{ tuple $envAll $envAll.Values.pod.resources.catalog_refresh | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+{{ dict "envAll" $envAll "application" "skyline" "container" "catalog_refresh" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          command:
+            - /tmp/skyline-catalog-refresh.sh
+          volumeMounts:
+            - name: skyline-bin
+              mountPath: /tmp/skyline-catalog-refresh.sh
+              subPath: skyline-catalog-refresh.sh
+              readOnly: true
+            - name: skyline-bin
+              mountPath: /tmp/skyline-apiserver-init.sh
+              subPath: skyline-apiserver-init.sh
+              readOnly: true
+            - name: skyline-bin
+              mountPath: /tmp/skyline-nginx-tolerant.py
+              subPath: skyline-nginx-tolerant.py
+              readOnly: true
+            - name: {{ ternary "skyline-config" "skyline-etc" (not (empty (include "skyline.config_from_roots" .))) }}
+              mountPath: /etc/skyline/skyline.yaml
+              subPath: skyline.yaml
+              readOnly: true
+            - name: nginx-etc
+              mountPath: /etc/nginx/.skyline
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -198,5 +234,6 @@ spec:
             secretName: skyline-config
             defaultMode: 0444
 {{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "secretName" .Values.secrets.tls.client.skyline | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
 {{ if $mounts_skyline.volumes}}{{ toYaml $mounts_skyline.volumes | indent 8 }}{{ end }}
 {{- end }}

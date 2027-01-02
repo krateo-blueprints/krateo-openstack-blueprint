@@ -4,3 +4,5 @@
 6f6f75d67489c0e409eb16aca1bb377fce7c4da1:blueprints/libvirt/chart/values.yaml:generic-api-key:17
 6f6f75d67489c0e409eb16aca1bb377fce7c4da1:blueprints/nova/chart/values.yaml:generic-api-key:154
 6f6f75d67489c0e409eb16aca1bb377fce7c4da1:blueprints/nova/chart/values.yaml:generic-api-key:286
+# A made-up password for a chart render in a gate. No account ever had it; the gate makes one per run since the commit after.
+9efbb2ac1c9f9e8269e6921a2d7c855d436f6395:hack/validate-credentials.py:generic-api-key:472

@@ -1,0 +1,21 @@
+chart: blueprints/tacker/chart
+upstream: tacker
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "pod.lifecycle.upgrades.deployments.pod_replacement_strategy"
+    take: ours
+    why: The server's volumes are ReadWriteOnce by default, so the old pod has to stop before the new one can start.
+  - path: "pod.lifecycle.upgrades.deployments.rolling_update.max_surge"
+    take: ours
+    why: As above.
+  - path: "pod.resources.server.limits.memory"
+    take: ours
+    why: Five API workers; upstream's 1 GiB is below what ours are sized for (#283).
+  - path: "pod.resources.server.requests.memory"
+    take: ours
+    why: As above.

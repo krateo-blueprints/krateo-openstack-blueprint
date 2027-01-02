@@ -1,0 +1,48 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "manila-api"
+  "manila-data"
+  "manila-db-purge"
+  "manila-scheduler"
+  "manila-share"
+  "manila-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "manila" "conf" "manila" | include "helm-toolkit.utils.require_tls_values" }}
+
+{{- /* Krateo (#228): the test pod makes a Keystone user with the role admin. The umbrella generates no password for it, so
+       without a reference that user would get the published default. */}}
+{{- if and .Values.manifests.pod_rally_test (not .Values.endpoints.identity.auth.test.passwordFrom) }}
+{{- fail "manifests.pod_rally_test creates the Keystone user manila-test with the role admin: set endpoints.identity.auth.test.passwordFrom (store, secret, key) so that its password comes from a Secret." }}
+{{- end }}
+
+{{- /* Krateo: every pod of the StatefulSet takes the same service name from conf.manila.DEFAULT.host, so a second one would work on
+       the same shares from the same queue, with locks that only hold inside one pod. */}}
+{{- if gt (int64 .Values.pod.replicas.share) 1 }}
+{{- fail (printf "pod.replicas.share is %v, but only one manila-share may run: all its pods have the same fixed host name (conf.manila.DEFAULT.host), so two would change the same shares at the same time. Set pod.replicas.share to 1." .Values.pod.replicas.share) }}
+{{- end }}

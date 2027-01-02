@@ -1,0 +1,57 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "keystone-api"
+  "keystone-credential-cleanup"
+  "keystone-credential-setup"
+  "keystone-domain-manage"
+  "keystone-fernet-setup"
+  "keystone-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the database without TLS, unsaid. */}}
+{{- if .Values.manifests.certificates }}
+{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database, tls.oslo_messaging for RabbitMQ and tls.identity for Keystone's own address (its certificate must be in the Secret keystone-tls-api), and remove manifests.certificates." }}
+{{- end }}
+
+{{- /* A time that is no number must not switch the limit off, or stop the rotation halfway. An order's number arrives as an
+       int64, a values file's as a float64, and either may be a string; a leading zero would be read as octal. */}}
+{{- range $name := list "min_interval" "migrate_wait" }}
+{{- $v := index ((($.Values.jobs).credential_rotate) | default dict) $name }}
+{{- if not (include "keystone.seconds" (list $v)) }}
+{{- fail (printf "jobs.credential_rotate.%s is %s: set a whole number of seconds, 0 or more, or leave it out for the chart's default." $name (toJson $v)) }}
+{{- end }}
+{{- end }}
+
+{{- /* Here and not in a manifest that a switch can leave out. */}}
+{{- include "keystone.oidc.refuseLiteralSecret" . }}
+{{- include "keystone.oidc.requireRemoteIdAttribute" . }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "keystone" "conf" "keystone" | include "helm-toolkit.utils.require_tls_values" }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "keystone" | include "helm-toolkit.utils.require_test_password" }}

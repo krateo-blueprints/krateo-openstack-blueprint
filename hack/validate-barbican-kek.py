@@ -14,7 +14,10 @@ credential item for it and the barbican chart rendered with exactly the referenc
   2. With the reference and the default plugin, barbican renders an ExternalSecret holding `kek = {{ .password | b64enc }}`
      in [simple_crypto_plugin], reading the item's root, and barbican-api and the db-sync Job (the programs that read the
      option) mount it; no ConfigMap or Secret carries a kek.
-  3. A kek already set in values is kept: no second key is delivered. Another secret store plugin needs none.
+  3. A kek set in values beside the reference is refused, without printing it: it would replace the generated key and make
+     everything stored before unreadable. With conf.simple_crypto_own_kek it is kept and no second key is delivered; that
+     switch with a missing, empty or malformed kek is refused, because the generated key would be used without a word.
+     Another secret store plugin needs none.
   4. Without a reference and without a kek the chart delivers nothing: the umbrella is what supplies it, which check 2
      measures, so a barbican that renders without a kek source for the default plugin fails there.
 
@@ -106,6 +109,17 @@ def main():
         os.makedirs(os.path.join(w, "charts"), exist_ok=True)
         shutil.copytree(os.path.join(ROOT, "charts", "helm-toolkit"), os.path.join(w, "charts", "helm-toolkit"))
 
+        def refused(what, values, want, never=None):
+            """the render fails with `want` in its message, and `never` is not printed"""
+            vf = os.path.join(tmp, "r.yaml")
+            yaml.safe_dump(values, open(vf, "w"))
+            r = subprocess.run(["helm", "template", "barbican", w, "--namespace", "openstack", "-f", vf],
+                               capture_output=True, text=True)
+            if r.returncode == 0 or want not in r.stderr:
+                fail("not refused (rc=%d): %s" % (r.returncode, what))
+            if never and never in r.stdout + r.stderr:
+                fail("the refusal of %s prints the kek" % what)
+
         def render(values):
             vf = os.path.join(tmp, "v.yaml")
             yaml.safe_dump(values, open(vf, "w"))
@@ -166,7 +180,18 @@ def main():
             if d.get("kind") in ("Secret", "ConfigMap") and re.search(r"^kek\s*=", text(d), re.M):
                 fail("%s %s carries a kek" % (d["kind"], d["metadata"]["name"]))
 
-        lit = render({**ref, "conf": {"barbican": {"simple_crypto_plugin": {"kek": "Literal7f3cKeyValueForTheGate0123456="}}}})
+        own = {"barbican": {"simple_crypto_plugin": {"kek": "Literal7f3cKeyValueForTheGate0123456789abcd="}}}
+        refused("a kek in values beside the generated one", {**ref, "conf": own}, "simple_crypto_own_kek", "Literal7f3c")
+
+        def switch(**plugin):
+            return {**ref, "conf": {"simple_crypto_own_kek": True, "barbican": {"simple_crypto_plugin": plugin}}}
+        refused("the own-key switch without a kek", switch(), "is missing or empty")
+        refused("the own-key switch with an empty kek", switch(kek=""), "is missing or empty")
+        refused("the own-key switch with a list of no kek", switch(kek={"type": "multistring", "values": []}), "is missing or empty")
+        refused("a multistring whose values are no list", switch(kek={"type": "multistring", "values": own["barbican"]["simple_crypto_plugin"]["kek"]}),
+                "must be", "Literal7f3c")
+        refused("a kek of the wrong length", switch(kek="Literal7f3cTooShort="), "exactly 32 bytes", "Literal7f3c")
+        lit = render({**ref, "conf": {**own, "simple_crypto_own_kek": True}})
         if kek_es(lit):
             fail("a kek set in values and a generated one are both delivered")
         if not any("Literal7f3c" in text(d) for d in lit if d.get("kind") == "Secret"):
@@ -178,7 +203,7 @@ def main():
             fail("a kek is delivered without a reference")
     for f in fails:
         print("FAIL: " + f)
-    print("barbican kek: umbrella item, 3 renders, fernet proof; %d failure(s)" % len(fails))
+    print("barbican kek: umbrella item, 9 renders, fernet proof; %d failure(s)" % len(fails))
     return 1 if fails else 0
 
 

@@ -31,7 +31,9 @@ rendering, never by reading the template text:
   6. THE CLUSTER READS, with the lookups stood in for: a subnet waits for its network's id (and is listed in
      openstack-external-networks-pending, which the umbrella's health projection reads), keeps the id it was created with
      when the network cannot be read, and is never emitted with no id on a cluster; on a cluster the render is refused
-     while a neutron-kog CRD is absent, or lacks the provider fields.
+     while a neutron-kog CRD is absent, or lacks the provider fields. Removing the order keeps the CRs and never deletes a
+     network; taking an entry out lets its CRs go in two renders, with the configurations there until the last one is gone;
+     a subnet made for another network id is replaced.
   7. THE INIT GUARDS RUN. The OVS agent init's uplink loop, extracted from the rendered script, runs against stand-ins for
      `ip` and `ovs-vsctl`: a missing uplink, one with the default route, one with an IPv4 address each exit 1 naming the
      interface and creating no bridge; an unaddressed one, a default route on another NIC (eth1 vs eth10), an IPv6-only
@@ -80,9 +82,10 @@ fails = []
 counts = {}
 mutants = []   # (name, killed)
 CRD_PREFIX = "network.openstack.krateo.io"
-# The cluster-read cases part_cluster declares: a, b, c, d (4), e (3 deferrals), e2 (2 refusals), f, g (2), h (3 projections).
+# The cluster-read cases part_cluster declares: a, b, c, d (4), e (3 deferrals), e2 (2 refusals), f, g (2), h (3 projections),
+# i (2), j (2), k (2), l, m (2), n (4).
 # The printed count must equal this, so a case dropped or a mutant run counted in cannot pass as coverage.
-LIVE_CASES = 14
+LIVE_CASES = 27
 
 
 def fail(msg):
@@ -363,7 +366,7 @@ def part_chart(cases, tmp):
             if kind == "default" and exprs != [sorted([("openstack-network-node", "NotIn", ("enabled",)), host])]:
                 fail("3: the default OVS agent must exclude the label's nodes and the named host: %s" % exprs)
         count("ds", 3)
-        sel = {x["metadata"]["name"]: x["spec"]["template"]["spec"].get("nodeSelector") for x in d if x.get("kind") in ("DaemonSet", "Deployment")}
+        sel = {x["metadata"]["name"]: x["spec"]["template"]["spec"].get("nodeSelector") for x in d if x.get("kind") in ("DaemonSet", "Deployment", "StatefulSet")}
         for ds in ("neutron-l3-agent-default", "neutron-dhcp-agent-default", "neutron-metadata-agent-default",
                    "neutron-netns-cleanup-cron-default"):
             if sel.get(ds) != {"openstack-network-node": "enabled"}:
@@ -533,6 +536,7 @@ NETLK = 'lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns $n.crNam
 SUBLK = 'lookup "network.openstack.krateo.io/v2-0" "NeutronSubnet" $ns $n.crName'
 CRDLK = 'lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crd)'
 CRDLK2 = 'lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crdName'
+LISTLK = {k: 'lookup "network.openstack.krateo.io/v2-0" "%s" $ns "")' % k for k in ("NeutronNetwork", "NeutronSubnet")}
 LIVE_STUB = '(ternary (dict "kind" "x") (dict) (eq (toString ($top.Values.gateLive | default dict).live) "true"))'
 LIVE_STUB2 = LIVE_STUB.replace("$top.Values", "$.Values")
 
@@ -541,10 +545,11 @@ def stub_reads(tmp, name, edit=None):
     ext_tpl = open(os.path.join(UMBRELLA, "templates", "_external.tpl")).read()
     ext_yaml = open(os.path.join(UMBRELLA, "templates", "external-networks.yaml")).read()
     if edit:
-        if ext_yaml.count(edit[0]) != 1:
+        if ext_yaml.count(edit[0]) + ext_tpl.count(edit[0]) != 1:
             return None
-        ext_yaml = ext_yaml.replace(edit[0], edit[1])
-    for needle, text in ((LIVE, ext_tpl), (NETLK, ext_tpl), (SUBLK, ext_tpl), (LIVE, ext_yaml), (CRDLK, ext_yaml), (CRDLK2, ext_yaml)):
+        ext_yaml, ext_tpl = ext_yaml.replace(edit[0], edit[1]), ext_tpl.replace(edit[0], edit[1])
+    for needle, text in ((LIVE, ext_tpl), (NETLK, ext_tpl), (SUBLK, ext_tpl), (LIVE, ext_yaml), (CRDLK, ext_yaml), (CRDLK2, ext_yaml),
+                         *((x, ext_yaml) for x in LISTLK.values())):
         if text.count(needle) != 1:
             return None
     ext_tpl = ext_tpl.replace(LIVE, LIVE_STUB)
@@ -553,6 +558,8 @@ def stub_reads(tmp, name, edit=None):
     ext_yaml = ext_yaml.replace(LIVE, LIVE_STUB2)
     ext_yaml = ext_yaml.replace(CRDLK, 'index (($.Values.gateLive | default dict).crds | default dict) $crd | default dict)')
     ext_yaml = ext_yaml.replace(CRDLK2, '(index (($.Values.gateLive | default dict).crds | default dict) $crdName | default dict)')
+    for k, needle in LISTLK.items():
+        ext_yaml = ext_yaml.replace(needle, '(dict "items" (index (($.Values.gateLive | default dict).all | default dict) "%s")))' % k)
     w = stage(UMBRELLA, tmp, name)
     open(os.path.join(w, "templates", "_external.tpl"), "w").write(ext_tpl)
     open(os.path.join(w, "templates", "external-networks.yaml"), "w").write(ext_yaml)
@@ -589,9 +596,10 @@ def part_cluster(tmp, edit=None, name="stubbed"):
     base = copy.deepcopy(VALID)
     base["external"]["networks"] = [NET]
 
-    def run(live=True, networks=None, subnets=None, c=None, vals=None):
+    def run(live=True, networks=None, subnets=None, c=None, vals=None, all_=()):
         v = copy.deepcopy(vals or base)
-        v["gateLive"] = {"live": live, "networks": networks or {}, "subnets": subnets or {}, "crds": c if c is not None else crds()}
+        v["gateLive"] = {"live": live, "networks": networks or {}, "subnets": subnets or {}, "crds": c if c is not None else crds(),
+                         "all": {k: [o for o in all_ if o["kind"] == k] for k in ("NeutronNetwork", "NeutronSubnet")}}
         rc, out, err = helm(w, v)
         return rc, (docs_of(out) if rc == 0 else []), err
 
@@ -695,6 +703,94 @@ def part_cluster(tmp, edit=None, name="stubbed"):
         ok = (isinstance(got, dict) and got.get("ready") is False and got.get("reason") == "Creating") if want_not_ready else got == {}
         if not ok:
             fail("6h: with ConfigMap %s in status.managed the health projection is %r" % (name, r.stdout.strip() or r.stderr.strip()))
+        count("live")
+    part_keep(run, kinds, base)
+
+
+KEEP = {"helm.sh/resource-policy": "keep", "krateo.io/deletion-policy": "orphan"}
+LET_GO = {"helm.sh/resource-policy": "delete", "krateo.io/deletion-policy": "delete"}
+CONFS = ("NeutronNetworkConfiguration", "NeutronSubnetConfiguration")
+
+
+def live_cr(kind, name, annotations=KEEP, network_id="net-uuid-1", deleting=False, label="openstack-external-networks"):
+    """a CR as the API server holds it"""
+    spec = {"network": {"name": name, "router:external": True, "provider:network_type": "vlan", "provider:physical_network": "external",
+                        "provider:segmentation_id": 100}} if kind == "NeutronNetwork" else \
+        {"subnet": {"name": name, "network_id": network_id, "cidr": "198.51.100.0/24", "ip_version": 4}}
+    spec["configurationRef"] = {"name": "openstack-external-networks", "namespace": "openstack"}
+    m = {"name": "external-" + name, "namespace": "openstack", "labels": {"app.kubernetes.io/part-of": label}, "annotations": dict(annotations)}
+    if deleting:
+        m["deletionTimestamp"] = "2027-01-01T00:00:00Z"
+    return {"kind": kind, "metadata": m, "spec": spec}
+
+
+def part_keep(run, kinds, base):
+    """what happens to the CRs, and so to the networks, when the order or an entry goes"""
+    both = ("NeutronNetwork", "NeutronSubnet")
+    status = {"external-public": {"status": {"network": {"id": "net-uuid-1"}}}}
+    empty = copy.deepcopy(base)
+    empty["external"]["networks"] = []
+
+    def notes(docs, name):
+        return [(kinds(docs, k).get(name) or {"metadata": {}})["metadata"].get("annotations") for k in both]
+
+    def confs(docs):
+        return all(kinds(docs, k) for k in CONFS) and "openstack-external-networks-token" in kinds(docs, "Secret")
+
+    # i. a declared network's CRs outlive the release, also when an earlier render had let them go
+    for label, ann in (("a first install", None), ("an entry that came back", LET_GO)):
+        rc, docs, err = run(networks=status, all_=[live_cr(k, "public", ann) for k in both] if ann else ())
+        if rc != 0 or notes(docs, "external-public") != [KEEP, KEEP]:
+            fail("6i: %s: a declared network's CRs must carry %s, got %s %s" % (label, KEEP, rc == 0 and notes(docs, "external-public"), err.strip()[:200]))
+        count("live")
+    # j. the first render after an entry is gone writes its CRs once more, unchanged but for the policies
+    gone = [live_cr(k, "vlan100") for k in both]
+    for label, v in (("one of two entries", base), ("the last entry", empty)):
+        rc, docs, err = run(networks=status, all_=gone, vals=v)
+        got = [kinds(docs, k).get("external-vlan100") for k in both]
+        if rc != 0 or notes(docs, "external-vlan100") != [LET_GO, LET_GO] or [g["spec"] for g in got] != [g["spec"] for g in gone]:
+            fail("6j: %s gone: its CRs must be written once more with %s and the spec they have, got %s %s" % (label, LET_GO, got, err.strip()[:200]))
+        if not confs(docs):
+            fail("6j: %s gone: the configurations must stay, the controller needs them for the deletion" % label)
+        count("live")
+    # k. the second render leaves them out, and the configurations stay for the deletion that runs then
+    for label, objs in (("let go", [live_cr(k, "vlan100", LET_GO) for k in both]),
+                        ("in deletion", [live_cr(k, "vlan100", KEEP, deleting=True) for k in both])):
+        rc, docs, err = run(all_=objs, vals=empty)
+        if rc != 0 or any(kinds(docs, k) for k in both) or not confs(docs):
+            fail("6k: CRs already %s: they must be left out and the configurations stay, got %s %s" % (
+                label, [d["kind"] for d in docs if d["kind"].startswith("Neutron")], err.strip()[:200]))
+        count("live")
+    # l. nothing left: nothing rendered
+    rc, docs, err = run(vals=empty)
+    if rc != 0 or any(d["kind"].startswith("Neutron") for d in docs) or "openstack-external-networks-token" in kinds(docs, "Secret"):
+        fail("6l: with no network and no CR left nothing of neutron-kog's may be rendered %s" % err.strip()[:200])
+    count("live")
+    # m. an order that could not delete a network lets none go
+    for label, v in (("neutron not selected", {"profile": "identity", "kogCredentials": {"enabled": True}}), ("no kogCredentials", {"profile": "full"})):
+        rc, docs, err = run(all_=gone, vals=v)
+        if rc != 0 or any(d["kind"].startswith("Neutron") for d in docs):
+            fail("6m: %s: kept CRs must not be touched %s" % (label, err.strip()[:200]))
+        count("live")
+    # n. somebody else's CR is never written; a subnet made for another network is let go, waits, and comes back
+    rc, docs, err = run(networks=status, all_=[live_cr(k, "theirs", {}, label="other") for k in both])
+    if rc != 0 or "external-theirs" in json.dumps(docs):
+        fail("6n: a CR without this feature's label was rendered %s" % err.strip()[:200])
+    count("live")
+    for label, sub, want in (("the old subnet", live_cr("NeutronSubnet", "public", KEEP, "net-uuid-0"), LET_GO),
+                             ("the old subnet, let go", live_cr("NeutronSubnet", "public", LET_GO, "net-uuid-0"), None),
+                             ("no subnet", None, KEEP)):
+        rc, docs, err = run(networks=status, subnets={"external-public": sub} if sub else None,
+                            all_=[live_cr("NeutronNetwork", "public")] + ([sub] if sub else []))
+        got = kinds(docs, "NeutronSubnet").get("external-public")
+        pend = "openstack-external-networks-pending" in kinds(docs, "ConfigMap")
+        ok = rc == 0 and (got is None if want is None else got and got["metadata"]["annotations"] == want) and pend == (want != KEEP)
+        if ok and want == KEEP:
+            ok = got["spec"]["subnet"]["network_id"] == "net-uuid-1"
+        if ok and want == LET_GO:
+            ok = got["spec"]["subnet"]["network_id"] == "net-uuid-0"
+        if not ok:
+            fail("6n: the network was made again, %s: got %s, pending %s %s" % (label, got, pend, err.strip()[:200]))
         count("live")
 
 
@@ -919,13 +1015,36 @@ def part_mutants(tmp, rr):
                                               "{{- if $absent }}{{- fail \"absent\" }}{{- end }}")),
             ("absent CRDs are ignored (no deferral, no pending)", ("{{- if $absent }}{{- $deferred = true }}{{- end }}", "")),
             ("the pending reason is dropped", ('  reason: "waiting for neutron-kog\'s CRDs"\n', "")),
-            ("the old-CRD refusal is removed", ("{{- if $missing }}", "{{- if false }}"))):
+            ("the old-CRD refusal is removed", ("{{- if $missing }}", "{{- if false }}")),
+            ("an entry that is gone is never let go", ('{{- $go := not (hasKey $wanted $o.metadata.name) }}', "{{- $go := false }}")),
+            ("an entry that is gone is written for ever", ('"helm.sh/resource-policy" "" $o.metadata) "delete" }}{{- $go = false }}', '"helm.sh/resource-policy" "" $o.metadata) "delete" }}')),
+            ("a CR in deletion is written again", ("{{- if $o.metadata.deletionTimestamp }}{{- $go = false }}{{- end }}", "")),
+            ("the configurations go with the last entry", ("{{- $left = true }}", "")),
+            ("somebody else's CR is taken", ('{{- if eq (dig "labels" "app.kubernetes.io/part-of" "" $o.metadata) "openstack-external-networks" }}', "{{- if true }}")),
+            ("networks are let go without credentials", ("{{- if and $usable $live }}", "{{- if $live }}")),
+            ("a let-go CR stays orphaned", ("    krateo.io/deletion-policy: delete\n", "    krateo.io/deletion-policy: orphan\n")),
+            ("a let-go CR is still kept", ("    helm.sh/resource-policy: delete\n", "    helm.sh/resource-policy: keep\n")),
+            ("a subnet of another network stays", ("{{- if and $was (ne $was $id) -}}", "{{- if false -}}")),
+            ("a subnet of another network is not let go", ("{{- $replace = append $replace $n.crName -}}", ""))):
         before, live_before = len(fails), counts.get("live", 0)
         part_cluster(tmp, edit, "mut-" + str(len(mutants)))
         killed = len(fails) > before
         del fails[before:]
         counts["live"] = live_before   # a mutant run is not a live case: mutants are counted on their own
         mutants.append(("cluster: " + name, killed))
+    for name, i in (("the network's", 0), ("the subnet's", 1)):
+        for what, line in (("keep", "    helm.sh/resource-policy: keep\n"), ("orphan", "    krateo.io/deletion-policy: orphan\n")):
+            parts = ext_yaml.split(line)
+            if len(parts) != 3:
+                fail("8: `%s` is not in external-networks.yaml exactly twice" % line.strip())
+                mutants.append(("cluster: %s %s is dropped" % (name, what), False))
+                continue
+            body = parts[0] + ("" if i == 0 else line) + parts[1] + ("" if i == 1 else line) + parts[2]
+            before, live_before = len(fails), counts.get("live", 0)
+            part_cluster(tmp, (ext_yaml, body), "mut-" + str(len(mutants)))
+            mutants.append(("cluster: %s %s is dropped" % (name, what), len(fails) > before))
+            del fails[before:]
+            counts["live"] = live_before
     # the init guard's own call, in the chart: the loop must still call check_uplink
     chart_edit = ("templates/bin/_neutron-openvswitch-agent-init.sh.tpl", '    check_uplink "$bridge" "$iface" || exit 1\n', "")
     wn = stage(NEUTRON, tmp, "mut-neutron-nocall", toolkit=True, edits=(chart_edit,))

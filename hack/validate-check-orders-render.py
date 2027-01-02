@@ -91,8 +91,8 @@ try:
          "Error: values don't meet the specifications of the schema(s) in the following chart(s):\nrabbitmq:\n"
          "- at '/conf/%s'x': got string, want object\n" % PLANT_K, "rabbitmq", ["message withheld"]),
         ("a template's fail is withheld, with its file",
-         "Error: execution error at (keystone/templates/configmap-etc.yaml:12:3): you set %s" % PLANT_V, "keystone",
-         ["message withheld (at keystone/templates/configmap-etc.yaml)"]),
+         "Error: execution error at (keystone/templates/service-api.yaml:12:3): you set %s" % PLANT_V, "keystone",
+         ["message withheld (at keystone/templates/service-api.yaml)"]),
         ("a file that is not the chart's is not named",
          "Error: execution error at (keystone/templates/%s.yaml:1:1): x" % PLANT_V, "keystone",
          ["message withheld"]),
@@ -105,7 +105,7 @@ try:
         check("1 " + name, got == want and not any(PLANT_V in g or PLANT_K in g for g in got), got)
     def refuses(rc, text):
         return cor.chart_refusal(rc, text, dirs)
-    at = "keystone/templates/configmap-etc.yaml"
+    at = "keystone/templates/service-api.yaml"
     for name, text in (("a template's fail", "Error: execution error at (%s:12:3): x" % at),
                        ("a template error", "Error: template: %s:12:3: executing \"x\" at <y>: nil pointer" % at),
                        ("a YAML error", "Error: YAML parse error on %s: line 3" % at),

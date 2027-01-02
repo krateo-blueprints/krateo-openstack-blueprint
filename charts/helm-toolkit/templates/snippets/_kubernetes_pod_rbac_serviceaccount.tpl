@@ -22,7 +22,8 @@ limitations under the License.
 
 {{- $_ := set $envAll.Values "__kubernetes_entrypoint_init_container" dict -}}
 {{- $_ := set $envAll.Values.__kubernetes_entrypoint_init_container "deps" dict -}}
-{{- if and ($envAll.Values.images.local_registry.active) (ne $component "image_repo_sync") -}}
+{{- if and (($envAll.Values.images.local_registry | default dict).active) (ne $component "image_repo_sync") -}}
+{{- /* Krateo: upstream removed images.local_registry (9a4c46d6d); kept for the charts that still have it. */ -}}
 {{- if eq $component "pod_dependency" -}}
 {{- $_ := include "helm-toolkit.utils.merge" ( tuple $envAll.Values.__kubernetes_entrypoint_init_container.deps ( index $envAll.Values.pod_dependency ) $envAll.Values.dependencies.dynamic.common.local_image_registry ) -}}
 {{- else -}}

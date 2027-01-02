@@ -104,7 +104,8 @@ log_backup_error_exit() {
   log ERROR "${DB_NAME}_backup" "${DB_NAMESPACE} namespace: ${MSG}"
   rm -f $ERR_LOG_FILE
   rm -rf $TMP_DIR
-  exit 0
+  # Krateo: upstream ends with 0 here, so a failed backup looked like a good one to everything that started it.
+  exit 1
 }
 
 log_verify_backup_exit() {
@@ -113,7 +114,8 @@ log_verify_backup_exit() {
   log ERROR "${DB_NAME}_verify_backup" "${DB_NAMESPACE} namespace: ${MSG}"
   rm -f $ERR_LOG_FILE
   # rm -rf $TMP_DIR
-  exit 0
+  # Krateo: upstream ends with 0 here, so a failed backup looked like a good one to everything that started it.
+  exit 1
 }
 
 
@@ -659,8 +661,11 @@ backup_databases() {
     "Backup of the ${DB_NAME} database failed. Cannot change to directory $TMP_DIR"
 
   #Archive the current database files
-  tar zcvf $ARCHIVE_DIR/$TARBALL_FILE *
+  # Krateo: under another name until it is whole, so that a run that is cut off leaves no archive that looks like one.
+  rm -f $ARCHIVE_DIR/*.partial
+  tar zcvf $ARCHIVE_DIR/$TARBALL_FILE.partial * && mv -f $ARCHIVE_DIR/$TARBALL_FILE.partial $ARCHIVE_DIR/$TARBALL_FILE
   if [[ $? -ne 0 ]]; then
+    rm -f $ARCHIVE_DIR/$TARBALL_FILE.partial
     log_backup_error_exit \
       "Backup ${DB_NAME} to local file system failed. Backup tarball could not be created."
   fi

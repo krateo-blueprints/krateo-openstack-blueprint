@@ -9,15 +9,15 @@ reason: >-
   memcached driver on one host, and a memcache host list is refused. hack/validate-ha-propagation.py checks every
   rendered tooz URL with the ha spec.
 assertions:
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     absent: $driver := .Values.endpoints.oslo_cache.hosts.default
     why: >-
       The memcache host name as the tooz driver: memcached-discovery with ha.enabled, which tooz does not register.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: (ne (.Values.conf.gnocchi.storage.driver | toString) "redis")
     why: >-
       With the redis metric store, coordination_url stays unset, so gnocchi's lock backend is that one redis.
-  - file: templates/configmap-etc.yaml
+  - file: templates/secret-etc.yaml
     present: printf "memcached://%s" $endpointUrl
     why: >-
       Otherwise the memcached driver is named literally, never taken from a host name.

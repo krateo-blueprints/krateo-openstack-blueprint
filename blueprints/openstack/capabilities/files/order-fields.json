@@ -73,6 +73,7 @@
     "virtType": false
   },
   "console": {
+    "horizonUrl": true,
     "label": false,
     "projectId": true,
     "requiresAcr": true,
@@ -102,7 +103,8 @@
     "enabled": false
   },
   "messaging": {
-    "backend": false
+    "backend": false,
+    "replaceBroker": false
   },
   "monitoring": {
     "enabled": true,
@@ -124,6 +126,7 @@
     "hsts": {
       "maxAge": false
     },
+    "ironicWithoutSignIn": false,
     "networkPolicy": {
       "allowNamespaces": true,
       "enabled": false,

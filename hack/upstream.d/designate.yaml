@@ -1,0 +1,34 @@
+chart: blueprints/designate/chart
+upstream: designate
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "conf.designate_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.designate_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.designate_api_uwsgi.uwsgi.harakiri"
+    value: 90
+    why: >-
+      With all threads stuck the worker starts again instead of staying stuck. Above the 60 s a request waits for an answer
+      from central, so that such a request ends with an error and not with the worker.
+  - path: "endpoints.identity.auth.test"
+    take: absent
+    why: This chart has no test pod, so nothing would use the user and its password.
+  - path: "secrets.identity.test"
+    take: absent
+    why: This chart has no test pod, so nothing would read the Secret.
+  - path: "dependencies.static.bootstrap.services"
+    take: theirs
+    why: The bootstrap job also waits for the DNS API.
+  - path: "pod.tolerations.designate.tolerations"
+    take: ours
+    why: Same list as the other charts here; tolerations are off by default.
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      Waits for the entries of Keystone's identity controller, which is not installed here; the ks jobs register the
+      user, service and endpoints.

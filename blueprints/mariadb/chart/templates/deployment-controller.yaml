@@ -95,8 +95,9 @@ spec:
 {{ tuple $envAll "mariadb_controller" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ dict "envAll" $envAll "application" "controller" "container" "controller" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.controller | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
-          # The controller is a loop with no endpoint: each pass lists the mariadb pods and points
-          # the master Service at the first ready one. It touches a heartbeat after every pass, and
+          # The controller is a loop with no endpoint: each pass lists the mariadb pods, leaves the
+          # master Service on the current server while that is ready, and else moves it to the first
+          # ready one. It touches a heartbeat after every pass, and
           # this requires one younger than three sleeps plus two API timeouts, so a crash-looping
           # or hung controller is not Ready (#231). The heartbeat is written whether or not a
           # mariadb pod is ready, so this cannot wait on the servers it serves. Readiness only: a
@@ -124,6 +125,13 @@ spec:
               value: {{ $envAll.Release.Namespace }}
             - name: MARIADB_MASTER_SERVICE_NAME
               value: {{ tuple "oslo_db" "internal" . | include "helm-toolkit.endpoints.hostname_short_endpoint_lookup" }}
+            {{/*
+            The same labels the server StatefulSet gives its pods, so the
+            selector the controller writes matches them however
+            release_group and pod.labels are set.
+            */}}
+            - name: MARIADB_MASTER_SERVICE_SELECTOR
+              value: {{ tuple $envAll "mariadb" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | fromYaml | toJson | quote }}
           volumeMounts:
             - name: pod-tmp
               mountPath: /tmp

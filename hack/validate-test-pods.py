@@ -78,7 +78,7 @@ def main() -> int:
         for chart in charts:
             component = chart.parent.name
             switches = test_switches(chart)
-            on = [x for k in switches for x in ("--set", f"manifests.{k}=true")]
+            on = job_hooks.gate_values.switch_args(switches)
             seen = set()
             for label, extra in (("defaults", []), ("all tests on", on)):
                 if label == "all tests on" and not switches:

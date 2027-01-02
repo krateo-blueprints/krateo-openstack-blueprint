@@ -1,0 +1,13 @@
+component: glance
+issue: 110
+reason: >-
+  Upstream points glance-api's liveness at uwsgi's stats port, which the master answers with every worker hung.
+  Here a script in the container reads the stats: every thread busy is alive, and a free thread must answer /healthcheck.
+  uwsgi's stats listen on the loopback address, since only the container reads them.
+assertions:
+  - file: templates/deployment-api.yaml
+    absent: '"liveness" "port"'
+    why: Upstream's switch to the stats port alone.
+  - file: templates/deployment-api.yaml
+    present: /tmp/glance-live.py
+    why: The probe that tells busy from dead. hack/validate-glance-uploads.py runs it.

@@ -1,0 +1,37 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "placement-api"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the database without TLS, unsaid. */}}
+{{- $dbTls := "endpoints.oslo_db.host_fqdn_override.default.tls with an issuerRef (the cert-manager issuer that signs placement's client certificate)" }}
+{{- if .Values.manifests.certificates }}
+{{- fail (printf "manifests.certificates is no longer read by this chart. Remove it and set tls.oslo_db for the database and secrets.tls.ca for the authority that signed the other services' certificates. tls.oslo_db also needs %s." $dbTls) }}
+{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "placement" | include "helm-toolkit.utils.require_tls_values" }}

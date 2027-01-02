@@ -30,17 +30,30 @@ configuration the program was started with (#231). Edit the list here, never in 
 {{- if and ( empty .Values.conf.neutron.DEFAULT.host ) ( .Values.pod.use_fqdn.neutron_agent ) }}
 - file: /tmp/pod-shared/neutron-agent.ini
 {{- end }}
+{{- if ( has "ovn" .Values.network.backend ) }}
+- file: /tmp/pod-shared/ovn.ini
+{{- end }}
 - file: /etc/neutron/plugins/ml2/ml2_conf.ini
 - dir: /etc/neutron/neutron.conf.d
 {{- end }}
 
+{{- /* The programs that load the core and service plugins read the same files. */}}
 {{- define "neutron.config_args.rpc_server" }}
 - file: /etc/neutron/neutron.conf
 {{- if ( has "ovn" .Values.network.backend ) }}
 - file: /tmp/pod-shared/ovn.ini
 {{- end }}
+{{- if contains "vpnaas" .Values.conf.neutron.DEFAULT.service_plugins }}
+- file: /etc/neutron/neutron_vpnaas.conf
+{{- end }}
+{{- if contains "ovn-vpnaas" .Values.conf.neutron.DEFAULT.service_plugins }}
+- file: /etc/neutron/neutron_ovn_vpn_agent.ini
+{{- end }}
 {{- if .Values.conf.plugins.taas.taas.enabled }}
 - file: /etc/neutron/taas_plugin.ini
+{{- end }}
+{{- if contains "firewall_v2" .Values.conf.neutron.DEFAULT.service_plugins }}
+- file: /etc/neutron/neutron_fwaas.conf
 {{- end }}
 {{- if ( has "sriov" .Values.network.backend ) }}
 - file: /etc/neutron/plugins/ml2/sriov_agent.ini
@@ -50,4 +63,12 @@ configuration the program was started with (#231). Edit the list here, never in 
 {{- end }}
 - file: /etc/neutron/plugins/ml2/ml2_conf.ini
 - dir: /etc/neutron/neutron.conf.d
+{{- end }}
+
+{{- define "neutron.config_args.periodic_worker" }}
+{{- include "neutron.config_args.rpc_server" . }}
+{{- end }}
+
+{{- define "neutron.config_args.ovn_maintenance_worker" }}
+{{- include "neutron.config_args.rpc_server" . }}
 {{- end }}

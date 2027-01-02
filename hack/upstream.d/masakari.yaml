@@ -1,0 +1,23 @@
+chart: blueprints/masakari/chart
+upstream: masakari
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: >-
+      They wait for the custom resources of upstream's identity controller, which is not vendored; the ks jobs create
+      the user and the endpoints, and the jobs lists above wait for them.
+  - path: "images.tags.masakari_api"
+    value: ghcr.io/krateo-blueprints/images/masakari:2026.2-ubuntu_resolute-20270101
+    why: Our own build, which carries what upstream's image lacks (#652).
+  - path: "images.tags.masakari_engine"
+    value: ghcr.io/krateo-blueprints/images/masakari:2026.2-ubuntu_resolute-20270101
+    why: As above.
+  - path: "images.tags.masakari_db_sync"
+    value: ghcr.io/krateo-blueprints/images/masakari:2026.2-ubuntu_resolute-20270101
+    why: As above; the schema comes from the build that serves it.
+  - path: "pod.tolerations.masakari.tolerations"
+    take: ours
+    why: Ours also tolerates the older control-plane taint (node-role.kubernetes.io/master); upstream lists only the new one.

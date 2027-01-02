@@ -28,6 +28,15 @@ class SpecError(Exception):
     pass
 
 
+def orderable_copy(w):
+    """Takes `withheld` out of the copied umbrella's component list: a component that no order may select (Blazar, Magnum) keeps
+    its chart and its wiring, and both stay checked. That it cannot be selected in the real chart is checked by
+    hack/validate-provisioning-preconditions.py, which does not use this module."""
+    vy = os.path.join(w, "values.yaml")
+    body = open(vy).read()
+    open(vy, "w").write("".join(x for x in body.splitlines(True) if not x.startswith("    withheld: ")))
+
+
 def ceph_external_values():
     """storage values that make ceph-external render: it must name its source Secrets (#308). Placeholders: offline
     nothing resolves them."""
@@ -47,6 +56,7 @@ def specs(root, values=None):
     try:
         w = os.path.join(tmp, "umbrella")
         shutil.copytree(chart, w)
+        orderable_copy(w)
         cy = os.path.join(w, "Chart.yaml")
         body = open(cy).read()
         open(cy, "w").write(body.replace("CHART_VERSION", "0.0.0-gate"))
@@ -88,6 +98,7 @@ def selected(root, values=None):
     try:
         w = os.path.join(tmp, "umbrella")
         shutil.copytree(chart, w)
+        orderable_copy(w)
         cy = os.path.join(w, "Chart.yaml")
         body = open(cy).read()
         open(cy, "w").write(body.replace("CHART_VERSION", "0.0.0-gate"))

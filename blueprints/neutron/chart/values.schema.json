@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack neutron",
-  "description": "Configuration for the Neutron networking service (OpenStack-Helm neutron, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the Neutron networking service (OpenStack-Helm neutron, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -74,9 +74,6 @@
       "title": "Manifest switches",
       "description": "Deep-merged into the chart's manifests values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
       "properties": {
-        "certificates": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -87,16 +84,19 @@
           "type": "boolean"
         },
         "daemonset_bagpipe_bgp": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_bagpipe_bgp."
         },
         "daemonset_bgp_dragent": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_bgp_dragent."
         },
         "daemonset_dhcp_agent": {
           "type": "boolean"
         },
         "daemonset_l2gw_agent": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "The image this chart uses does not contain this program, so its pods cannot start. It needs an image of your own in images.tags.neutron_l2gw."
         },
         "daemonset_l3_agent": {
           "type": "boolean"
@@ -122,16 +122,13 @@
         "daemonset_sriov_agent": {
           "type": "boolean"
         },
-        "deployment_ironic_agent": {
+        "deployment_ovn_maintenance_worker": {
           "type": "boolean"
         },
-        "deployment_rpc_server": {
+        "deployment_periodic_worker": {
           "type": "boolean"
         },
         "deployment_server": {
-          "type": "boolean"
-        },
-        "ingress_server": {
           "type": "boolean"
         },
         "job_bootstrap": {
@@ -144,9 +141,6 @@
           "type": "boolean"
         },
         "job_db_sync": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -173,9 +167,6 @@
         "secret_db": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -188,10 +179,13 @@
         "secret_registry": {
           "type": "boolean"
         },
-        "service_ingress_server": {
+        "service_server": {
           "type": "boolean"
         },
-        "service_server": {
+        "statefulset_ironic_agent": {
+          "type": "boolean"
+        },
+        "statefulset_rpc_server": {
           "type": "boolean"
         }
       },
@@ -371,7 +365,31 @@
           },
           "x-kubernetes-preserve-unknown-fields": true
         },
+        "ovn_maintenance_worker": {
+          "type": "object",
+          "properties": {
+            "node_selector_key": {
+              "type": "string"
+            },
+            "node_selector_value": {
+              "type": "string"
+            }
+          },
+          "x-kubernetes-preserve-unknown-fields": true
+        },
         "ovs": {
+          "type": "object",
+          "properties": {
+            "node_selector_key": {
+              "type": "string"
+            },
+            "node_selector_value": {
+              "type": "string"
+            }
+          },
+          "x-kubernetes-preserve-unknown-fields": true
+        },
+        "periodic_worker": {
           "type": "object",
           "properties": {
             "node_selector_key": {

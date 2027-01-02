@@ -42,7 +42,8 @@ spec:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
         configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
-{{ dict "envAll" $envAll "podName" "swift-storage" "containerNames" (list "swift-account" "swift-container" "swift-object" "init") | include "helm-toolkit.snippets.kubernetes_mandatory_access_control_annotation" | indent 8 }}
+        secret-swift-conf-hash: {{ tuple "secret-swift-conf.yaml" . | include "helm-toolkit.utils.secret_data_hash" }}
+{{ tuple "swift_storage" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
 {{ dict "envAll" $envAll "application" "swift" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
@@ -74,15 +75,24 @@ spec:
               mountPath: /tmp/storage-init.sh
               subPath: storage-init.sh
               readOnly: true
+            - name: swift-conf
+              mountPath: /etc/swift/swift.conf
+              subPath: swift.conf
+              readOnly: true
             - name: srv-node
               mountPath: /srv/node
             - name: swift-data
               mountPath: /var/lib/swift
-{{- if .Values.manifests.pvc }}
+        {{- /* Krateo: also without the shared volume, because it refuses a node that is not in the ring. */}}
         - name: ring-copy
 {{ tuple $envAll "swift_storage_init" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.storage | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
 {{ dict "envAll" $envAll "application" "swift" "container" "swift_ring_copy" | include "helm-toolkit.snippets.kubernetes_container_security_context" | indent 10 }}
+          env:
+            - name: SWIFT_STORAGE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
           command:
             - /bin/bash
             - -c
@@ -102,6 +112,7 @@ spec:
               mountPath: /var/lib/swift
             - name: swift-rings-host
               mountPath: /etc/swift
+{{- if .Values.manifests.pvc }}
             - name: swift-rings
               mountPath: {{ .Values.ring.shared_storage.mount_path }}
 {{- end }}
@@ -141,7 +152,7 @@ spec:
               mountPath: /tmp/account-start.sh
               subPath: account-start.sh
               readOnly: true
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -155,7 +166,7 @@ spec:
               mountPath: /etc/swift/account.ring.gz
               subPath: account.ring.gz
               readOnly: true
-{{- if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
+{{ if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
         - name: swift-container
 {{ tuple $envAll "swift_container" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.storage | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
@@ -191,7 +202,7 @@ spec:
               mountPath: /tmp/container-start.sh
               subPath: container-start.sh
               readOnly: true
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -205,7 +216,7 @@ spec:
               mountPath: /etc/swift/container.ring.gz
               subPath: container.ring.gz
               readOnly: true
-{{- if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
+{{ if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
         - name: swift-object
 {{ tuple $envAll "swift_object" | include "helm-toolkit.snippets.image" | indent 10 }}
 {{ tuple $envAll $envAll.Values.pod.resources.storage | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
@@ -244,7 +255,7 @@ spec:
               mountPath: /tmp/object-start.sh
               subPath: object-start.sh
               readOnly: true
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -262,7 +273,7 @@ spec:
               mountPath: /etc/swift/object.ring.gz
               subPath: object.ring.gz
               readOnly: true
-{{- if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
+{{ if $mounts_swift_storage.volumeMounts }}{{ toYaml $mounts_swift_storage.volumeMounts | indent 12 }}{{ end }}
       volumes:
         - name: pod-tmp
           emptyDir: {}
@@ -273,6 +284,10 @@ spec:
         - name: swift-etc
           configMap:
             name: swift-etc
+            defaultMode: 0444
+        - name: swift-conf
+          secret:
+            secretName: swift-conf
             defaultMode: 0444
         - name: srv-node
           hostPath:
@@ -291,5 +306,5 @@ spec:
           persistentVolumeClaim:
             claimName: {{ .Values.ring.shared_storage.name }}
 {{- end }}
-{{- if $mounts_swift_storage.volumes }}{{ toYaml $mounts_swift_storage.volumes | indent 8 }}{{ end }}
+{{ if $mounts_swift_storage.volumes }}{{ toYaml $mounts_swift_storage.volumes | indent 8 }}{{ end }}
 {{- end }}

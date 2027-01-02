@@ -14,8 +14,8 @@
        hack/validate-public-endpoints.py checks these objects and the component values together. */ -}}
 {{- $pe := .Values.publicEndpoints | default dict }}
 {{- if $pe.enabled }}
-{{- include "osh.publicEndpointsRequire" (list $) }}
 {{- $sel := splitList " " (include "osh.selected" (list $)) }}
+{{- include "osh.publicEndpointsRequire" (list $ $sel) }}
 {{- $routes := include "osh.publicRoutes" (list $ $sel) | fromJsonArray }}
 {{- $gw := $pe.gateway.name }}
 {{- $tlsSecret := printf "%s-tls" $gw }}

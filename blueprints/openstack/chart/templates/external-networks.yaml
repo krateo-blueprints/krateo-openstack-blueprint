@@ -1,6 +1,6 @@
 {{- /* External networks (#307, P0): one NeutronNetwork and one NeutronSubnet per `external.networks` entry, as
        neutron-kog CRs (network.openstack.krateo.io) in the release namespace, which the neutron-kog controller creates
-       and keeps in line with the spec. Nothing at all when `external.networks` is empty.
+       and keeps in line with the spec. Nothing at all when `external.networks` is empty and no CR of ours is left.
 
        Credentials. The controller reaches neutron through neutron-kog's auth proxy, which signs every request with the
        clouds.yaml named by the KOG's authBridge.cloudsSecret. provider:* and router:external are admin-only, so that
@@ -22,13 +22,34 @@
        would prune provider:* and router:external on the way in, and neutron would create an ordinary tenant network that
        the CR reports as Ready.
 
-       Removing an entry deletes its CRs with the release's next upgrade, and neutron-kog then asks neutron to delete the
-       network. README "External networks" says what neutron does with that. hack/validate-external-network.py checks
-       every object here. */ -}}
+       Removing the order keeps the CRs (helm.sh/resource-policy: keep). They hold the network's and the subnet's neutron
+       ids, and the database those ids are in stays too. The next order takes the CRs over, and neutron-kog finds the same
+       network by its id. Without this, removing the order asked neutron to delete a network nobody had taken out of the
+       list: an unused one was lost, and one in use left CRs in deletion that the next order could never make Ready.
+       krateo.io/deletion-policy: orphan goes with it: deleting a kept CR by hand releases it and leaves neutron alone.
+
+       Removing an entry takes two renders, because helm and the controller read both policies from the live object. The
+       first render that finds a CR whose entry is gone writes it once more, as it is, with both policies at "delete"; the
+       next one leaves it out, so helm deletes it and neutron-kog asks neutron to delete the network. README "External
+       networks" says what neutron does with that. The <Kind>Configurations stay until the last such CR is gone: the
+       controller needs them for the deletion. Nothing is let go while neutron or kogCredentials is off: no order could
+       carry the deletion out.
+
+       A subnet whose network has another id than the one it was made for (the database was lost and the network made
+       again) is replaced the same way: neutron cannot move a subnet, so its CR goes and a new one follows.
+       hack/validate-external-network.py checks every object here. */ -}}
 {{- $plan := include "osh.external" (list $) | fromJson }}
-{{- if $plan.networks }}
+{{- $ns := $.Release.Namespace }}
+{{- $wanted := dict }}
+{{- range $n := ($plan.networks | default list) }}{{- $_ := set $wanted $n.crName true }}{{- end }}
+{{- $usable := and (has "neutron" (splitList " " (include "osh.selected" (list $)))) (($.Values.kogCredentials | default dict).enabled | default false) }}
 {{- $deferred := false }}
-{{- if lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "compositiondefinitions.core.krateo.io" }}
+{{- /* ours: the live CRs of this feature. Read only where neutron-kog's CRDs are served, once per render and in this namespace:
+       hack/validate-origin-version-pin.py allows exactly these two lists here. */ -}}
+{{- $ours := list }}
+{{- $left := false }}
+{{- $live := lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" "compositiondefinitions.core.krateo.io" }}
+{{- if and $usable $live }}
 {{- $absent := list }}
 {{- range $crd := list "neutronnetworks.network.openstack.krateo.io" "neutronsubnets.network.openstack.krateo.io" "neutronnetworkconfigurations.network.openstack.krateo.io" "neutronsubnetconfigurations.network.openstack.krateo.io" }}
 {{- if not (lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crd) }}{{- $absent = append $absent $crd }}{{- end }}
@@ -36,8 +57,19 @@
 {{- /* refusal-not: absent CRDs DEFER (fresh install). neutron-kog needs the openstack-kog-clouds Secret this very install creates, so
        refusing here would make the one-spec install impossible: nothing would install, and the Secret would never exist. */ -}}
 {{- if $absent }}{{- $deferred = true }}{{- end }}
-{{- /* Both CRDs must declare the provider fields and the subnet's pools: a CRD from before neutron-kog 0.2.0 does not. */ -}}
 {{- if not $deferred }}
+{{- $liveNets := (lookup "network.openstack.krateo.io/v2-0" "NeutronNetwork" $ns "").items | default list }}
+{{- $liveSubs := (lookup "network.openstack.krateo.io/v2-0" "NeutronSubnet" $ns "").items | default list }}
+{{- range $o := concat $liveNets $liveSubs }}
+{{- if eq (dig "labels" "app.kubernetes.io/part-of" "" $o.metadata) "openstack-external-networks" }}
+{{- $ours = append $ours $o }}
+{{- if not (hasKey $wanted $o.metadata.name) }}{{- $left = true }}{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- /* Both CRDs must declare the provider fields and the subnet's pools: a CRD from before neutron-kog 0.2.0 does not. */ -}}
+{{- if and $live $plan.networks (not $deferred) }}
 {{- $want := dict "neutronnetworks.network.openstack.krateo.io" (dict "spec" "network" "fields" (list "router:external" "provider:network_type" "provider:physical_network" "provider:segmentation_id")) "neutronsubnets.network.openstack.krateo.io" (dict "spec" "subnet" "fields" (list "gateway_ip" "allocation_pools")) }}
 {{- range $crdName, $w := $want }}
 {{- $crd := lookup "apiextensions.k8s.io/v1" "CustomResourceDefinition" "" $crdName }}
@@ -52,8 +84,7 @@
 {{- end }}
 {{- end }}
 {{- end }}
-{{- end }}
-{{- $ns := $.Release.Namespace }}
+{{- if or $plan.networks $left }}
 {{- if $deferred }}
 {{- $names := list }}
 {{- range $n := $plan.networks }}{{- $names = append $names $n.crName }}{{- end }}
@@ -109,7 +140,7 @@ spec:
         name: openstack-external-networks-token
         namespace: {{ $ns }}
         key: token
-{{- range $n := $plan.networks }}
+{{- range $n := ($plan.networks | default list) }}
 ---
 apiVersion: network.openstack.krateo.io/v2-0
 kind: NeutronNetwork
@@ -118,6 +149,9 @@ metadata:
   namespace: {{ $ns }}
   labels:
     app.kubernetes.io/part-of: openstack-external-networks
+  annotations:
+    helm.sh/resource-policy: keep
+    krateo.io/deletion-policy: orphan
 spec:
   configurationRef:
     name: openstack-external-networks
@@ -141,6 +175,9 @@ metadata:
   namespace: {{ $ns }}
   labels:
     app.kubernetes.io/part-of: openstack-external-networks
+  annotations:
+    helm.sh/resource-policy: keep
+    krateo.io/deletion-policy: orphan
 spec:
   configurationRef:
     name: openstack-external-networks
@@ -156,6 +193,28 @@ spec:
 {{- range $p := $n.pools }}
       - start: {{ $p.start }}
         end: {{ $p.end }}
+{{- end }}
+{{- end }}
+{{- range $o := $ours }}
+{{- $go := not (hasKey $wanted $o.metadata.name) }}
+{{- if and (eq $o.kind "NeutronSubnet") (has $o.metadata.name $sub.replace) }}{{- $go = true }}{{- end }}
+{{- if $o.metadata.deletionTimestamp }}{{- $go = false }}{{- end }}
+{{- if eq (dig "annotations" "helm.sh/resource-policy" "" $o.metadata) "delete" }}{{- $go = false }}{{- end }}
+{{- if $go }}
+---
+# Let go: the next render leaves it out, and it is deleted in neutron then.
+apiVersion: network.openstack.krateo.io/v2-0
+kind: {{ $o.kind }}
+metadata:
+  name: {{ $o.metadata.name }}
+  namespace: {{ $ns }}
+  labels:
+    app.kubernetes.io/part-of: openstack-external-networks
+  annotations:
+    helm.sh/resource-policy: delete
+    krateo.io/deletion-policy: delete
+spec:
+  {{- toYaml $o.spec | nindent 2 }}
 {{- end }}
 {{- end }}
 {{- if $sub.pending }}

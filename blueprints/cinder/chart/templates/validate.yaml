@@ -1,0 +1,65 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "cinder-api"
+  "cinder-backup"
+  "cinder-backup-storage-init"
+  "cinder-create-internal-tenant"
+  "cinder-db-purge"
+  "cinder-scheduler"
+  "cinder-test"
+  "cinder-volume"
+  "cinder-volume-usage-audit"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the database without TLS, unsaid. */}}
+{{- if .Values.manifests.certificates }}
+{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and tls.oslo_messaging for RabbitMQ, with endpoints.oslo_db.host_fqdn_override.default.tls.issuerRef and, for RabbitMQ, endpoints.oslo_messaging.port.https (the client certificate is in the Secret secrets.tls.client.cinder), and remove manifests.certificates." }}
+{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "cinder" "conf" "cinder" | include "helm-toolkit.utils.require_tls_values" }}
+
+{{- /* Krateo: every pod of the StatefulSet takes the same service name from conf.cinder.DEFAULT.host, so a second one would work on
+       the same volumes from the same queue, with locks that only hold inside one pod. */}}
+{{- if gt (int64 .Values.pod.replicas.volume) 1 }}
+{{- fail (printf "pod.replicas.volume is %v, but only one cinder-volume may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), so two would change the same volumes at the same time. Set pod.replicas.volume to 1." .Values.pod.replicas.volume) }}
+{{- end }}
+
+{{- /* Krateo: cinder-backup has the same fixed name. When one starts, it takes every unfinished backup and restore of that name for
+       one that its predecessor left behind, and resets it (cinder/backup/manager.py, _cleanup_incomplete_backup_operations). */}}
+{{- if gt (int64 .Values.pod.replicas.backup) 1 }}
+{{- fail (printf "pod.replicas.backup is %v, but only one cinder-backup may run: all its pods have the same fixed host name (conf.cinder.DEFAULT.host), and one that starts marks the backups and restores the other is working on as failed. Set pod.replicas.backup to 1." .Values.pod.replicas.backup) }}
+{{- end }}
+
+{{- /* Krateo: with krateo.ceph references nothing writes a key for the backup user (the Secret secrets.rbd.backup), and the
+       backup-storage-init job needs client.admin, which such an install never has. */}}
+{{- if and (eq (include "helm-toolkit.utils.ceph_managed" .) "true") (contains "cinder.backup.drivers.ceph" .Values.conf.cinder.DEFAULT.backup_driver) (or .Values.manifests.deployment_backup .Values.manifests.job_backup_storage_init) (ne (include "cinder.utils.ceph_resources_backup" .) "true") }}
+{{- fail "\n\nconf.cinder.DEFAULT.backup_driver is the Ceph driver, and this chart consumes Ceph through krateo.ceph references (a ceph storage.backend): nothing writes a key for the backup user there, so cinder-backup would never start. Set conf.cinder.DEFAULT.backup_driver to cinder.backup.drivers.swift.SwiftBackupDriver (the default) or cinder.backup.drivers.posix.PosixBackupDriver with manifests.pvc_backup, or switch manifests.deployment_backup and manifests.job_backup_storage_init off.\n" }}
+{{- end }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "cinder" | include "helm-toolkit.utils.require_test_password" }}

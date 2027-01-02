@@ -1,0 +1,57 @@
+chart: blueprints/octavia/chart
+upstream: octavia
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "network_policy.octavia"
+    value:
+      ingress:
+        - ports:
+            - protocol: TCP
+              port: 9876
+    why: >-
+      Only the API port is opened, to every source. The other services run on their node's network, which a NetworkPolicy
+      does not cover, and the driver agent listens on local sockets only.
+  - path: "conf.octavia_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.octavia_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.octavia_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck, on the database for example, the worker starts again before the liveness probe restarts the pod.
+  - path: "pod.probes.api.octavia-api.liveness.port"
+    take: absent
+    why: >-
+      It selects uWSGI's statistics port, which answers with every worker stuck and now listens on 127.0.0.1 only, where the
+      kubelet cannot reach it.
+  - path: "dependencies.static.*.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "labels.api.node_selector_key"
+    take: ours
+    why: >-
+      Upstream moved the API to the network nodes for the OVN provider's sockets. This platform runs the amphora provider, so
+      the API stays with the other APIs.
+  - path: "pod.tolerations.octavia.tolerations"
+    take: ours
+    why: The tolerations setting covers both taint names a control-plane node may carry.
+  - path: "conf.octavia.task_flow.jobboard_enabled"
+    value: false
+    why: >-
+      Upstream turns on a job board that needs a Valkey server, which this platform does not install; without the server no
+      request is ever finished. Off is Octavia's own default: the worker runs its flows itself.
+  - path: "endpoints.valkey.hosts.default"
+    value: null
+    why: No such server is installed, so there is no address to default to; the chart asks for one when the job board is on.
+  - path: "manifests.secret_credential_keys"
+    take: absent
+    why: No template reads it.
+drop:
+  - path: "templates/secret-db-persistence.yaml"
+    why: >-
+      It rendered only the persistence database's admin class, which nothing reads and which carries the published root
+      password (#281); upstream no longer has a user class here that we would keep.

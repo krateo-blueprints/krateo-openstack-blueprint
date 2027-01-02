@@ -10,11 +10,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Default values for tacker.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
-
----
 labels:
   server:
     node_selector_key: openstack-control-plane
@@ -32,83 +27,77 @@ labels:
 images:
   pull_policy: IfNotPresent
   tags:
-    tacker_server: quay.io/airshipit/tacker:2026.1-ubuntu_noble-20261228
-    tacker_conductor: quay.io/airshipit/tacker:2026.1-ubuntu_noble-20261228
-    scripted_test: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    tacker_db_sync: quay.io/airshipit/tacker:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
+    tacker_server: quay.io/airshipit/tacker:2026.2-ubuntu_resolute-20261228
+    tacker_conductor: quay.io/airshipit/tacker:2026.2-ubuntu_resolute-20261228
+    scripted_test: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    tacker_db_sync: quay.io/airshipit/tacker:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
 dependencies:
   static:
     server:
       jobs:
-        - tacker-db-sync
-        - tacker-ks-user
-        - tacker-ks-endpoints
-        - tacker-rabbit-init
+      - tacker-db-sync
+      - tacker-ks-user
+      - tacker-ks-endpoints
+      - tacker-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: key_manager
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: key_manager
     conductor:
       jobs:
-        - tacker-db-sync
-        - tacker-ks-user
-        - tacker-ks-endpoints
-        - tacker-rabbit-init
+      - tacker-db-sync
+      - tacker-ks-user
+      - tacker-ks-endpoints
+      - tacker-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: key_manager
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: key_manager
     tests:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - tacker-db-init
+      - tacker-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     ks_endpoints:
       jobs:
-        - tacker-ks-service
+      - tacker-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
 
 pod:
   probes:
@@ -170,6 +159,9 @@ pod:
         rolling_update:
           max_unavailable: 1
           max_surge: 0
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     termination_grace_period:
       server:
         timeout: 30
@@ -182,19 +174,9 @@ pod:
     tacker:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
-  # Sized (#283): every container requests cpu and memory and has a memory limit, so no pod is BestEffort, a
-  # ResourceQuota admits it, and capacity is visible to the scheduler. No CPU limit by default: throttling an API worker
-  # shows up as latency and probe timeouts. The figures are OpenStack-Helm's own per-container ones unless named below;
-  # no per-container usage has been measured yet (README, "Cluster size"). Override any of them, or set enabled: false,
-  # with componentValues.tacker.pod.resources.
-  # kubernetes_entrypoint sizes the dependency-wait init container every pod runs (helm-toolkit).
-  # server: api_workers is 5.
   resources:
     enabled: true
     jobs:
@@ -274,13 +256,27 @@ pod:
   mounts:
     tacker_db_sync:
       tacker_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     tacker_tests:
       init_container: null
       tacker_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
+    tacker_conductor:
+      init_container: null
+      tacker_conductor:
+        volumeMounts: null
+        volumes: null
+    tacker_server:
+      init_container: null
+      tacker_server:
+        volumeMounts: null
+        volumes: null
+  etcSources:
+    tacker_conductor: []
+    tacker_db_sync: []
+    tacker_server: []
 
 storage:
   # null leaves storageClassName unset, so the claims take the cluster's default class, as
@@ -310,39 +306,16 @@ storage:
 
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 30900
-  conductor:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
-    external_policy_local: false
-    node_port:
-      enabled: false
-      port: 30901
-
 secrets:
   identity:
     admin: tacker-keystone-admin
     tacker: tacker-keystone-user
   oslo_db:
     admin: tacker-db-admin
-    tacker: tacker-db-user
   oslo_messaging:
     admin: tacker-rabbitmq-admin
     tacker: tacker-rabbitmq-user
@@ -354,6 +327,8 @@ secrets:
         public: tacker-tls-public
         internal: tacker-tls-internal
 
+    client:
+      tacker: tacker-client
 identity:
   openrc:
     exclude_vars: []
@@ -366,9 +341,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       tacker:
         username: tacker
         password: password
@@ -417,9 +389,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       tacker:
         username: tacker
         password: password
@@ -456,7 +425,6 @@ endpoints:
     name: tacker
     hosts:
       default: tacker-api
-      conductor: tacker-conductor
       public: tacker
     host_fqdn_override:
       default: null
@@ -468,8 +436,6 @@ endpoints:
       api:
         default: 9890
         public: 80
-      conductor:
-        default: 5672
   key_manager:
     name: barbican
     hosts:
@@ -543,31 +509,31 @@ conf:
   server:
     command: "tacker-server --config-file /etc/tacker/tacker.conf"
     config_files:
-      - source: "/etc/tacker/tacker.conf"
-        dest: "/etc/tacker/tacker.conf"
-        owner: "tacker"
-        perm: "0600"
+    - source: "/etc/tacker/tacker.conf"
+      dest: "/etc/tacker/tacker.conf"
+      owner: "tacker"
+      perm: "0600"
     permissions:
-      - path: "/var/log/openstackhelm/tacker"
-        owner: "tacker:tacker"
-        recurse: true
-      - path: "/var/lib/tacker/csar_files"
-        owner: "tacker:tacker"
+    - path: "/var/log/openstackhelm/tacker"
+      owner: "tacker:tacker"
+      recurse: true
+    - path: "/var/lib/tacker/csar_files"
+      owner: "tacker:tacker"
   conductor:
     command: "tacker-conductor --config-file /etc/tacker/tacker.conf"
     config_files:
-      - source: "/etc/tacker/tacker.conf"
-        dest: "/etc/tacker/tacker.conf"
-        owner: "tacker"
-        perm: "0600"
+    - source: "/etc/tacker/tacker.conf"
+      dest: "/etc/tacker/tacker.conf"
+      owner: "tacker"
+      perm: "0600"
     permissions:
-      - path: "/var/log/openstackhelm/tacker"
-        owner: "tacker:tacker"
-        recurse: true
-      - path: "/var/lib/tacker/vnfpackages"
-        owner: "tacker:tacker"
-      - path: "/var/lib/tacker/csar_files"
-        owner: "tacker:tacker"
+    - path: "/var/log/openstackhelm/tacker"
+      owner: "tacker:tacker"
+      recurse: true
+    - path: "/var/lib/tacker/vnfpackages"
+      owner: "tacker:tacker"
+    - path: "/var/lib/tacker/csar_files"
+      owner: "tacker:tacker"
   paste:
     composite:tacker:
       use: egg:Paste#urlmap
@@ -651,24 +617,25 @@ conf:
   logging:
     loggers:
       keys:
-        - root
-        - tacker
+      - root
+      - tacker
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+      - stdout
     logger_tacker:
       level: INFO
       handlers:
-        - stdout
+      - stdout
       qualname: tacker
       propagate: 0
     logger_amqp:
@@ -720,7 +687,6 @@ manifests:
   configmap_etc: true
   configmap_bin: true
   deployment_server: true
-  deployment_conductor: true
   job_db_init: true
   job_db_drop: false
   job_db_sync: true
@@ -734,12 +700,7 @@ manifests:
   secret_keystone: true
   secret_rabbitmq: true
   service_api: true
-  service_conductor: true
-  ingress_api: false
-  service_ingress_api: false
-
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
+  statefulset_conductor: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -774,4 +735,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

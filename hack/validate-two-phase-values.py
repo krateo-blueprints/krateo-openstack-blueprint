@@ -83,6 +83,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import umbrella_spec  # noqa: E402
+
 ROOT = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 CHART = ROOT / "blueprints/openstack/chart"
 TEMPLATES = CHART / "templates"
@@ -983,6 +986,9 @@ READS_VALUES = {"profile": "full", "messaging": {"backend": "operator"},
 def live_reads(crds, cd, rotate, latched=None):
     """latched: the data of openstack-credential-generations, or None for the ConfigMap ABSENT."""
     d = stage(CHART, "reads-%d" % len(list(Path(_tmp).glob("reads-*"))))
+    # values.schema.json lets rotate every component with a projection, a `withheld` one (Magnum) included, so its wiring
+    # is counted as well; that no order selects it is validate-provisioning-preconditions.py's to check.
+    umbrella_spec.orderable_copy(str(d))
     cp = d / "templates/compositions.yaml"
     # Counted inside compositions.yaml itself: helm gives each template its own copy of the values, so a count kept
     # in .Values is visible only to the template that made it (measured).

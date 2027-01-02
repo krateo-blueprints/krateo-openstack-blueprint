@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack keystone",
-  "description": "Configuration for the Keystone identity service (OpenStack-Helm keystone, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
+  "description": "Configuration for the Keystone identity service (OpenStack-Helm keystone, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install.",
   "properties": {
     "images": {
       "type": "object",
@@ -26,7 +26,7 @@
             "keystone_api": {
               "type": "string",
               "title": "Keystone API image",
-              "description": "Full image ref for the keystone-api container, e.g. ghcr.io/krateo-blueprints/keystone-oidc:2026.1-ubuntu_noble (the same OpenStack series as every other keystone image in this chart)."
+              "description": "Full image ref for the keystone-api container, e.g. ghcr.io/krateo-blueprints/keystone-oidc:2026.2-ubuntu_resolute-0.3.0@sha256:6ec961b572690e9a6e232c806931a5342b3c056c0c6800656bab5c543371cccc (the same OpenStack series as every other keystone image in this chart)."
             }
           },
           "x-kubernetes-preserve-unknown-fields": true
@@ -107,6 +107,11 @@
             }
           },
           "additionalProperties": false
+        },
+        "memberLastingCredentials": {
+          "type": "boolean",
+          "title": "Members may create lasting credentials",
+          "description": "Who may create application credentials, EC2 credentials and one-time-password seeds in Keystone. true, also when it is not set: everybody, each for themselves. false: administrators only. A rule of the same name in conf.policy wins."
         }
       },
       "additionalProperties": false
@@ -191,7 +196,7 @@
                 "remote_id_attribute": {
                   "type": "string",
                   "title": "Remote ID attribute",
-                  "description": "Apache env var carrying the token issuer, e.g. HTTP_OIDC_ISS."
+                  "description": "The request variable in which mod_auth_openidc gives the token's issuer: OIDC-iss with OIDCClaimPrefix OIDC-. A name that begins with HTTP_ is refused."
                 }
               },
               "x-kubernetes-preserve-unknown-fields": true
@@ -241,7 +246,7 @@
         "wsgi_keystone": {
           "type": "string",
           "title": "Keystone Apache vhost",
-          "description": "Full Apache vhost template (mod_auth_openidc OIDC RP config + protected federation Locations). Helm-templated (uses helm-toolkit endpoint lookups)."
+          "description": "The Apache virtual host for OIDC federation (mod_auth_openidc settings and the protected federation Locations), as a Helm template. Setting it runs Keystone under Apache; left empty, Keystone runs under uWSGI."
         }
       },
       "x-kubernetes-preserve-unknown-fields": true
@@ -251,9 +256,6 @@
       "title": "Manifest switches",
       "description": "Deep-merged into the chart's manifests values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
       "properties": {
-        "certificates": {
-          "type": "boolean"
-        },
         "configmap_bin": {
           "type": "boolean"
         },
@@ -267,9 +269,6 @@
           "type": "boolean"
         },
         "deployment_api": {
-          "type": "boolean"
-        },
-        "ingress_api": {
           "type": "boolean"
         },
         "job_bootstrap": {
@@ -296,9 +295,6 @@
         "job_fernet_setup": {
           "type": "boolean"
         },
-        "job_image_repo_sync": {
-          "type": "boolean"
-        },
         "job_rabbit_init": {
           "type": "boolean"
         },
@@ -320,9 +316,6 @@
         "secret_fernet_keys": {
           "type": "boolean"
         },
-        "secret_ingress_tls": {
-          "type": "boolean"
-        },
         "secret_keystone": {
           "type": "boolean"
         },
@@ -333,9 +326,6 @@
           "type": "boolean"
         },
         "service_api": {
-          "type": "boolean"
-        },
-        "service_ingress_api": {
           "type": "boolean"
         }
       },

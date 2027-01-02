@@ -1,0 +1,8 @@
+# Tacker 2026.2 reads the SOL001 common types from a path its installed package does not provide, so no VNF package
+# was ever ONBOARDED (upstream bug 2065462). The chart places the file at start; this runs that step of both daemons.
+name: "Both Tacker daemons put the SOL001 common types where Tacker reads them"
+job: job-hooks
+order: 220
+run: |
+  python3 hack/validate-tacker-sol001.py --self-test .
+  python3 hack/validate-tacker-sol001.py .

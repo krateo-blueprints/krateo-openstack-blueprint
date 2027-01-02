@@ -1,0 +1,71 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "barbican-api"
+  "barbican-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /*
+Krateo (#319). A kek in values beside the generated one would replace it, and everything stored before becomes
+unreadable; db-sync cannot rewrap it, because it does not know the generated key. So both together are refused unless
+the install says that the kek in values is the one it has always used. The key itself is never printed.
+*/}}
+{{- $kek := (index (.Values.conf.barbican.simple_crypto_plugin | default dict) "kek") | default "" }}
+{{- if and $kek (include "barbican.simple_crypto_enabled" .) (not .Values.conf.simple_crypto_own_kek) (include "helm-toolkit.utils.secret_option_from" (include "barbican.kek_ref" . | fromJson)) }}
+{{- fail "barbican: conf.barbican.simple_crypto_plugin.kek is set, but this install has a generated key (endpoints.key_manager.auth.simple_crypto_kekFrom). Secrets stored under one key cannot be read with the other. Remove conf.barbican.simple_crypto_plugin.kek. Only if this install has used that key from its first day, or has stored no secret yet, set conf.simple_crypto_own_kek to true: the generated key is then not used." }}
+{{- end }}
+
+{{- /*
+Krateo (#319). The switch without a usable key. An empty one would bring the generated key back in silence, and a key of the
+wrong form stops every request that stores or reads a secret. Barbican takes one key, or several as a multistring (the first
+one encrypts); each is the base64 of 32 bytes: 43 characters and one "=". The key itself is never printed.
+*/}}
+{{- if and .Values.conf.simple_crypto_own_kek (include "barbican.simple_crypto_enabled" .) }}
+{{- $keys := list $kek }}
+{{- if kindIs "map" $kek }}
+{{- if kindIs "string" $kek.values }}
+{{- fail "barbican: conf.barbican.simple_crypto_plugin.kek.values must be a list." }}
+{{- end }}
+{{- $keys = ternary ($kek.values | default list) (list (join "," $kek.values)) (eq (toString $kek.type) "multistring") }}
+{{- else if kindIs "slice" $kek }}
+{{- $keys = list (join "," $kek) }}
+{{- end }}
+{{- $given := list }}
+{{- range $keys }}
+{{- $given = append $given (. | default "" | toString | trim) }}
+{{- end }}
+{{- if not (join "" $given) }}
+{{- fail "barbican: conf.simple_crypto_own_kek is true, but conf.barbican.simple_crypto_plugin.kek is missing or empty. Barbican would use the generated key, or none, and no secret stored under your own key could be read. Set the key again, or take the switch out if this install never had one of its own." }}
+{{- end }}
+{{- range $given }}
+{{- if not (regexMatch "^[A-Za-z0-9+/_-]{43}=$" .) }}
+{{- fail (printf "barbican: conf.barbican.simple_crypto_plugin.kek must be the base64 of exactly 32 bytes, 44 characters that end in one =; a key given here has %d characters or another form. Barbican could neither store nor read a secret with it." (len .)) }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "barbican" "conf" "barbican" | include "helm-toolkit.utils.require_tls_values" }}

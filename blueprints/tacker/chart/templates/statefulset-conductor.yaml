@@ -1,0 +1,180 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{/*
+manifests.deployment_conductor defaulted to true, so an override that set it
+to false to disable the conductor would otherwise be silently ignored after
+the rename and the conductor would start.
+*/}}
+{{- if hasKey .Values.manifests "deployment_conductor" }}
+{{- fail "manifests.deployment_conductor has been renamed to manifests.statefulset_conductor" }}
+{{- end }}
+
+{{- if .Values.manifests.statefulset_conductor }}
+{{- $envAll := . }}
+{{- $mounts_tacker_conductor := .Values.pod.mounts.tacker_conductor.tacker_conductor }}
+{{- $mounts_tacker_conductor_init := .Values.pod.mounts.tacker_conductor.init_container }}
+{{- $etcSources := .Values.pod.etcSources.tacker_conductor }}
+{{- if .Values.manifests.mariadb_db }}
+{{- $etcSources = append $etcSources (dict "secret" (dict "name" "tacker-db-conn")) }}
+{{- end }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "tacker.transport_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.memcache_secret_key_etc_source" (tuple . "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.identity_dropin_etc_source" (tuple . (include "tacker.identity_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- with include "helm-toolkit.snippets.db_dropin_etc_source" (tuple . (include "tacker.db_dropin_entries" . | fromJsonArray) "tacker") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $mounts_tacker_conductor_init = dict "envAll" $envAll "component" "conductor" "mounts" $mounts_tacker_conductor_init "volume" "tacker-etc-snippets" "mountPath" "/etc/tacker/tacker.conf.d/" "files" (list "database.conf") | include "helm-toolkit.snippets.mariadb_db_credentials_wait" | fromYamlArray | default $mounts_tacker_conductor_init }}
+{{- $serviceAccountName := "tacker-conductor" }}
+{{ tuple $envAll "conductor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tacker-conductor
+  labels:
+{{ tuple $envAll "tacker" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 4 }}
+spec:
+  # Not tacker-conductor, as neutron's naming would have it: the chart used to
+  # render a ClusterIP service of that name, and a service's clusterIP cannot
+  # be changed to None in place, so reusing the name would fail the upgrade.
+  serviceName: tacker-conductor-headless
+  selector:
+    matchLabels:
+{{ tuple $envAll "tacker" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+  replicas: {{ .Values.pod.replicas.conductor }}
+  podManagementPolicy: Parallel
+{{ tuple $envAll | include "helm-toolkit.snippets.kubernetes_upgrades_statefulset" | indent 2 }}
+  template:
+    metadata:
+      labels:
+{{ tuple $envAll "tacker" "conductor" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
+      annotations:
+{{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
+        configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+{{ tuple "tacker_conductor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
+    spec:
+{{- if $envAll.Values.pod.tolerations.tacker.enabled }}
+{{ tuple $envAll "tacker" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
+{{- end }}
+      nodeSelector:
+        {{ .Values.labels.conductor.node_selector_key | quote }}: {{ .Values.labels.conductor.node_selector_value | quote }}
+      serviceAccountName: {{ $serviceAccountName }}
+{{ dict "envAll" $envAll "application" "conductor" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
+{{- /* The conductor mounts the same claims as tacker-server. With ReadWriteOnce (the default,
+       #201) a volume is usable only on the node it attaches to, so the conductor must follow the
+       server there. Only the conductor carries the rule, so the server schedules first and
+       nothing waits on the conductor. With ReadWriteMany the pods may spread. */}}
+{{- if ne (.Values.storage.accessMode | default "ReadWriteOnce") "ReadWriteMany" }}
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+              - key: application
+                operator: In
+                values:
+                - tacker
+              - key: component
+                operator: In
+                values:
+                - server
+            topologyKey: kubernetes.io/hostname
+{{- end }}
+      terminationGracePeriodSeconds: {{ .Values.pod.lifecycle.termination_grace_period.conductor.timeout | default "30" }}
+      containers:
+        - name: tacker-conductor
+{{ dict "envAll" $envAll "component" "conductor" "container" "default" "args" (list "--process" "tacker-conductor" "--exchange" "tacker" "--rpc-topic" "TACKER_CONDUCTOR") "config" (include "tacker.config_args.conductor" $envAll | fromYamlArray) | include "helm-toolkit.snippets.worker_readiness_probe" | indent 10 }}
+          image: {{ .Values.images.tags.tacker_conductor }}
+          imagePullPolicy: {{ .Values.images.pull_policy }}
+{{ tuple $envAll $envAll.Values.pod.resources.conductor | include "helm-toolkit.snippets.kubernetes_resources" | indent 10 }}
+          command:
+            - /bin/bash
+            - -c
+            - /tmp/tacker-conductor.sh
+          volumeMounts:
+          - name: tacker-conductor-sh
+            mountPath: /tmp/worker-health-probe.py
+            subPath: worker-health-probe.py
+            readOnly: true
+{{ if $mounts_tacker_conductor.volumeMounts }}{{ toYaml $mounts_tacker_conductor.volumeMounts | indent 10 }}{{ end }}
+          - name: localtime
+            mountPath: "/etc/localtime"
+            readOnly: yes
+          - name: tacker-etc
+            mountPath: "/etc/tacker/config.json"
+            readOnly: yes
+            subPath: config-conductor.json
+          - name: tacker-etc
+            mountPath: "/etc/tacker/api-paste.ini"
+            readOnly: yes
+            subPath: api-paste.ini
+          - name: tacker-etc
+            mountPath: "/etc/tacker/tacker.conf"
+            readOnly: yes
+            subPath: tacker.conf
+          - name: tacker-etc-snippets
+            mountPath: /etc/tacker/tacker.conf.d/
+            readOnly: true
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "path" "/etc/mysql/certs" | include "helm-toolkit.snippets.tls_volume_mount" | indent 10 }}
+          - name: tacker-etc
+            mountPath: "/etc/tacker/logging.conf"
+            readOnly: yes
+            subPath: logging.conf
+{{- range $key, $volume := $envAll.Values.storage.volumes }}
+          - name: {{ $key | replace "_" "-" }}
+            mountPath: {{ $volume.mount_path | quote }}
+            readOnly: false
+{{- end }}
+          - name: tacker-conductor-sh
+            mountPath: /tmp/tacker-conductor.sh
+            subPath: tacker-conductor.sh
+            readOnly: true
+          - name: tacker-conductor-sh
+            mountPath: /tmp/etsi_nfv_sol001_common_types.yaml
+            subPath: etsi_nfv_sol001_common_types.yaml
+            readOnly: true
+          - name: oslo-lock-path
+            mountPath: {{ .Values.conf.tacker.oslo_concurrency.lock_path }}
+      initContainers:
+{{ tuple $envAll "conductor" $mounts_tacker_conductor_init | include "helm-toolkit.snippets.kubernetes_entrypoint_init_container" | indent 8 }}
+      volumes:
+{{ if $mounts_tacker_conductor.volumes }}{{ toYaml $mounts_tacker_conductor.volumes | indent 8 }}{{ end }}
+        - name: localtime
+          hostPath:
+            path: "/etc/localtime"
+        - name: tacker-etc
+          secret:
+            defaultMode: 292
+            secretName: tacker-etc
+        - name: tacker-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
+{{- dict "enabled" .Values.tls.oslo_db "name" "client-certs" "secretName" .Values.secrets.tls.client.tacker | include "helm-toolkit.snippets.tls_volume" | indent 8 }}
+{{- range $key, $volume := $envAll.Values.storage.volumes }}
+        - name: {{ $key | replace "_" "-" }}
+          persistentVolumeClaim:
+            claimName: {{ $volume.name }}
+{{- end }}
+        - name: tacker-conductor-sh
+          configMap:
+            name: tacker-bin
+            defaultMode: 0555
+        - name: oslo-lock-path
+          emptyDir: {}
+{{- end }}

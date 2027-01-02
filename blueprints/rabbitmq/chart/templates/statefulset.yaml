@@ -49,7 +49,11 @@ exec:
 {{- if and (.Values.manifests.statefulset) (include "rabbitmq.chart_mode" .) }}
 {{- $envAll := . }}
 
-{{- $rcControllerName := printf "%s-%s" $envAll.deployment_name "rabbitmq" }}
+{{- include "rabbitmq.require_replacement" $envAll }}
+{{- if (.Values.forceBoot | default dict).enabled }}
+{{- fail "forceBoot.enabled is not available with RabbitMQ 4.x: rabbitmqctl refuses force_boot, so the broker would never start (measured on 4.3.9, #618). Remove it. A cluster that lost most of its nodes for good is brought back with rabbitmqctl force_standalone_khepri_boot on the node that is left." }}
+{{- end }}
+{{- $rcControllerName := include "rabbitmq.broker_name" $envAll }}
 {{ tuple $envAll "rabbitmq" $rcControllerName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
 
 {{- $protocol := "http" }}
@@ -104,10 +108,12 @@ spec:
   selector:
     matchLabels:
 {{ tuple $envAll "rabbitmq" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 6 }}
+{{ include "rabbitmq.broker_label" $envAll | indent 6 }}
   template:
     metadata:
       labels:
 {{ tuple $envAll "rabbitmq" "server" | include "helm-toolkit.snippets.kubernetes_metadata_labels" | indent 8 }}
+{{ include "rabbitmq.broker_label" $envAll | indent 8 }}
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}

@@ -1,0 +1,34 @@
+chart: blueprints/placement/chart
+upstream: placement
+commit: b664a483f5e0c6cd9cbd2ce2958a473da8077c78
+date: "2026-12-30"
+basis: merged
+values:
+  - path: "network_policy.placement"
+    value:
+      ingress:
+        - ports:
+            - protocol: TCP
+              port: 8778
+    why: >-
+      Without rules manifests.network_policy let nothing in. Only the API port is opened, to every source: nova-compute runs
+      on its node's network, which no pod selector matches.
+  - path: "conf.placement_api_uwsgi.uwsgi.stats"
+    value: "127.0.0.1:1717"
+    why: Only the container itself reads the statistics.
+  - path: "conf.placement_api_uwsgi.uwsgi.threads"
+    value: 4
+    why: With one thread a slow client holds up every other request and the probes.
+  - path: "conf.placement_api_uwsgi.uwsgi.harakiri"
+    value: 60
+    why: >-
+      With all threads stuck, on the database for example, the worker starts again before the liveness probe restarts the pod.
+  - path: "dependencies.static.api.custom_resources"
+    take: absent
+    why: The custom resources of Keystone's identity controller, which is not part of this platform; the ks jobs do the work.
+  - path: "pod.probes.placement.api.liveness.port"
+    take: absent
+    why: It only ever selected uWSGI's statistics port, which answers with every worker stuck (#110).
+  - path: "pod.probes.placement.api.liveness.params.*"
+    take: ours
+    why: Liveness restarts the container, so it waits much longer than readiness (#110).

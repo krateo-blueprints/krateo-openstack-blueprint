@@ -12,12 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Default values for aodh.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
 
 labels:
@@ -43,28 +37,21 @@ labels:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    aodh_db_sync: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    aodh_api: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    aodh_evaluator: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    aodh_listener: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    aodh_notifier: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    aodh_alarms_cleaner: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    aodh_db_sync: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    aodh_api: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    aodh_evaluator: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    aodh_listener: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    aodh_notifier: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    aodh_alarms_cleaner: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 jobs:
   alarms_cleaner:
     # daily
@@ -96,10 +83,11 @@ pod:
   security_context:
     aodh:
       pod:
-        runAsUser: 42402
+        runAsUser: 42424
       container:
         aodh_api:
-          runAsUser: 0
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
         aodh_evaluator:
           readOnlyRootFilesystem: true
           allowPrivilegeEscalation: false
@@ -125,9 +113,6 @@ pod:
     aodh:
       enabled: false
       tolerations:
-        - key: node-role.kubernetes.io/master
-          operator: Exists
-          effect: NoSchedule
         - key: node-role.kubernetes.io/control-plane
           operator: Exists
           effect: NoSchedule
@@ -135,42 +120,42 @@ pod:
     aodh_api:
       init_container: null
       aodh_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_evaluator:
       init_container: null
       aodh_evaluator:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_listener:
       init_container: null
       aodh_listener:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_notifier:
       init_container: null
       aodh_notifier:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_alarms_cleaner:
       init_container: null
       aodh_alarms_cleaner:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_bootstrap:
       init_container: null
       aodh_bootstrap:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_tests:
       init_container: null
       aodh_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     aodh_db_sync:
       aodh_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/aodh/aodh.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -300,12 +285,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -313,30 +292,19 @@ pod:
       limits:
         memory: 128Mi
 
+  extraContainers:
+    aodh_api: []
+  extraVolumes:
+    aodh_api: []
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
       port: 8042
 
+    target_port: null
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - aodh-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     alarms_cleaner:
       jobs:
@@ -419,10 +387,6 @@ dependencies:
       services:
         - endpoint: internal
           service: identity
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
     tests:
       jobs:
         - aodh-db-sync
@@ -435,27 +399,6 @@ dependencies:
           service: alarming
 
 conf:
-  wsgi_aodh: |
-    Listen 0.0.0.0:{{ tuple "alarming" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}
-
-    LogFormat "%h %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" combined
-    LogFormat "%{X-Forwarded-For}i %l %u %t \"%r\" %>s %b \"%{Referer}i\" \"%{User-Agent}i\"" proxy
-
-    SetEnvIf X-Forwarded-For "^.*\..*\..*\..*" forwarded
-    CustomLog /dev/stdout combined env=!forwarded
-    CustomLog /dev/stdout proxy env=forwarded
-
-    <VirtualHost *:{{ tuple "alarming" "internal" "api" . | include "helm-toolkit.endpoints.endpoint_port_lookup" }}>
-        WSGIDaemonProcess aodh processes=2 threads=1 user=aodh group=aodh display-name=%{GROUP}
-        WSGIProcessGroup aodh
-        WSGIScriptAlias / /var/www/cgi-bin/aodh/aodh-api
-        WSGIApplicationGroup %{GLOBAL}
-        ErrorLogFormat "%{cu}t %M"
-        ErrorLog /dev/stdout
-        SetEnvIf X-Forwarded-For "^.*\..*\..*\..*" forwarded
-        CustomLog /dev/stdout combined env=!forwarded
-        CustomLog /dev/stdout proxy env=forwarded
-    </VirtualHost>
   paste:
     composite:aodh+noauth:
       use: egg:Paste#urlmap
@@ -537,7 +480,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_aodh:
       level: INFO
       handlers:
@@ -581,23 +525,46 @@ conf:
     formatter_default:
       format: "%(message)s"
 
+  aodh_api_uwsgi:
+    uwsgi:
+      add-header: "Connection: close"
+      buffer-size: 65535
+      die-on-term: true
+      enable-threads: true
+      exit-on-reload: false
+      hook-master-start: unix_signal:15 gracefully_kill_them_all
+      lazy-apps: true
+      listen: 1024
+      log-x-forwarded-for: true
+      master: true
+      need-app: true
+      processes: 2
+      procname-prefix-spaced: "aodh-api:"
+      route-user-agent: '^kube-probe.* donotlog:'
+      thunder-lock: true
+      worker-reload-mercy: 80
+      module: aodh.wsgi.api:application
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      stats-http: true
+      # With every thread stuck the worker starts again; one stuck request beside healthy ones is not ended.
+      harakiri: 60
+      # Requests served at the same time, so one slow client does not hold up the others and the probes.
+      threads: 4
 secrets:
   identity:
     admin: aodh-keystone-admin
     aodh: aodh-keystone-user
   oslo_db:
     admin: aodh-db-admin
-    aodh: aodh-db-user
   oslo_messaging:
     admin: aodh-rabbitmq-admin
     aodh: aodh-rabbitmq-user
-  tls:
-    alarming:
-      api:
-        public: aodh-tls-public
   oci_image_registry:
     aodh: aodh-oci-image-registry
 
+  tls:
+    ca: null
 bootstrap:
   enabled: false
   ks_user: aodh
@@ -614,18 +581,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -779,11 +734,9 @@ manifests:
   deployment_evaluator: true
   deployment_listener: true
   deployment_notifier: true
-  ingress_api: false
   job_bootstrap: true
   job_db_drop: false
   job_db_init: true
-  job_image_repo_sync: false
   job_rabbit_init: true
   job_db_sync: true
   job_ks_endpoints: true
@@ -793,15 +746,10 @@ manifests:
   pdb_api: true
   pod_aodh_test: true
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
-
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -836,4 +784,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

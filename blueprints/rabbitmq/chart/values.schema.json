@@ -57,11 +57,31 @@
           "type": "string",
           "title": "Size",
           "description": "Requested capacity, as a Kubernetes quantity.",
-          "default": "768Mi",
+          "default": "10Gi",
           "pattern": "^[0-9]+(Mi|Gi|Ti)$"
         }
       },
       "x-kubernetes-preserve-unknown-fields": true
+    },
+    "broker": {
+      "type": "object",
+      "title": "Broker",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "title": "StatefulSet name",
+          "description": "The RabbitMQ 4.x StatefulSet. Not rabbitmq-rabbitmq, the RabbitMQ 3.10 broker of earlier releases. The openstack chart passes the same name to every component.",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
+        },
+        "replaceExisting": {
+          "type": "boolean",
+          "title": "Replace a RabbitMQ 3.10 broker",
+          "description": "Agrees that this broker takes the place of a running RabbitMQ 3.10 one: it starts empty, and the messages in the old one are lost. The openstack chart sets it from messaging.replaceBroker. #618."
+        }
+      }
     },
     "conf": {
       "type": "object",
@@ -122,9 +142,6 @@
           "type": "boolean"
         },
         "service": {
-          "type": "boolean"
-        },
-        "service_discovery": {
           "type": "boolean"
         },
         "service_ingress_management": {

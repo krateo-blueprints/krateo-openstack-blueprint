@@ -63,8 +63,8 @@ preconditions:
     symptom: >-
       ironic-conductor-0 sits in Init:CrashLoopBackOff. The ironic-conductor-init container exits
       1 with "Could not find IP for pxe to bind to", from
-      `ip addr | awk '/inet / && /ironic-pxe/{print $2; exit}'` returning nothing. The three init
-      containers behind it (ironic-conductor-http-init, ironic-retrive-cleaning-net) never run.
+      `ip addr | awk '/inet / && /ironic-pxe/{print $2; exit}'` returning nothing. The init
+      container behind it (ironic-conductor-http-init) never runs.
       Measured on a 4-node GKE install: 14 restarts.
     check: ip -o addr show ironic-pxe
     issue: 163
@@ -72,7 +72,9 @@ preconditions:
     capability: lb-mgmt-net
     requires: >-
       The load-balancer management network (lb-mgmt-net) and one Neutron port per node, named
-      octavia-worker-port-<hostname> and octavia-health-manager-port-<hostname>.
+      octavia-worker-port-<hostname> and octavia-health-manager-port-<hostname>. With these the pods start and the
+      API answers. A load balancer that carries traffic also needs certificates, a tagged amphora image, a flavor, a
+      security group and the controllers' addresses (README, "Octavia: what a load balancer needs").
     symptom: >-
       octavia-worker and octavia-health-manager pods sit in Init:CrashLoopBackOff. Their
       get-port init containers log "No Port found for octavia-worker-port-<hostname>" and leave
@@ -86,6 +88,7 @@ preconditions:
       ring.shared_storage.storageClassName. The chart has no default for it and refuses to render
       without it. Upstream's default, nfs-provisioner, is a class this repo does not ship, and GKE's
       standard class is ReadWriteOnce only.
+      swift also needs labels.storage to match exactly one node, the one with its devices (README).
     symptom: >-
       With no class named, the Composition reports the refusal. With a class that does not exist or
       cannot do ReadWriteMany, swift-ring-builder and the swift-storage pods stay Pending and swift-proxy stays in Init.

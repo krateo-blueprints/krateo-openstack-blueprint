@@ -28,6 +28,24 @@ if [ -z "${CHART_PUSH:-}" ] || [ ! -f "${CHART_PUSH}" ]; then
   exit 1
 fi
 
+# A component the umbrella withholds (components[].withheld: no order may select it) is not published either: as a chart
+# of its own it could still be ordered from the Marketplace. Taken out of this throwaway checkout, so that every loop
+# below leaves it out.
+# The names are read by indentation: an empty or short list would publish a withheld chart without a word. A tree without the umbrella (the gates' throwaway trees) withholds nothing.
+names=""
+if [ -d blueprints/openstack ]; then
+  marked=$(grep -c '^ *withheld: ' blueprints/openstack/chart/values.yaml || true)
+  names=$(awk '/^[A-Za-z]/{c=($1=="components:")} c&&/^  - name: /{n=$3} c&&/^    withheld: /{print n}' blueprints/openstack/chart/values.yaml)
+  if [ "$(printf '%s' "$names" | grep -c . || true)" != "$marked" ]; then
+    echo "::error::blueprints/openstack/chart/values.yaml marks ${marked} component(s) withheld, and the names read are '${names}'; nothing is published" >&2
+    exit 1
+  fi
+fi
+for w in $names; do
+  echo "not published, withheld by the umbrella: $w"
+  rm -rf "blueprints/${w:?}"
+done
+
 # Stamp every standalone CompositionDefinition too. These sit at
 # blueprints/<component>/compositiondefinition.yaml (one level ABOVE the chart dir),
 # so the per-chart loop below never touches them — which is how all 32 drifted to a

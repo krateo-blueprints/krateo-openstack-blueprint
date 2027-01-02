@@ -73,127 +73,11 @@ images:
   tag: 29.10.2-cli
   tag_form: version
   used_by:
-  - chart: aodh
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: barbican
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: blazar
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: ceilometer
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: cinder
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: cloudkitty
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: freezer
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: glance
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: gnocchi
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: heat
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: horizon
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: ironic
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: keystone
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: libvirt
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: magnum
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: manila
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - image_repo_sync
   - chart: memcached
     rendered: declared-only
     keys:
     - image_repo_sync
-  - chart: mistral
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: neutron
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: nova
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: octavia
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: openvswitch
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: placement
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: powerdns
-    rendered: declared-only
-    keys:
-    - image_repo_sync
   - chart: rabbitmq
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: redis
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: swift
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: trove
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: watcher
-    rendered: declared-only
-    keys:
-    - image_repo_sync
-  - chart: zaqar
     rendered: declared-only
     keys:
     - image_repo_sync
@@ -258,10 +142,10 @@ images:
     - linux/riscv64
     - linux/s390x
     digest: sha256:3365b0811db5367912f2591c660ec6b4ec3795f3a9e02f675104d1bd25bbb652
-- image: docker.io/otel/opentelemetry-collector-k8s:0.165.0
+- image: docker.io/otel/opentelemetry-collector-k8s:0.167.0
   registry: docker.io
   repository: otel/opentelemetry-collector-k8s
-  tag: 0.165.0
+  tag: 0.167.0
   tag_form: version
   used_by:
   - chart: openstack-monitoring
@@ -269,7 +153,7 @@ images:
     keys:
     - otel_collector
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.list.v2+json
     platforms:
@@ -278,11 +162,11 @@ images:
     - linux/ppc64le
     - linux/riscv64
     - linux/s390x
-    digest: sha256:ce55d0a38923c83120e4ba613fbdf446786652d2ce9f29d1cd7879e5d869829f
-- image: docker.io/powerdns/pdns-auth-49:4.9.21
+    digest: sha256:53f16a8cca602d54c74f5f54da68911ee3a18c04a7ad3be7ef8ec5877c50fa51
+- image: docker.io/powerdns/pdns-auth-51:5.1.8
   registry: docker.io
-  repository: powerdns/pdns-auth-49
-  tag: 4.9.21
+  repository: powerdns/pdns-auth-51
+  tag: 5.1.8
   tag_form: version
   used_by:
   - chart: powerdns
@@ -290,34 +174,39 @@ images:
     keys:
     - powerdns
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
     - linux/arm64
-    digest: sha256:f109e995c39df2632583a88214173967523ce3e6fe1fd36d02e0b400e4c03472
-- image: docker.io/prom/mysqld-exporter:v0.12.1
-  registry: docker.io
-  repository: prom/mysqld-exporter
-  tag: v0.12.1
-  tag_form: version
-  used_by:
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - prometheus_mysql_exporter
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.list.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:9fe9938c4ac9216cc24005144338f14fac4f604f139b481cc541bead008db3c1
-- image: docker.io/rabbitmq:3.13.7-management
+    digest: sha256:4818a2084b014ac8c2e137a2c16a05ee7e42dc7af062f833ee9d253009bea758
+- image: docker.io/rabbitmq:4.3.9
   registry: docker.io
   repository: library/rabbitmq
-  tag: 3.13.7-management
+  tag: 4.3.9
+  tag_form: version
+  used_by:
+  - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - rabbitmq
+  registry_facts:
+    observed: '2027-01-01'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/amd64
+    - linux/arm/v7
+    - linux/arm64/v8
+    - linux/ppc64le
+    - linux/riscv64
+    - linux/s390x
+    digest: sha256:c753a7f0ff877ef3239894284932331d120dc09845b02c452408dd3ce49c2a17
+- image: docker.io/rabbitmq:4.3.9-management
+  registry: docker.io
+  repository: library/rabbitmq
+  tag: 4.3.9-management
   tag_form: version
   used_by:
   - chart: aodh
@@ -396,6 +285,10 @@ images:
     rendered: defaults
     keys:
     - rabbit_init
+  - chart: rabbitmq
+    rendered: defaults
+    keys:
+    - scripted_test
   - chart: tacker
     rendered: defaults
     keys:
@@ -409,7 +302,7 @@ images:
     keys:
     - rabbit_init
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
@@ -419,7 +312,7 @@ images:
     - linux/ppc64le
     - linux/riscv64
     - linux/s390x
-    digest: sha256:e582c0bc7766f3342496d8485efb5a1df782b5ce3886ad017e2eaae442311f69
+    digest: sha256:4dd5091df47a8845d0f25425ffed8597a19921d60921d262709cead0405167f0
 - image: docker.io/xrally/xrally-openstack:2.0.0
   registry: docker.io
   repository: xrally/xrally-openstack
@@ -427,11 +320,11 @@ images:
   tag_form: version
   used_by:
   - chart: blazar
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: cinder
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: freezer
@@ -439,39 +332,39 @@ images:
     keys:
     - test
   - chart: glance
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: heat
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: keystone
-    rendered: every-manifest-on
+    rendered: declared-only
+    keys:
+    - test
+  - chart: manila
+    rendered: declared-only
     keys:
     - test
   - chart: mistral
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: neutron
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: nova
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: octavia
     rendered: declared-only
     keys:
     - test
-  - chart: trove
-    rendered: every-manifest-on
-    keys:
-    - test
   - chart: watcher
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - test
   - chart: zaqar
@@ -485,28 +378,29 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:32e9ee3edd2900b10efed209f8f9443ab2a6774fe2515c3ada8c269e946ff05d
-- image: ghcr.io/krateo-blueprints/images/barbican:2026.1-ubuntu_noble-20261229
+- image: ghcr.io/krateo-blueprints/images/barbican:2026.2-ubuntu_resolute-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/barbican
-  tag: 2026.1-ubuntu_noble-20261229
+  tag: 2026.2-ubuntu_resolute-20270101
   tag_form: dated
   used_by:
   - chart: barbican
     rendered: defaults
     keys:
     - barbican_api
+    - barbican_db_purge
     - barbican_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:98b76bbc393732a875408d8af0e9005097611ddb4be968084ec2257bade95017
-- image: ghcr.io/krateo-blueprints/images/ceilometer:2026.1-ubuntu_noble-20261229
+    digest: sha256:cff7ee88c00f57a4c30e5311c988c56280567981cb3c980e13e2c5396e3d4f78
+- image: ghcr.io/krateo-blueprints/images/ceilometer:2026.2-ubuntu_resolute-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/ceilometer
-  tag: 2026.1-ubuntu_noble-20261229
+  tag: 2026.2-ubuntu_resolute-20270101
   tag_form: dated
   used_by:
   - chart: ceilometer
@@ -518,36 +412,16 @@ images:
     - ceilometer_ipmi
     - ceilometer_notification
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:8c58505b0f5002043dc3d5ffaee00e282a26851d8e0f5903abc1b2cd6654ec66
-- image: ghcr.io/krateo-blueprints/images/cloudkitty:2026.1-ubuntu_noble-20261229
-  registry: ghcr.io
-  repository: krateo-blueprints/images/cloudkitty
-  tag: 2026.1-ubuntu_noble-20261229
-  tag_form: dated
-  used_by:
-  - chart: cloudkitty
-    rendered: defaults
-    keys:
-    - cloudkitty_api
-    - cloudkitty_db_sync
-    - cloudkitty_processor
-    - cloudkitty_storage_init
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:435ae50104340faf15a0b1d9ba226fb5d5da99a9352aedc44df906430eade6f1
-- image: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.1-ubuntu-noble-20261229
+    digest: sha256:ef58b8f4b706d92737d60f755b5f35914cc3c5a22fa99bc51dc1fa6bdae89618
+- image: ghcr.io/krateo-blueprints/images/gnocchi-api:2026.2-ubuntu-noble-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-api
-  tag: 2026.1-ubuntu-noble-20261229
+  tag: 2026.2-ubuntu-noble-20270101
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -558,16 +432,16 @@ images:
     - db_sync
     - gnocchi_api
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:f312aed670602fffd9c29ce27d003e6b36d18c7c221de5d367dee14e21f178bb
-- image: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.1-ubuntu-noble-20261229
+    digest: sha256:641c5d6745494402a6124ca1949cfbc5af149d845a09c27480fd823479bbd476
+- image: ghcr.io/krateo-blueprints/images/gnocchi-base:2026.2-ubuntu-noble-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-base
-  tag: 2026.1-ubuntu-noble-20261229
+  tag: 2026.2-ubuntu-noble-20270101
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -575,16 +449,16 @@ images:
     keys:
     - gnocchi_resources_cleaner
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:46fd8e1debe9c2701a0073b5e3d1cc4b73f95a1aa87b9bd80e1af4461ad44b70
-- image: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.1-ubuntu-noble-20261229
+    digest: sha256:1a86cde8c33715d52671e73b026b88f94870ce9012170847c4dc19798fa376c0
+- image: ghcr.io/krateo-blueprints/images/gnocchi-metricd:2026.2-ubuntu-noble-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-metricd
-  tag: 2026.1-ubuntu-noble-20261229
+  tag: 2026.2-ubuntu-noble-20270101
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -592,16 +466,16 @@ images:
     keys:
     - gnocchi_metricd
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:990e332561d9b19e94d13adba417275dbedef75b9d608f29484df9e391b402ba
-- image: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.1-ubuntu-noble-20261229
+    digest: sha256:0ad3ad0e094068a79485deabe98a9ac2e7b2e71a5194edd70179e399c3a3e2c7
+- image: ghcr.io/krateo-blueprints/images/gnocchi-statsd:2026.2-ubuntu-noble-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/gnocchi-statsd
-  tag: 2026.1-ubuntu-noble-20261229
+  tag: 2026.2-ubuntu-noble-20270101
   tag_form: dated
   used_by:
   - chart: gnocchi
@@ -609,31 +483,31 @@ images:
     keys:
     - gnocchi_statsd
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:3c7e70765466213d7e871727d23cf84417a8d6decf06a19ac91a7e03921db8f0
-- image: ghcr.io/krateo-blueprints/images/masakari:2026.1-ubuntu_noble-20261229
+    digest: sha256:c7b1ec922862f6b2050b304914b68a172e9b066e911015841477e7561780bff1
+- image: ghcr.io/krateo-blueprints/images/masakari:2026.2-ubuntu_resolute-20270101
   registry: ghcr.io
   repository: krateo-blueprints/images/masakari
-  tag: 2026.1-ubuntu_noble-20261229
+  tag: 2026.2-ubuntu_resolute-20270101
   tag_form: dated
   used_by:
   - chart: masakari
     rendered: defaults
     keys:
-    - db_sync
     - masakari_api
+    - masakari_db_sync
     - masakari_engine
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.docker.distribution.manifest.v2+json
     platforms:
     - linux/amd64
-    digest: sha256:7b3a9e2778f07ea794907531c26d6bbaac067d3d9423e02d86979198c02c2db4
+    digest: sha256:b3e3095f255bc5ba69c0e5b73da0bf54127066b824fc69e9d6839376469ec05b
 - image: ghcr.io/krateo-blueprints/images/redis:7.2.17-20261124
   registry: ghcr.io
   repository: krateo-blueprints/images/redis
@@ -692,10 +566,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:60f092e5d5f156c2f933c199ea72274f80eb758d3e0dc2f2b1be62174c3f7183
-- image: quay.io/airshipit/aodh:2026.1-ubuntu_noble-20261228
+- image: quay.io/airshipit/aodh:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/aodh
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: aodh
@@ -708,16 +582,16 @@ images:
     - aodh_listener
     - aodh_notifier
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:868bb0a0797a1348fb1ffc9e3b27b7ce61b0473916a080d841eadce20395691e
-- image: quay.io/airshipit/blazar:2026.1-ubuntu_noble-20261228
+    digest: sha256:2160cc25cafc5eeca4a7379d6655b01ef68125e9ea6d7b893ea8031e8262743e
+- image: quay.io/airshipit/blazar:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/blazar
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: blazar
@@ -727,16 +601,16 @@ images:
     - blazar_db_sync
     - blazar_manager
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:cd36a12cd06c91f2ab00466c84d52d95b1012af2de5812c211ad3cd8ef5ab9bb
-- image: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
+    digest: sha256:d4f7745017ed10b44495699b9b39510d15070195eef1c5bce1bd73a80eec8685
+- image: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
   registry: quay.io
   repository: airshipit/ceph-config-helper
-  tag: ubuntu_jammy_20.2.4-1-20260828
+  tag: ubuntu_noble_20.2.4-1-20261228
   tag_form: dated
   used_by:
   - chart: cinder
@@ -763,16 +637,16 @@ images:
     - nova_storage_init
     - nova_wait_for_computes_init
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:94296fae5de981a844da637564fa51faf9b5251995c88daebbfe5e3a8b5e0dab
-- image: quay.io/airshipit/cinder:2026.1-ubuntu_noble-20261228
+    digest: sha256:65d9524491431ed26ba3fef874789830634ece8c331515a68f693aff91445058
+- image: quay.io/airshipit/cinder:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/cinder
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: cinder
@@ -786,16 +660,36 @@ images:
     - cinder_volume
     - cinder_volume_usage_audit
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:41ee1d8d8da62ad57123187a3c0093c12684243813945066948883aa55b3ee9d
-- image: quay.io/airshipit/cyborg:2026.1-ubuntu_noble-20261228
+    digest: sha256:8f27d66981b2f67dfdaa5aba77c422bd25fc9ea86615df31e22a8192f83cc4b9
+- image: quay.io/airshipit/cloudkitty:2026.2-ubuntu_resolute-20261228
+  registry: quay.io
+  repository: airshipit/cloudkitty
+  tag: 2026.2-ubuntu_resolute-20261228
+  tag_form: dated
+  used_by:
+  - chart: cloudkitty
+    rendered: defaults
+    keys:
+    - cloudkitty_api
+    - cloudkitty_db_sync
+    - cloudkitty_processor
+    - cloudkitty_storage_init
+  registry_facts:
+    observed: '2027-01-01'
+    anonymous_pull: true
+    media_type: application/vnd.oci.image.index.v1+json
+    platforms:
+    - linux/amd64
+    digest: sha256:db5d09b53b445c2763b1609f9a21aa858a7803ade42cbff7168eea70b6511bac
+- image: quay.io/airshipit/cyborg:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/cyborg
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: cyborg
@@ -806,16 +700,16 @@ images:
     - cyborg_conductor
     - cyborg_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:ce60610e7a7564aeb73266343b81d6a3a690684d5bd3fe01fc9cf4345673f87e
-- image: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
+    digest: sha256:ef3f33d5c12d868a1c7da6cfc40f97995c78dced64666a3b65b59b4a8f8d6012
+- image: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/designate
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: designate
@@ -830,16 +724,16 @@ images:
     - designate_sink
     - designate_worker
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:b9c1a265d73f998641d80d6775133e14c8763fad50c794c9a954ebf27567b142
-- image: quay.io/airshipit/freezer-api:2026.1-ubuntu_noble-20261228
+    digest: sha256:ca89dc92458b3342377ca13c83b3e2640aae390b88fca348a74f51e330a4562b
+- image: quay.io/airshipit/freezer-api:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/freezer-api
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: freezer
@@ -848,16 +742,16 @@ images:
     - freezer_api
     - freezer_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:bde8bec3726e9508112d8a5784792a11e1064bb0b21c89030cc9748464c7f3ba
-- image: quay.io/airshipit/glance:2026.1-ubuntu_noble-20261228
+    digest: sha256:c9155b06c90598240bc5561a31062581a2e373569829dc264bc77773fcc44a0f
+- image: quay.io/airshipit/glance:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/glance
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: glance
@@ -867,16 +761,16 @@ images:
     - glance_db_sync
     - glance_metadefs_load
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:43bbd85d0a7e4a7d60c49f11830e57439e2fe9f2ff16edc59b59291ba7b3ce9c
-- image: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
+    digest: sha256:0b200f95bc563d368a2069f1826a57e6ff5cc1ad305d964c2f73d81c0bb7d825
+- image: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/heat
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: heat
@@ -888,18 +782,6 @@ images:
     - heat_engine
     - heat_engine_cleaner
     - heat_purge_deleted
-  - chart: ironic
-    rendered: defaults
-    keys:
-    - bootstrap
-    - db_drop
-    - db_init
-    - ironic_manage_cleaning_network
-    - ironic_retrive_cleaning_network
-    - ironic_retrive_swift_config
-    - ks_endpoints
-    - ks_service
-    - ks_user
   - chart: swift
     rendered: defaults
     keys:
@@ -915,16 +797,16 @@ images:
     - ks_service
     - ks_user
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:86d89e6c0814a1ea07397c4c74c3e72a68133d2a2f69edfb137b5b10299a2cea
-- image: quay.io/airshipit/horizon:2026.1-ubuntu_noble-20261228
+    digest: sha256:4f969d0ccb5c694ce0ac1f8f92b2beab4608bab70867e4f9b661a5e74fb5b23b
+- image: quay.io/airshipit/horizon:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/horizon
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: horizon
@@ -933,16 +815,16 @@ images:
     - horizon
     - horizon_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:2d0459e61a85d2ac55b2f2e76a9b15a301fb80ef9e693fe670796917c405dea8
-- image: quay.io/airshipit/ironic:2026.1-ubuntu_noble-20261228
+    digest: sha256:5b2ce61df70d1a0dce04b00b3ef3e1cf7a6e5956997aa8f3219989d55a8d3e13
+- image: quay.io/airshipit/ironic:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/ironic
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: ironic
@@ -951,19 +833,20 @@ images:
     - ironic_api
     - ironic_conductor
     - ironic_db_sync
+    - ironic_novncproxy
     - ironic_pxe
     - ironic_pxe_init
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:098496cb7cd0618061de8780abccff0237584dfb9769f0260909b78aaa3c32b2
-- image: quay.io/airshipit/keystone:2026.1-ubuntu_noble-20261228
+    digest: sha256:dd31f99c9f3faae5e915519ec80d9c98d2b246152cdb4175cc282d0afd623f10
+- image: quay.io/airshipit/keystone:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/keystone
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: keystone
@@ -977,16 +860,16 @@ images:
     - keystone_fernet_rotate
     - keystone_fernet_setup
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:bb4c2b64745b8339eb7525f02cf9db8d3c392f3181fd1f6102b86b622eebd3eb
-- image: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+    digest: sha256:9df31d7a44d20cd058607fe9c6b907c751de391b61727200720f8cc72b6ef5eb
+- image: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   registry: quay.io
   repository: airshipit/kubernetes-entrypoint
-  tag: c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
+  tag: a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
   tag_form: commit
   used_by:
   - chart: aodh
@@ -1138,16 +1021,16 @@ images:
     keys:
     - dep_check
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:8bb1ee400c0cb6f7ca09a1db6561caab1b287554783123d756af24c15d380411
-- image: quay.io/airshipit/libvirt:2026.1-ubuntu_noble-20261228
+    digest: sha256:61d73974f5533e6d0c8c21428a9a789e72153229cb86cea8ae61699af171304f
+- image: quay.io/airshipit/libvirt:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/libvirt
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: libvirt
@@ -1155,16 +1038,16 @@ images:
     keys:
     - libvirt
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:6fb833ee361af0f44794f2e87c9d9cc92934cbce41a9ed76dee62761dcdd7da7
-- image: quay.io/airshipit/magnum:2026.1-ubuntu_noble-20261228
+    digest: sha256:388f8f80c3c0cc393fd39e6bcae61af86c7406aa09790b97231b943950066dfe
+- image: quay.io/airshipit/magnum:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/magnum
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: magnum
@@ -1174,16 +1057,16 @@ images:
     - magnum_conductor
     - magnum_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:94b96f92dcfb65471231faa2851981109250f0ab4cb190ca9322d5b5202a2084
-- image: quay.io/airshipit/manila:2026.1-ubuntu_noble-20261228
+    digest: sha256:1dabf922ea316b64d1488bda25aacd0a566674fb2242a5ea5996dbeb3dc0b3c0
+- image: quay.io/airshipit/manila:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/manila
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: manila
@@ -1196,29 +1079,12 @@ images:
     - manila_scheduler
     - manila_share
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:b8d9f3758ce64e0fae13d7124166613f3373d6a003ed8a157c148f05dd48b392
-- image: quay.io/airshipit/mariadb:11.4.8-noble
-  registry: quay.io
-  repository: airshipit/mariadb
-  tag: 11.4.8-noble
-  tag_form: version
-  used_by:
-  - chart: mariadb
-    rendered: declared-only
-    keys:
-    - prometheus_create_mysql_user
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:713a78da9f9d2d3b59be7e687926f579272db2262e06a052b18e61331407942f
+    digest: sha256:06683bd34fa82f0f1221e0b2074e397ac55b07220c0c4b472200a15a5cf7267a
 - image: quay.io/airshipit/mariadb:ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/mariadb
@@ -1230,6 +1096,8 @@ images:
     keys:
     - mariadb
     - mariadb_controller
+    - mariadb_scripted_test
+    - prometheus_create_mysql_user
     - scripted_test
   - chart: powerdns
     rendered: defaults
@@ -1242,10 +1110,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:d22f19c6e53d6353795c13a68529c460553442202e5f42a59a2902750ab0e2aa
-- image: quay.io/airshipit/masakari-monitors:2026.1-ubuntu_noble-20261228
+- image: quay.io/airshipit/masakari-monitors:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/masakari-monitors
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: masakari
@@ -1256,16 +1124,16 @@ images:
     - masakari_introspective_instance_monitor
     - masakari_process_monitor
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:482aca0f3580f079dc8b7118ed0df63137f45a9ff201f7b7fadaf653df504bf5
-- image: quay.io/airshipit/mistral:2026.1-ubuntu_noble-20261228
+    digest: sha256:28f97ae8c56b06a224a4f60b27ae29970ad68550241e3df10d5d690f544da24e
+- image: quay.io/airshipit/mistral:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/mistral
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: mistral
@@ -1276,17 +1144,18 @@ images:
     - mistral_engine
     - mistral_event_engine
     - mistral_executor
+    - mistral_periodic
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:745ea0ef928643dd578d405b2cff42be2932fdaa33d2edc41e3b66cbbfd7d6f5
-- image: quay.io/airshipit/neutron:2026.1-ubuntu_noble-20261228
+    digest: sha256:a0f4021c56c5fcaa6a4d6bb20eab8acbd5c1173ecd40b6d6456b619258946390
+- image: quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/neutron
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: neutron
@@ -1305,23 +1174,25 @@ images:
     - neutron_openvswitch_agent
     - neutron_ovn_agent
     - neutron_ovn_db_sync
+    - neutron_ovn_maintenance_worker
     - neutron_ovn_metadata
     - neutron_ovn_vpn
+    - neutron_periodic_worker
     - neutron_rpc_server
     - neutron_server
     - neutron_sriov_agent
     - neutron_sriov_agent_init
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:83ae84d3f0e02cec032b852412b075c5ec93b9df33481402ad76d8eb05644a73
-- image: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
+    digest: sha256:5254821c8ba50c2051b3dd0b3ae3e42ccd2ecc08a42366b1ce7d0d283b547c77
+- image: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/nova
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: nova
@@ -1342,16 +1213,16 @@ images:
     - nova_spiceproxy
     - nova_spiceproxy_assets
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:75f4d0c6d4e78f5366d13cd32290be504467fe7beb2e5e19e6092ff74e264071
-- image: quay.io/airshipit/octavia:2026.1-ubuntu_noble-20261228
+    digest: sha256:fe79de4b94d8b44454005626a771767472fddcafd7e15607a826f5196669ca3c
+- image: quay.io/airshipit/octavia:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/octavia
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: octavia
@@ -1364,33 +1235,16 @@ images:
     - octavia_housekeeping
     - octavia_worker
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:006ab783c428d8de498825a82a67247564477f65e605d69cf523be3a50ca8174
-- image: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261117
+    digest: sha256:beed42b954d34824f1edc138fc61268d9d0a8ed4cd3ab8540bb0ed9c81e5a7d8
+- image: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/openstack-client
-  tag: 2026.1-ubuntu_noble-20261117
-  tag_form: dated
-  used_by:
-  - chart: openstack-monitoring
-    rendered: defaults
-    keys:
-    - ks_user
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.oci.image.index.v1+json
-    platforms:
-    - linux/amd64
-    digest: sha256:5316bc0f2955b670165743a10434238b79a52518b75bf987fc9ec6d2e83fcf43
-- image: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-  registry: quay.io
-  repository: airshipit/openstack-client
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: aodh
@@ -1498,6 +1352,17 @@ images:
     keys:
     - db_drop
     - db_init
+  - chart: ironic
+    rendered: defaults
+    keys:
+    - bootstrap
+    - db_drop
+    - db_init
+    - ironic_manage_cleaning_network
+    - ironic_retrive_swift_config
+    - ks_endpoints
+    - ks_service
+    - ks_user
   - chart: keystone
     rendered: defaults
     keys:
@@ -1533,6 +1398,7 @@ images:
   - chart: masakari
     rendered: defaults
     keys:
+    - bootstrap
     - db_drop
     - db_init
     - ks_endpoints
@@ -1577,6 +1443,10 @@ images:
     - ks_user
     - octavia_health_manager_init
     - octavia_worker_init
+  - chart: openstack-monitoring
+    rendered: defaults
+    keys:
+    - ks_user
   - chart: placement
     rendered: defaults
     keys:
@@ -1595,6 +1465,7 @@ images:
     keys:
     - prometheus_rabbitmq_exporter_helm_tests
     - rabbitmq_init
+    - rabbitmq_test
   - chart: skyline
     rendered: defaults
     keys:
@@ -1608,6 +1479,10 @@ images:
     - ks_endpoints
     - ks_service
     - ks_user
+    - scripted_test
+  - chart: trove
+    rendered: every-manifest-on
+    keys:
     - scripted_test
   - chart: watcher
     rendered: defaults
@@ -1628,12 +1503,12 @@ images:
     - ks_service
     - ks_user
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2026-12-31'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:c9b71b8aad76bdae829d4faad2b0def75c57a3ec1dec2fc1751bb24982b026c3
+    digest: sha256:6178e8f1ff6d41d4ba40bae616290d9d97caca3972a73aba20eedb2ede6102cf
 - image: quay.io/airshipit/openvswitch:ubuntu_noble-20261228
   registry: quay.io
   repository: airshipit/openvswitch
@@ -1673,10 +1548,10 @@ images:
     platforms:
     - linux/amd64
     digest: sha256:6502f7a4792d0fa4b471eeec1216f6ffaaebdfc862fe627bf8bd45b905f5e0b7
-- image: quay.io/airshipit/placement:2026.1-ubuntu_noble-20261228
+- image: quay.io/airshipit/placement:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/placement
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: placement
@@ -1685,67 +1560,33 @@ images:
     - placement
     - placement_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:46ed907308c75f1be86f65d3035753eb1cd9f2e2c6d95b2412c3b719aabe13e9
-- image: quay.io/airshipit/porthole-mysqlclient-utility:d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+    digest: sha256:8b10eac5d00bae7d54470f919c5668eeb472053775926c24570f071900cf896e
+- image: quay.io/airshipit/porthole-mysqlclient-utility:c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
   registry: quay.io
   repository: airshipit/porthole-mysqlclient-utility
-  tag: d51f180252a26421dbb2904e1533a38866fd0d74-ubuntu_jammy
+  tag: c4e61a10423dc06373680e9e83ddd2ede1c5d5bb-ubuntu_noble
   tag_form: commit
   used_by:
   - chart: mariadb
-    rendered: every-manifest-on
+    rendered: declared-only
     keys:
     - mariadb_backup
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:d2fa5e2d9142586187519bc55c5504f8516c7953539c01b3e1a64c51523a3fde
-- image: quay.io/airshipit/rabbitmq:3.10.18
-  registry: quay.io
-  repository: airshipit/rabbitmq
-  tag: 3.10.18
-  tag_form: version
-  used_by:
-  - chart: rabbitmq
-    rendered: defaults
-    keys:
-    - rabbitmq
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:6920027be467c36b314ef6f808bba3d299df4b33a454fd3664f5461e57267654
-- image: quay.io/airshipit/rabbitmq:3.10.18-management
-  registry: quay.io
-  repository: airshipit/rabbitmq
-  tag: 3.10.18-management
-  tag_form: version
-  used_by:
-  - chart: rabbitmq
-    rendered: defaults
-    keys:
-    - scripted_test
-  registry_facts:
-    observed: '2026-12-29'
-    anonymous_pull: true
-    media_type: application/vnd.docker.distribution.manifest.v2+json
-    platforms:
-    - linux/amd64
-    digest: sha256:fad0e93362eba8b3d7c8978ff3c4ab2c1c94ef6b635e59b11d1de78d71138203
-- image: quay.io/airshipit/skyline:2026.1-ubuntu_noble-20261228
+    digest: sha256:647fb5bbc018059c5cca10706cc483e4277c96802bb8bf704a5ffa090c913d46
+- image: quay.io/airshipit/skyline:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/skyline
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: skyline
@@ -1755,16 +1596,16 @@ images:
     - skyline_db_sync
     - skyline_nginx
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:a1ec1324891112b24726cc44295963c0813c3f5f885c9346d38a3c76990c776e
-- image: quay.io/airshipit/swift:2026.1-ubuntu_noble-20261228
+    digest: sha256:ec02452f4dbd6776c969c849b1e66501d569a10ba842b91caa40e1fab89389c5
+- image: quay.io/airshipit/swift:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/swift
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: swift
@@ -1780,16 +1621,16 @@ images:
     - swift_storage_init
     - test
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:da23b40b306b53852893f035df41fc5b190e307d6e88a6345b284dca90a8edc2
-- image: quay.io/airshipit/tacker:2026.1-ubuntu_noble-20261228
+    digest: sha256:7ee59f474fe6601b59ddc15635ce275fe462154aa121816f5bba8690129f5587
+- image: quay.io/airshipit/tacker:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/tacker
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: tacker
@@ -1799,16 +1640,16 @@ images:
     - tacker_db_sync
     - tacker_server
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:7859e7ffeba9bc35b64f179159e489bcfeb97a3fc2fbb2ccba63e7538c256714
-- image: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261228
+    digest: sha256:190efb3b3a2139935609aeebcb005fa79124bfe8463e69b92c06c39b3062d55e
+- image: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/trove
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: trove
@@ -1819,16 +1660,16 @@ images:
     - trove_db_sync
     - trove_taskmanager
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:4921bc6b63df5a05a92e6a61e75b73a6126acd27c7813bfec5336da18aef647a
-- image: quay.io/airshipit/watcher:2026.1-ubuntu_noble-20261228
+    digest: sha256:ad906df763927fc6cc09c555b4abb6fb2761f0d1eeac013c2c0d1fe36b288d5b
+- image: quay.io/airshipit/watcher:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/watcher
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: watcher
@@ -1839,16 +1680,16 @@ images:
     - watcher_db_sync
     - watcher_decision_engine
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:21db890964a7fca2f5ab8e0ed39b2f12b99b2f23fed33bafa65f46b3f7244aa9
-- image: quay.io/airshipit/zaqar:2026.1-ubuntu_noble-20261228
+    digest: sha256:d8c5b8a6c1f6875bf90011fe4e29c207b5914bf7ac41952b879ee24b2cbebae1
+- image: quay.io/airshipit/zaqar:2026.2-ubuntu_resolute-20261228
   registry: quay.io
   repository: airshipit/zaqar
-  tag: 2026.1-ubuntu_noble-20261228
+  tag: 2026.2-ubuntu_resolute-20261228
   tag_form: dated
   used_by:
   - chart: zaqar
@@ -1857,18 +1698,22 @@ images:
     - zaqar_api
     - zaqar_db_sync
   registry_facts:
-    observed: '2026-12-29'
+    observed: '2027-01-01'
     anonymous_pull: true
     media_type: application/vnd.oci.image.index.v1+json
     platforms:
     - linux/amd64
-    digest: sha256:a75ceaa9f6181763410b99c90e14ff824b4e301e861e56f2dae3f214206e1b40
+    digest: sha256:587359db289d67c88eb093e8c4059f2747f3008266a5852aa832e5cbd55988ac
 - image: quay.io/prometheus/mysqld-exporter:v0.21.0
   registry: quay.io
   repository: prometheus/mysqld-exporter
   tag: v0.21.0
   tag_form: version
   used_by:
+  - chart: mariadb
+    rendered: declared-only
+    keys:
+    - prometheus_mysql_exporter
   - chart: openstack-monitoring
     rendered: defaults
     keys:

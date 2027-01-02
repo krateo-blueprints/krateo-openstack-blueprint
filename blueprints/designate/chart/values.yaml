@@ -10,12 +10,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Default values for designate.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 release_group: null
 
 labels:
@@ -46,29 +40,23 @@ labels:
 
 images:
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    designate_db_sync: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_api: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_central: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_mdns: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_worker: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_producer: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_sink: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
-    designate_service_cleaner: quay.io/airshipit/designate:2026.1-ubuntu_noble-20261228
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
+    designate_db_sync: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_api: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_central: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_mdns: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_worker: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_producer: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_sink: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
+    designate_service_cleaner: quay.io/airshipit/designate:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 pod:
   probes:
     central:
@@ -122,42 +110,47 @@ pod:
     designate_api:
       init_container: null
       designate_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_central:
       init_container: null
       designate_central:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_mdns:
       init_container: null
       designate_mdns:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_worker:
       init_container: null
       designate_worker:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_producer:
       init_container: null
       designate_producer:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_service_cleaner:
       init_container: null
       designate_service_cleaner:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_sink:
       init_container: null
       designate_sink:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     designate_db_sync:
       designate_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
+    designate_bootstrap:
+      designate_bootstrap:
+        volumeMounts: null
+        volumes: null
+      init_container: null
   # -- This allows users to add Kubernetes Projected Volumes to be mounted at /etc/designate/designate.conf.d/
   ## This is a list of projected volume source objects for each deployment/statefulset/daemonset/cronjob
   ## https://kubernetes.io/docs/concepts/storage/projected-volumes/
@@ -185,6 +178,9 @@ pod:
         rolling_update:
           max_unavailable: 0
           max_surge: 1
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
     disruption_budget:
       api:
         min_available: 1
@@ -317,16 +313,34 @@ pod:
       limits:
         memory: 1024Mi
 
+  security_context:
+    designate:
+      container:
+        designate_api:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_central:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_mdns:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_producer:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_sink:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_worker:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        designate_worker_init:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+      pod:
+        runAsUser: 42424
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
@@ -344,15 +358,9 @@ bootstrap:
   script: |
     openstack token issue
 
+  ks_user: admin
 dependencies:
   dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - designate-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
     job_rabbit_init:
       api:
         jobs:
@@ -379,6 +387,8 @@ dependencies:
       services:
         - endpoint: internal
           service: identity
+        - endpoint: internal
+          service: dns
     db_init:
       services:
         - service: oslo_db
@@ -643,7 +653,8 @@ conf:
         - default
     logger_root:
       level: WARNING
-      handlers: stderr
+      handlers:
+        - stdout
     logger_designate:
       level: INFO
       handlers:
@@ -697,19 +708,21 @@ conf:
       exit-on-reload: false
       hook-master-start: unix_signal:15 gracefully_kill_them_all
       lazy-apps: true
+      # Above oslo.messaging's rpc_response_timeout (60 s), so that a request that waits for a central that is away is
+      # answered with an error instead of ending its worker.
+      harakiri: 90
       log-x-forwarded-for: true
       master: true
       procname-prefix-spaced: "designate-api:"
       route-user-agent: '^kube-probe.* donotlog:'
+      threads: 4
       thunder-lock: true
       worker-reload-mercy: 80
-      ## The 2026.1 image does not ship /var/lib/openstack/bin/designate-api-wsgi,
-      ## so uwsgi reported "no python application found" on every request while the
-      ## master kept accepting connections. designate.wsgi.api:application is the
-      ## same pattern the other API charts here use and it loads in the image.
       module: designate.wsgi.api:application
-      stats: 0.0.0.0:1717
+      stats: 127.0.0.1:1717
       stats-http: true
+      listen: 1024
+      need-app: true
 
 # Names of secrets used by bootstrap and environmental checks
 secrets:
@@ -720,10 +733,8 @@ secrets:
   identity:
     admin: designate-keystone-admin
     designate: designate-keystone-user
-    test: designate-keystone-test
   oslo_db:
     admin: designate-db-admin
-    designate: designate-db-user
   oslo_messaging:
     admin: designate-rabbitmq-admin
     designate: designate-rabbitmq-user
@@ -741,18 +752,6 @@ identity:
 
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -784,14 +783,6 @@ endpoints:
         username: designate
         password: password
         project_name: service
-        user_domain_name: service
-        project_domain_name: service
-      test:
-        role: admin
-        region_name: RegionOne
-        username: designate-test
-        password: password
-        project_name: test
         user_domain_name: service
         project_domain_name: service
     hosts:
@@ -920,12 +911,8 @@ manifests:
   configmap_etc: true
   cron_job_service_cleaner: true
   deployment_api: true
-  deployment_central: true
-  deployment_worker: true
-  deployment_producer: true
   deployment_mdns: true
   deployment_sink: false
-  ingress_api: false
   job_bootstrap: true
   job_db_init: true
   job_db_sync: true
@@ -940,16 +927,14 @@ manifests:
   pdb_mdns: true
   pdb_sink: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
   service_mdns: true
-  service_ingress_api: false
-
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
+  statefulset_central: true
+  statefulset_producer: true
+  statefulset_worker: true
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -984,4 +969,3 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...

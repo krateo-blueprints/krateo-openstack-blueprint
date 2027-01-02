@@ -126,6 +126,13 @@
           "pattern": "^$|^[A-Za-z0-9_-]{1,64}$",
           "description": "Empty, or a project id (letters, digits, _ and -, up to 64; no /, ?, #, spaces or braces). With the address derived from publicEndpoints, the console opens in that project: https://horizon.<baseDomain>/auth/switch/<projectId>/. Ignored when url is set."
         },
+        "horizonUrl": {
+          "type": "string",
+          "default": "",
+          "maxLength": 262,
+          "pattern": "^$|^https://[A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?([.][A-Za-z0-9]([-A-Za-z0-9]{0,61}[A-Za-z0-9])?)+/?$",
+          "description": "Empty, or Horizon's public address: https:// and a host name, no port, no path (a slash at the end is fine). The descriptor's logout address is <horizonUrl>/auth/backchannel-logout/ while Horizon's sign-out receiver is on."
+        },
         "requiresAcr": {
           "type": "string",
           "default": "",
@@ -357,17 +364,6 @@
     },
     "blueprintContract": {
       "type": "object",
-      "required": [
-        "version",
-        "blueprint",
-        "identity",
-        "roleMapping",
-        "sso",
-        "usage",
-        "health",
-        "tagging",
-        "ticketing"
-      ],
       "additionalProperties": false,
       "properties": {
         "version": {
@@ -1083,6 +1079,11 @@
           "description": "Every public hostname is <service>.<baseDomain>, e.g. keystone.cloud.example.com. Required when enabled.",
           "pattern": "^$|^([a-z0-9]([-a-z0-9]*[a-z0-9])?\\.)+[a-z0-9]([-a-z0-9]*[a-z0-9])?$"
         },
+        "ironicWithoutSignIn": {
+          "type": "boolean",
+          "default": false,
+          "description": "Ironic has addresses that work without signing in, because servers use them while they start. With ironic selected, publicEndpoints is refused unless this is true. Only the platform may set it."
+        },
         "gatewayClassName": {
           "type": "string",
           "default": "agentgateway",
@@ -1585,7 +1586,7 @@
         "null"
       ],
       "title": "Messaging backend",
-      "description": "backend: chart (the rabbitmq chart's StatefulSet, the default) or operator (a RabbitmqCluster from krateo-blueprints/rabbitmq-operator-blueprint, fresh installs only, with quorum queues for every client). #309.",
+      "description": "backend: chart (the rabbitmq chart's StatefulSet, the default) or operator (a RabbitmqCluster from krateo-blueprints/rabbitmq-operator-blueprint, fresh installs only). Both run RabbitMQ 4.x with quorum queues for every client. replaceBroker: agrees to replace a RabbitMQ 3.10 broker. #309, #618.",
       "additionalProperties": false,
       "properties": {
         "backend": {
@@ -1594,6 +1595,11 @@
             "chart",
             "operator"
           ]
+        },
+        "replaceBroker": {
+          "type": "boolean",
+          "title": "Replace a RabbitMQ 3.10 broker",
+          "description": "Needed once, on an install that still runs RabbitMQ 3.10: agrees that a new, empty RabbitMQ 4.x broker takes its place. Requests under way between OpenStack services at that moment are lost; the old broker's volume stays. Without it the update is refused and changes nothing. #618."
         }
       }
     },

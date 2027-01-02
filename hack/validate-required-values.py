@@ -76,7 +76,13 @@ try:
         return ([d for d in yaml.safe_load_all(r.stdout) if d] if r.returncode == 0 else None), r.stderr
 
     def claim(docs, name):
-        return next((d["spec"] for d in docs or [] if d["kind"] == "PersistentVolumeClaim" and d["metadata"]["name"] == name), None)
+        made = [d for d in docs or [] if d["kind"] == "PersistentVolumeClaim"]
+        # mariadb's backup claim is not in the release (#640): a hook Job gets it as JSON and creates it.
+        for d in docs or []:
+            if d["kind"] == "Job":
+                made += [yaml.safe_load(e["value"]) for c in d["spec"]["template"]["spec"]["containers"]
+                         for e in c.get("env") or [] if e["name"] == "CLAIM" and e.get("value")]
+        return next((d["spec"] for d in made if d["metadata"]["name"] == name), None)
 
     required = gate_values.required_values(ROOT)
     KEYS = {"swift": "ring.shared_storage.storageClassName", "ironic": "network.pxe.neutron_subnet_dns_nameserver"}
@@ -108,7 +114,9 @@ try:
          ["--set", "manifests.pvc_backup=true", "--set", "conf.cinder.DEFAULT.backup_driver=cinder.backup.drivers.posix.PosixBackupDriver"]),
         ("cinder", "cinder-conversion", "conversion.volume.class_name",
          ["--set", "manifests.pvc_conversion=true", "--set", "conf.enable_conversion_pvc=true"]),
-        ("mariadb", "mariadb-backup-data", "volume.backup.class_name", ["--set", "manifests.pvc_backup=true"]),
+        ("mariadb", "mariadb-backup-data", "volume.backup.class_name",
+         ["--set", "manifests.pvc_backup=true", "--set", "manifests.cron_job_mariadb_backup=true",
+          "--set", "conf.backup.enabled=true"]),
     ]
     staged = {n: stage(n) for n in ("cinder", "mariadb")}
     for name, pvc, key, args in CLAIMS:

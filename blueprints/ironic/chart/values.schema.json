@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema",
   "type": "object",
   "title": "OpenStack ironic",
-  "description": "Configuration for the Ironic bare-metal provisioning service (OpenStack-Helm ironic, release 2025.1). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Production-grade real-driver deploy (ipmi/redfish, iPXE/PXE, conductor on hostNetwork). The driver stack (conf.ironic.*) is fixed in values.yaml to avoid the crdgen Kind-vs-'ironic' property collision; the conductor needs a node with the provisioning NIC labelled openstack-control-plane=enabled.",
+  "description": "Configuration for the Ironic bare-metal provisioning service (OpenStack-Helm ironic, release 2026.2). Only the fields here are settable on a Composition; everything else uses the chart defaults in values.yaml. Deploy all the OpenStack component blueprints into one namespace to form a complete install. Production-grade real-driver deploy (ipmi/redfish, iPXE/PXE, conductor on hostNetwork). The driver stack (conf.ironic.*) is fixed in values.yaml to avoid the crdgen Kind-vs-'ironic' property collision; the conductor needs a node with the provisioning NIC labelled openstack-control-plane=enabled.",
   "properties": {
     "images": {
       "type": "object",
@@ -118,7 +118,7 @@
     "conf": {
       "type": "object",
       "title": "OpenStack-Helm conf overrides",
-      "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields).",
+      "description": "Deep-merged into the chart's conf values. Declared fields are typed; any other key below this one passes through untyped (x-kubernetes-preserve-unknown-fields). For real servers set conf.ironic.service_catalog.endpoint_override to an address of the Ironic API that the servers themselves reach; without it they get the cluster-internal one.",
       "x-kubernetes-preserve-unknown-fields": true
     },
     "manifests": {
@@ -135,9 +135,6 @@
         "deployment_api": {
           "type": "boolean"
         },
-        "ingress_api": {
-          "type": "boolean"
-        },
         "job_bootstrap": {
           "type": "boolean"
         },
@@ -148,9 +145,6 @@
           "type": "boolean"
         },
         "job_db_sync": {
-          "type": "boolean"
-        },
-        "job_image_repo_sync": {
           "type": "boolean"
         },
         "job_ks_endpoints": {
@@ -171,6 +165,10 @@
         "pdb_api": {
           "type": "boolean"
         },
+        "pdb_novncproxy": {
+          "type": "boolean",
+          "title": "pdb_novncproxy"
+        },
         "network_policy": {
           "type": "boolean"
         },
@@ -189,10 +187,19 @@
         "service_api": {
           "type": "boolean"
         },
-        "service_ingress_api": {
+        "statefulset_conductor": {
           "type": "boolean"
         },
-        "statefulset_conductor": {
+        "deployment_novncproxy": {
+          "type": "boolean"
+        },
+        "service_novncproxy": {
+          "type": "boolean"
+        },
+        "role_console_pods": {
+          "type": "boolean"
+        },
+        "rolebinding_console_pods": {
           "type": "boolean"
         }
       },
@@ -245,6 +252,12 @@
       "type": "object",
       "title": "network_policy",
       "description": "Deep-merged into the chart's `network_policy` values.",
+      "x-kubernetes-preserve-unknown-fields": true
+    },
+    "identity": {
+      "type": "object",
+      "title": "identity",
+      "description": "Deep-merged into the chart's `identity` values.",
       "x-kubernetes-preserve-unknown-fields": true
     },
     "krateo": {

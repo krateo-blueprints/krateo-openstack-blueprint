@@ -16,10 +16,19 @@
 # `commands: none` marks a program with no subcommand (its argv is options only). `lacks` records a command a chart once
 # ran and the program does not have, with where that was measured, so its return fails by name.
 # A new program, a new command, or a new image series is measured the same way before it is added.
+#
+# Read again on 2027-01-01 in each project's stable/2026.2 source: every command below is still there, trove-manage still has no
+# purge, and barbican-manage is new.
 programs:
   aodh-expirer:
     source: aodh setup.cfg console_scripts (aodh.cmd.storage:expirer)
     commands: none
+  barbican-manage:
+    # Also run from the 2026.2 image: `db clean --help` names --min-days, --clean-unassociated-projects and
+    # --soft-delete-expired-secrets, and the program takes --config-file and --config-dir before the command.
+    source: barbican/cmd/barbican_manage.py (CATEGORIES db -> DbCommands.clean)
+    commands:
+      - db clean
   cinder-manage:
     source: cinder/cmd/manage.py (CATEGORIES db -> DbCommands.purge)
     commands:
@@ -81,7 +90,7 @@ indirect:
   - chart: keystone
     script: fernet-manage.py
     program: keystone-manage
-    # execute_command(args.command), whose argparse choices are the first four, and execute_command('credential_migrate')
+    # The argparse choices are the first four (execute_command(args.command), rotate_keys), and credential_migrate runs before and
     # after credential_rotate (templates/bin/_fernet-manage.py.tpl).
     commands:
       - fernet_setup

@@ -1,0 +1,7 @@
+# The lag check in hack/gen-image-inventory.py: a chart left on an older build of an image the others moved must
+# fail by name (the umbrella's monitoring chart was left behind by the 2026-12-28 move). Offline, no helm.
+name: "A chart left on an older build of a shared image fails, on a planted case"
+job: job-hooks
+order: 191
+run: |
+  python3 hack/gen-image-inventory.py --self-test

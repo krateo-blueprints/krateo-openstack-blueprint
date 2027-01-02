@@ -17,6 +17,9 @@ limitations under the License.
 
 {{- $mounts_mistral_executor := .Values.pod.mounts.mistral_executor.mistral_executor }}
 {{- $mounts_mistral_executor_init := .Values.pod.mounts.mistral_executor.init_container }}
+{{- $etcSources := .Values.pod.etcSources.mistral_executor }}
+{{- with include "helm-toolkit.snippets.transport_dropin_etc_source" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{- $etcSources = append $etcSources (fromJson .) }}{{- end }}
+{{- $etcSources = concat $etcSources (include "mistral.dropin_etc_sources" . | fromJsonArray) }}
 
 {{- $serviceAccountName := "mistral-executor" }}
 {{ tuple $envAll "executor" $serviceAccountName | include "helm-toolkit.snippets.kubernetes_pod_rbac_serviceaccount" }}
@@ -42,7 +45,7 @@ spec:
       annotations:
 {{ tuple $envAll | include "helm-toolkit.snippets.release_uuid" | indent 8 }}
         configmap-bin-hash: {{ tuple "configmap-bin.yaml" . | include "helm-toolkit.utils.hash" }}
-        configmap-etc-hash: {{ tuple "configmap-etc.yaml" . | include "helm-toolkit.utils.hash" }}
+        secret-etc-hash: {{ tuple "secret-etc.yaml" . | include "helm-toolkit.utils.hash" }}
 {{ tuple "mistral_executor" . | include "helm-toolkit.snippets.custom_pod_annotations" | indent 8 }}
     spec:
       serviceAccountName: {{ $serviceAccountName }}
@@ -79,13 +82,12 @@ spec:
               mountPath: /tmp/mistral-executor.sh
               subPath: mistral-executor.sh
               readOnly: true
-{{- include "helm-toolkit.snippets.memcache_secret_key_mount" (tuple . "mistral") | nindent 12 }}
-{{- include "helm-toolkit.snippets.identity_dropin_mount" (tuple . (include "mistral.identity_dropin_entries" . | fromJsonArray) "mistral") | nindent 12 }}
-{{- include "helm-toolkit.snippets.db_dropin_mount" (tuple . (include "mistral.db_dropin_entries" . | fromJsonArray) "mistral") | nindent 12 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_mount" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{ . | nindent 12 }}{{- end }}
             - name: mistral-etc
               mountPath: /etc/mistral/mistral.conf
               subPath: mistral.conf
+              readOnly: true
+            - name: mistral-etc-snippets
+              mountPath: /etc/mistral/mistral.conf.d/
               readOnly: true
             {{- if .Values.conf.mistral.DEFAULT.log_config_append }}
             - name: mistral-etc
@@ -105,13 +107,17 @@ spec:
           configMap:
             name: mistral-bin
             defaultMode: 0555
-{{- include "helm-toolkit.snippets.memcache_secret_key_volume" (tuple . "mistral") | nindent 8 }}
-{{- include "helm-toolkit.snippets.identity_dropin_volume" (tuple . (include "mistral.identity_dropin_entries" . | fromJsonArray) "mistral") | nindent 8 }}
-{{- include "helm-toolkit.snippets.db_dropin_volume" (tuple . (include "mistral.db_dropin_entries" . | fromJsonArray) "mistral") | nindent 8 }}
-{{- with include "helm-toolkit.snippets.transport_dropin_volume" (tuple . (include "mistral.transport_dropin_entries" . | fromJsonArray) "mistral") }}{{ . | nindent 8 }}{{- end }}
         - name: mistral-etc
           secret:
             secretName: mistral-etc
             defaultMode: 0444
+        - name: mistral-etc-snippets
+{{- if $etcSources }}
+          projected:
+            sources:
+{{ toYaml $etcSources | indent 14 }}
+{{- else }}
+          emptyDir: {}
+{{- end }}
 {{ if $mounts_mistral_executor.volumes }}{{ toYaml $mounts_mistral_executor.volumes | indent 8 }}{{ end }}
 {{- end }}

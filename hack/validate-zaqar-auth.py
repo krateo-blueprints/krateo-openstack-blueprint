@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 try:
     import yaml
@@ -63,7 +64,7 @@ def main():
             fails.append("[DEFAULT] auth_strategy is %r, want 'keystone'" % c.get(("DEFAULT", "auth_strategy")))
         for o in ("auth_url", "www_authenticate_uri"):
             got = c.get(("keystone_authtoken", o)) or ""
-            if not got.startswith("http://keystone-api.openstack.svc.cluster.local:5000"):
+            if urlsplit(got)[:2] != ("http", "keystone-api.openstack.svc.cluster.local:5000"):
                 fails.append("[keystone_authtoken] %s is %r, want the internal Keystone" % (o, got))
         for v in ("null", "noauth", ""):
             r = helm("--set", "conf.zaqar.DEFAULT.auth_strategy=%s" % v)

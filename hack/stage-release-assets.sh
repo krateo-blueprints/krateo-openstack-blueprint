@@ -36,9 +36,22 @@ CHANNEL="${1:-}"; VERSION="${2:-}"; OUT="${3:-}"
 # diffing this script's output for 0.3.73 against the published 0.3.73 assets.
 mkdir -p "$OUT"
 shopt -s nullglob
+# Not for a component the umbrella withholds: hack/publish-charts.sh does not publish its chart.
+# The names are read by indentation: an empty or short list would publish a withheld chart without a word. A tree without the umbrella (the gates' throwaway trees) withholds nothing.
+names=""
+if [ -d blueprints/openstack ]; then
+  marked=$(grep -c '^ *withheld: ' blueprints/openstack/chart/values.yaml || true)
+  names=$(awk '/^[A-Za-z]/{c=($1=="components:")} c&&/^  - name: /{n=$3} c&&/^    withheld: /{print n}' blueprints/openstack/chart/values.yaml)
+  if [ "$(printf '%s' "$names" | grep -c . || true)" != "$marked" ]; then
+    echo "::error::blueprints/openstack/chart/values.yaml marks ${marked} component(s) withheld, and the names read are '${names}'; nothing is published" >&2
+    exit 1
+  fi
+fi
+withheld=" $(printf '%s\n' "$names" | tr '\n' ' ')"
 cds=0
 for cd in blueprints/*/compositiondefinition.yaml; do
   comp=$(basename "$(dirname "$cd")")
+  case "$withheld" in *" $comp "*) continue ;; esac
   sed "s/CHART_VERSION/${VERSION}/g" "$cd" > "$OUT/compositiondefinition-${comp}.yaml"
   cds=$((cds+1))
 done

@@ -16,7 +16,9 @@ window: its minimum over the window was above the threshold, so the queue is not
 
 ## Check, in this order
 
-1. **Its consumers:** `kubectl -n openstack exec rabbitmq-rabbitmq-0 -- rabbitmqctl list_queues -p <vhost> name messages consumers`.
+1. **Its consumers:** `kubectl -n openstack exec openstack-rabbitmq-0 -- rabbitmqctl list_queues -p <vhost> name type messages consumers`.
+   With `messaging.backend: operator` the pod is `openstack-mq-server-0`. A queue of type `stream` (`<topic>_fanout`) keeps
+   messages that every consumer has read; it is not scraped and never fires this alert.
 2. **No consumer:** find which service should consume it. A queue whose consumer was retired upstream grows forever:
    ceilometer's `event.sample` and `metering.sample` are one known case (#294).
 3. **Consumers present but slow:** the consuming service's logs and its worker count.

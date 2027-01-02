@@ -174,7 +174,7 @@ def main():
         os.makedirs(od)
         rendered = render_objects(od)
         externals = [(t, d) for t, d in rendered if d.get("kind") == "ExternalSecret"]
-        objs = [(t, d) for t, d in rendered if str(d.get("apiVersion", "")).startswith("rabbitmq.com/")]
+        objs = [(t, d) for t, d in rendered if str(d.get("apiVersion", "")).partition("/")[:2] == ("rabbitmq.com", "/")]
         by_kind = {}
         for tag, d in objs:
             by_kind.setdefault(d["kind"], []).append((tag, d))
@@ -252,7 +252,7 @@ def kubectl(kc, *args, **kw):
 
 def webhooks(kc, tmp, pins, objs, externals, by_kind):
     """Phase 2 (#405): cert-manager and both operators whole, the Secrets ESO would write, every object again with the
-    webhooks active, and three controls. Returns (admitted, secrets, controls); records failures."""
+    webhooks active, and three controls. Returns (admitted, imports_written, controls); records failures."""
     import time
     eso = _load("eso_model")
     bad = eso.self_test()
@@ -300,7 +300,7 @@ def webhooks(kc, tmp, pins, objs, externals, by_kind):
     if not imports:
         print("FAILED MEASUREMENT: no rabbitmq.com object imports a Secret, so no import Secret can be modelled")
         sys.exit(2)
-    secrets = 0
+    imports_written = 0
     for tag, es in [by_target[n] for n in sorted(imports) if n in by_target]:
         try:
             sec = eso.secret(es, NS)
@@ -313,7 +313,7 @@ def webhooks(kc, tmp, pins, objs, externals, by_kind):
         if r.returncode != 0:
             failures.append("phase 2: the modelled Secret %s could not be created: %s" % (sec["metadata"]["name"], r.stderr[-300:]))
         else:
-            secrets += 1
+            imports_written += 1
     # Both webhooks must answer before any verdict: probe with one RabbitmqCluster and one User until no answer is a
     # webhook-unreachable one (cert-manager issues the serving certs and injects the CA asynchronously).
     probes = [by_kind["RabbitmqCluster"][0][1], by_kind["User"][0][1]]
@@ -376,7 +376,7 @@ def webhooks(kc, tmp, pins, objs, externals, by_kind):
     ((rc["spec"].setdefault("override", {}).setdefault("statefulSet", {}).setdefault("spec", {})
       .setdefault("template", {}).setdefault("spec", {})))["hostNetwork"] = True
     control("RabbitmqCluster whose override sets hostNetwork", rc, "hostNetwork is not permitted")
-    return admitted, secrets, controls
+    return admitted, imports_written, controls
 
 
 main()

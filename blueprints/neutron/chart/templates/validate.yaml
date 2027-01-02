@@ -1,0 +1,73 @@
+{{/*
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+   http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/}}
+
+{{- /*
+AppArmor profiles can no longer be set per container under
+pod.mandatory_access_control, fail rather than silently dropping them.
+*/}}
+{{- $mac := .Values.pod.mandatory_access_control | default dict }}
+{{- if and $mac.type (eq $mac.type "apparmor") }}
+{{- range $podName := list
+  "neutron-bagpipe-bgp-default"
+  "neutron-bgp-dragent-default"
+  "neutron-dhcp-agent-default"
+  "neutron-ironic-agent"
+  "neutron-l2gw-agent-default"
+  "neutron-l3-agent-default"
+  "neutron-metadata-agent-default"
+  "neutron-netns-cleanup-cron-default"
+  "neutron-ovn-agent-default"
+  "neutron-ovn-db-sync"
+  "neutron-ovn-maintenance-worker"
+  "neutron-ovn-metadata-agent-default"
+  "neutron-ovn-vpn-agent-default"
+  "neutron-ovs-agent-default"
+  "neutron-periodic-worker"
+  "neutron-rpc-server"
+  "neutron-server"
+  "neutron-sriov-agent-default"
+  "neutron-test"
+}}
+{{- if index $mac $podName }}
+{{- fail "AppArmor profiles can no longer be set per container under pod.mandatory_access_control, set appArmorProfile under pod.security_context instead." }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{- /* Upstream replaced this switch by one per connection. Ignoring it would leave the connections without TLS, unsaid. */}}
+{{- if .Values.manifests.certificates }}
+{{- fail "manifests.certificates is no longer read by this chart. Set tls.oslo_db for the database and tls.oslo_messaging for RabbitMQ, both with the client certificate in the Secret secrets.tls.client.neutron, and secrets.tls.ca for the other services' addresses, and remove manifests.certificates." }}
+{{- end }}
+{{- /* Neutron 2026.2 has no such setting: uWSGI starts the API's processes. */}}
+{{- if hasKey .Values.conf.neutron.DEFAULT "api_workers" }}
+{{- fail "conf.neutron.DEFAULT.api_workers has been replaced by conf.neutron_api_uwsgi.uwsgi.processes" }}
+{{- end }}
+{{- if hasKey .Values.manifests "deployment_ironic_agent" }}
+{{- fail "manifests.deployment_ironic_agent has been renamed to manifests.statefulset_ironic_agent" }}
+{{- end }}
+
+{{- /* Krateo: a TLS switch without what it needs, or one that protects nothing, is refused with its reason. */}}
+{{- dict "envAll" . "service" "neutron" "conf" "neutron" | include "helm-toolkit.utils.require_tls_values" }}
+
+{{- /* Krateo: the test pod's user needs a password of its own. */}}
+{{- dict "envAll" . "service" "neutron" | include "helm-toolkit.utils.require_test_password" }}
+
+{{- /* Krateo: upstream's Neutron image does not contain these agents' programs, so with it their pods could not start. With an image
+       of your own in images.tags they render. The image named here is this chart's default
+       (hack/validate-chart-switches.py checks that). */}}
+{{- range $agent := list (dict "switch" "daemonset_bagpipe_bgp" "image" "neutron_bagpipe_bgp" "program" "bagpipe-bgp") (dict "switch" "daemonset_bgp_dragent" "image" "neutron_bgp_dragent" "program" "neutron-bgp-dragent") (dict "switch" "daemonset_l2gw_agent" "image" "neutron_l2gw" "program" "neutron-l2gateway-agent") }}
+{{- if and (index $.Values.manifests $agent.switch) (eq (index $.Values.images.tags $agent.image) "quay.io/airshipit/neutron:2026.2-ubuntu_resolute-20261228") }}
+{{- fail (printf "manifests.%s cannot be switched on with the chart's own image: it does not contain the program %s. Set images.tags.%s to an image of your own that contains it, or leave the switch off." $agent.switch $agent.program $agent.image) }}
+{{- end }}
+{{- end }}

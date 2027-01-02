@@ -70,6 +70,17 @@ for path in (CHART, TOOLKIT, ENABLED, PACKAGE):
 failures = []
 
 
+def snippet_in_volume(mounts, spec, snippet):
+    """the snippet comes from horizon-etc through the one read-only volume mounted at local_settings.d, and nothing is
+    mounted INTO that volume: the kubelet cannot create a mount point there, so the pod would not start"""
+    d = "/etc/openstack-dashboard/local_settings.d"
+    by_dir = {path.rstrip("/"): m for path, m in mounts.items()}
+    vol = next((v for v in spec.get("volumes", []) if v["name"] == (by_dir.get(d) or {}).get("name")), {})
+    items = [i for s in (vol.get("projected") or {}).get("sources", [])
+             if (s.get("secret") or {}).get("name") == "horizon-etc" for i in s["secret"].get("items", [])]
+    return {"key": snippet, "path": snippet} in items and not [p for p in by_dir if p.startswith(d + "/")]
+
+
 def fail(msg):
     failures.append(msg)
 
@@ -317,9 +328,8 @@ def check_enabled(docs, values, bcl, package_files):
         fail("enabled: no horizon container in the horizon Deployment")
     else:
         mounts = {m["mountPath"]: m for m in c.get("volumeMounts", [])}
-        m = mounts.get("/etc/openstack-dashboard/local_settings.d/" + SNIPPET)
-        if not m or m.get("name") != "horizon-etc" or m.get("subPath") != SNIPPET:
-            fail("enabled: the snippet is not mounted into local_settings.d")
+        if not snippet_in_volume(mounts, spec, SNIPPET):
+            fail("enabled: the snippet is not in the volume mounted at local_settings.d, or a file is mounted into it")
         for name in package_files:
             m = mounts.get("%s/%s" % (PKG_DIR, name))
             if not m or m.get("name") != "horizon-bin" or m.get("subPath") != "krateo_backchannel." + name:
@@ -334,7 +344,7 @@ def check_enabled(docs, values, bcl, package_files):
 
     sh = data.get("horizon.sh", "")
     copy = sh.find("cp %s/*.py ${SITE_PACKAGES_ROOT}/openstack_dashboard/local/krateo_backchannel/" % PKG_DIR)
-    link = sh.find("/etc/openstack-dashboard/local_settings.d/%s ${SITE_PACKAGES_ROOT}/openstack_dashboard/local/local_settings.d/%s" % (SNIPPET, SNIPPET))
+    link = sh.find("for snippet in /etc/openstack-dashboard/local_settings.d/*.py; do")
     first_manage = sh.find("/tmp/manage.py")
     if first_manage < 0:
         fail("enabled: horizon.sh never calls /tmp/manage.py, so the ordering check measured nothing")

@@ -16,9 +16,12 @@ limitations under the License.
 
 {{- if .Values.manifests.job_db_drop }}
 {{- $serviceName := "placement" -}}
-{{- $dbDropJob := dict "envAll" . "serviceName" $serviceName -}}
-{{- if .Values.manifests.certificates -}}
-{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.endpoints.oslo_db.auth.admin.secret.tls.internal -}}
+{{- $dbDropJob := dict
+  "envAll" .
+  "serviceName" $serviceName
+-}}
+{{- if .Values.tls.oslo_db -}}
+{{- $_ := set $dbDropJob "dbAdminTlsSecret" .Values.secrets.tls.client.placement -}}
 {{- end -}}
 {{- if .Values.pod.tolerations.placement.enabled -}}
 {{- $_ := set $dbDropJob "tolerationsEnabled" true -}}

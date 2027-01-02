@@ -118,6 +118,13 @@ console:
   # projectId: a project's id. With the address derived from publicEndpoints (url empty), the console opens in that project:
   # https://horizon.<baseDomain>/auth/switch/<projectId>/. Empty (the default): https://horizon.<baseDomain>. Ignored when url is set.
   projectId: ""
+  # horizonUrl: Horizon's public address, https://<host> without a path (a slash at the end is fine), for example where
+  # console.url is a sign-in address on another host. The published descriptor's logout address is then
+  # <horizonUrl>/auth/backchannel-logout/, unless blueprintContract.sso.logout.backchannelLogoutUrl is set. It wins over
+  # publicEndpoints. Only where the sign-out receiver answers: with
+  # componentValues.horizon.conf.horizon.backchannel_logout.enabled off no logout address is published, and so no
+  # descriptor. Only the platform may set it (README, "Fields that only the platform may set"). Empty (the default): not set.
+  horizonUrl: ""
   # requiresAcr: the sign-in level set for this console, shown as status.urlRequiresAcr. Information for a
   # portal; it enforces nothing. Empty (the default): no such field.
   requiresAcr: ""
@@ -195,6 +202,9 @@ publicEndpoints:
   enabled: false
   # Every public hostname is <service>.<baseDomain>, e.g. keystone.cloud.example.com. Required when enabled.
   baseDomain: ""
+  # Ironic has addresses that work without signing in, because servers use them while they start. With ironic selected,
+  # ironic.<baseDomain> is refused until this is true. Only the platform may set it (privilegedFields).
+  ironicWithoutSignIn: false
   # The GatewayClass of the Gateway API implementation that serves the Gateway. agentgateway is what Krateo's
   # features.ingress installs.
   gatewayClassName: agentgateway
@@ -310,15 +320,20 @@ ha:
 
 # messaging.backend (#309 H2b): chart (this repo's rabbitmq chart, a StatefulSet; the default) or operator (a
 # RabbitmqCluster named haTopology.messagingOperator.name, run by the RabbitMQ cluster-operator from
-# krateo-blueprints/rabbitmq-operator-blueprint). operator is for fresh installs: the rabbitmq chart refuses it while
-# its chart-mode StatefulSet exists (the migration is H2c), and refuses it on a cluster that does not serve
-# rabbitmqclusters.rabbitmq.com. With operator, every component that lists RabbitMQ hosts lists the cluster's pods
-# (<name>-server-N.<name>-nodes), and every component that builds a transport URL gets quorum queues
-# (haTopology.messagingQuorumConf): RabbitMQ 4.x refuses the transient non-exclusive queues oslo.messaging otherwise
-# declares, and the policies its rabbit-init imports lose their ha-* keys, which 4.x refuses. Merged UNDER
-# componentValues, except where a refusal says otherwise.
+# krateo-blueprints/rabbitmq-operator-blueprint). operator is for fresh installs: it is refused while the chart-mode
+# StatefulSet exists (the migration is H2c), and on a cluster that does not serve rabbitmqclusters.rabbitmq.com.
+# Both run RabbitMQ 4.x, so with both every component that lists RabbitMQ hosts lists the cluster's pods, and every
+# component that builds a transport URL gets quorum queues (haTopology.messagingQuorumConf): RabbitMQ 4.x refuses the
+# transient non-exclusive queues oslo.messaging otherwise declares, and the policies its rabbit-init imports lose their
+# ha-* keys, which 4.x refuses. Merged UNDER componentValues, except where a refusal says otherwise.
+#
+# messaging.replaceBroker (#618): needed once, on an install that still runs RabbitMQ 3.10 (releases up to 0.3.89). 3.10
+# cannot be updated to 4.x in place: true agrees that a new, empty 4.x broker takes its place. The requests under way
+# between services at that moment are lost; the old broker's volume stays, so the previous release can be set again.
+# Without it the update is refused and changes nothing. No effect on a new install, or once the old broker is gone.
 messaging:
   backend: chart
+  replaceBroker: false
 
 # monitoring (issue #312): the openstack-monitoring component, metrics and alerts for the Krateo observability stack
 # (README "Monitoring"). An OpenTelemetry collector scrapes openstack-exporter, a standalone mysqld-exporter and RabbitMQ's
@@ -526,10 +541,6 @@ credentials:
       secret: openstack-credential-identity-user-blazar-service-user
       key: password
       path: endpoints.identity.auth.service.passwordFrom
-    - id: identity-user-ceilometer-test
-      secret: openstack-credential-identity-user-ceilometer-test
-      key: password
-      path: endpoints.identity.auth.test.passwordFrom
     - id: identity-user-cinder
       secret: openstack-credential-identity-user-cinder
       key: password
@@ -546,10 +557,13 @@ credentials:
       secret: openstack-credential-identity-user-cinder-service-user
       key: password
       path: endpoints.identity.auth.service.passwordFrom
+    # Retired in 0.4.0: the designate chart has no test pod, so nothing used this user. Kept, never removed: earlier
+    # installs hold this root. No component may list a retired item.
     - id: identity-user-designate-test
       secret: openstack-credential-identity-user-designate-test
       key: password
       path: endpoints.identity.auth.test.passwordFrom
+      retired: true
     - id: identity-user-glance-test
       secret: openstack-credential-identity-user-glance-test
       key: password
@@ -648,6 +662,12 @@ credentials:
       secret: openstack-credential-identity-user-ceilometer
       key: password
       path: endpoints.identity.auth.ceilometer.passwordFrom
+    # Retired: ceilometer's chart has no test user any more. Kept, never removed: installs of 0.3.x hold this root.
+    - id: identity-user-ceilometer-test
+      secret: openstack-credential-identity-user-ceilometer-test
+      key: password
+      path: endpoints.identity.auth.test.passwordFrom
+      retired: true
     - id: identity-user-cinder-swift
       secret: openstack-credential-identity-user-cinder-swift
       key: password
@@ -743,15 +763,27 @@ credentials:
       secret: openstack-credential-zaqar-signed-url-secret-key
       key: password
       path: endpoints.messaging.auth.signed_url_secret_keyFrom
-    # barbican's simple_crypto key-encryption key (#319): wraps every secret barbican stores. 2026.1 has no default for
+    # barbican's simple_crypto key-encryption key (#319): wraps every secret barbican stores. There is no default for
     # it, so without one POST /v1/secrets answers 500. A 32 character alphanumeric password; the barbican chart delivers
     # its base64, which is a valid Fernet key (the urlsafe base64 of exactly 32 bytes), as a drop-in read only by
-    # barbican-api and barbican-db-sync. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing or
+    # barbican-api and barbican's own jobs. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing or
     # deleting this root makes every stored secret unreadable. Selected with barbican.
     - id: barbican-simple-crypto-kek
       secret: openstack-credential-barbican-simple-crypto-kek
       key: password
       path: endpoints.key_manager.auth.simple_crypto_kekFrom
+    # swift's hash path prefix and suffix (0.4.0): they decide where every account, container and object is stored, and the
+    # chart published a placeholder for each. NEVER rotated: only rotate.oslo-messaging-<service> ids exist, and replacing
+    # or deleting one of these roots makes everything stored before answer 404. Kept when the install is removed, like
+    # every root; the data stays on the nodes' devices. Selected with swift.
+    - id: swift-hash-path-prefix
+      secret: openstack-credential-swift-hash-path-prefix
+      key: password
+      path: endpoints.object_store.auth.hash_path_prefixFrom
+    - id: swift-hash-path-suffix
+      secret: openstack-credential-swift-hash-path-suffix
+      key: password
+      path: endpoints.object_store.auth.hash_path_suffixFrom
     # manila's service-instance SSH key (0.3.67, #228), replacing [generic] service_instance_password (published:
     # manila). A key pair, not a password: the stock manila-service-image has user manila with password manila
     # built in, so a generated password would lock manila out of its own share servers, while a key reaches a
@@ -870,7 +902,7 @@ credentials:
       key: password
       path: endpoints.oslo_db.auth.nova.passwordFrom
       extraPaths:
-        - endpoints.oslo_db_api.auth.nova.passwordFrom
+        - endpoints.oslo_db_cell1.auth.nova.passwordFrom
         - endpoints.oslo_db_cell0.auth.nova.passwordFrom
     # octavia's taskflow persistence database logs in as the same MariaDB account ('octavia'@'%'): one root.
     - id: oslo-db-octavia
@@ -1278,7 +1310,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-designate
-      - identity-user-designate-test
       - identity-user-designate
       - oslo-db-designate
       - oslo-messaging-designate
@@ -1319,6 +1350,10 @@ components:
 
   - name: magnum
     kind: Magnum
+    ## Not orderable: no profile selects it, an `enabled` that lists it is refused with this text (osh.selected), and a
+    ## release does not publish its chart (hack/publish-charts.sh). Its chart and its wiring here stay and are checked.
+    ## Remove this line once Magnum has created a cluster in a test.
+    withheld: "Magnum is not part of this release: the OpenStack 2026.2 image has no cluster driver, so it cannot create a cluster. It returns once it has created one in a test"
     rabbitmqVhost: magnum
     credentials:
       - identity-admin
@@ -1334,8 +1369,8 @@ components:
       - rabbitmq
       - mariadb
       # magnum-api and magnum-conductor both wait on the heat-api and barbican-api Services
-      # in their own rendered entrypoints -- magnum drives cluster creation through heat and
-      # stores certificates in barbican. Found by
+      # in their own rendered entrypoints. Magnum stores certificates in barbican. Since 2026.2 it makes no
+      # cluster through heat, and has no cluster driver built in (docs/api.md); the wait is upstream's. Found by
       # hack/validate-component-config-closure.py.
       - heat
       - barbican
@@ -1393,7 +1428,6 @@ components:
     credentials:
       - identity-admin
       - oslo-messaging-admin
-      - identity-user-ceilometer-test
       - identity-user-ceilometer
       - oslo-messaging-ceilometer
     deps:
@@ -1430,7 +1464,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-cloudkitty
-      - identity-user-test
       - identity-user-cloudkitty
       - oslo-db-cloudkitty
       - oslo-messaging-cloudkitty
@@ -1438,6 +1471,9 @@ components:
       - keystone
       - rabbitmq
       - mariadb
+      # cloudkitty rates what gnocchi holds (collect.collector and fetcher.backend), and its processor waits for the
+      # gnocchi-api Service. Without this an order of cloudkitty alone had nothing to rate.
+      - gnocchi
     tier: compute
   - name: masakari
     kind: Masakari
@@ -1447,7 +1483,6 @@ components:
       - oslo-db-admin
       - oslo-messaging-admin
       - memcache-masakari
-      - identity-user-neutron-test
       - identity-user-masakari
       - oslo-db-masakari
       - oslo-messaging-masakari
@@ -1455,6 +1490,8 @@ components:
       - keystone
       - rabbitmq
       - mariadb
+      # masakari asks nova for a host before it takes it into a segment, and moves the machines through nova.
+      - nova
     tier: compute
   - name: trove
     kind: Trove
@@ -1491,6 +1528,9 @@ components:
       - keystone
       - rabbitmq
       - mariadb
+      # Every audit starts from watcher's model of the hypervisors and machines, which it reads from nova. Without nova
+      # each audit ends as FAILED (ClusterStateNotDefined), the dummy strategy's too.
+      - nova
     tier: compute
   - name: tacker
     kind: Tacker
@@ -1536,6 +1576,9 @@ components:
     tier: compute
   - name: blazar
     kind: Blazar
+    ## Not orderable, like magnum below. Remove this line once a Nova image with blazar-nova's filter is in use and an
+    ## enforced reservation has passed a live test.
+    withheld: "Blazar is not part of this release: its reservations are not enforced with the Nova image in use, and the end of a host reservation deletes every server on the reserved host, whoever owns it. It returns once an enforced reservation has passed a test"
     rabbitmqVhost: blazar
     credentials:
       - identity-admin
@@ -1549,6 +1592,8 @@ components:
       - oslo-messaging-blazar
     deps:
       - keystone
+      # Host reservation is reservation of Nova compute hosts, and the chart's bootstrap creates a Nova aggregate.
+      - nova
       - rabbitmq
       - mariadb
     tier: compute
@@ -1631,6 +1676,8 @@ components:
     credentials:
       - identity-admin
       - memcache-swift
+      - swift-hash-path-prefix
+      - swift-hash-path-suffix
       - identity-user-swift
     deps:
       - keystone
@@ -1668,14 +1715,16 @@ components:
 #   messaging: the components whose charts hold endpoints.oslo_messaging.statefulset, from which their transport URLs
 #     list one RabbitMQ host per server replica (helm-toolkit authenticated_transport_endpoint_uri_lookup),
 #     and the replica count has ONE source: componentValues.rabbitmq.pod.replicas.server (the server's own value,
-#     default 1). Above 1 the umbrella passes {name: messagingStatefulset, replicas: N} to each of these; at 1 it passes
-#     nothing, because every chart's own default already lists the one host. A component whose componentValues set a
-#     different count is refused: a transport URL that lists fewer hosts than the cluster has leaves the missing nodes'
-#     loss unrecoverable for that client.
-#   messagingByService: the components whose charts build a transport URL from the Service name instead (watcher, through
-#     helm-toolkit authenticated_endpoint_uri_lookup). The rabbitmq Service is headless, so its DNS name answers every
-#     ready node; these need nothing passed.
-#   messagingStatefulset: the rabbitmq chart's StatefulSet name (global.subchart_release_name, so not the release name).
+#     default 1). The umbrella passes the hosts to each of these whenever the rabbitmq component is selected. A
+#     component whose componentValues name another StatefulSet or count is refused: a transport URL that lists fewer
+#     hosts than the cluster has leaves the missing nodes' loss unrecoverable for that client.
+#   messagingByService: the components whose charts build a transport URL from the Service name instead (through
+#     helm-toolkit authenticated_endpoint_uri_lookup; none since OpenStack 2026.2). The rabbitmq Service is headless, so its DNS name answers every
+#     ready node. messagingScrape: those that read RabbitMQ's metrics through that name.
+#   messagingStatefulset, messagingService: the rabbitmq chart's StatefulSet (broker.name) and Service
+#     (endpoints.oslo_messaging.hosts.default).
+#   messagingLegacyStatefulset: the StatefulSet of the RabbitMQ 3.10 broker that releases before #618 ran. 4.x has names of
+#     its own, so no client of one release can reach the other's broker while an update is under way.
 #   cache: the components whose charts build a memcache server list (helm-toolkit host_and_port_endpoint_uri_lookup of
 #     oslo_cache). With ha.enabled each gets endpoints.oslo_cache {hosts.default: cacheDiscovery, statefulset: {name:
 #     cacheStatefulset, replicas: N}}, so the list names every memcached pod through the headless Service.
@@ -1684,13 +1733,15 @@ haTopology:
   nodeLabel:
     key: openstack-control-plane
     value: enabled
-  messagingStatefulset: rabbitmq-rabbitmq
+  messagingStatefulset: openstack-rabbitmq
+  messagingService: openstack-rabbitmq
+  messagingLegacyStatefulset: rabbitmq-rabbitmq
   # messagingOperator.name: the RabbitmqCluster with messaging.backend operator. Its pods are <name>-server-N behind the
   # headless Service <name>-nodes; the rabbitmq chart's operator.name defaults to the same and the umbrella passes it.
   messagingOperator:
     name: openstack-mq
   # messagingQuorum: the components whose charts build a transport URL (from endpoints.oslo_messaging.statefulset or
-  # from the Service name); with messaging.backend operator each gets endpoints.oslo_messaging.quorum_queues (its
+  # from the Service name); each gets endpoints.oslo_messaging.quorum_queues (its
   # rabbit-init drops ha-* policy keys) and conf.<component>.oslo_messaging_rabbit = messagingQuorumConf. Measured from
   # the charts by hack/validate-messaging-operator.py.
   messagingQuorum:
@@ -1751,8 +1802,10 @@ haTopology:
     - placement
     - tacker
     - trove
-  messagingByService:
     - watcher
+  messagingByService: []
+  messagingScrape:
+    - openstack-monitoring
   cacheStatefulset: memcached-ha
   cacheDiscovery: memcached-discovery
   cacheReplicas: 3
@@ -2060,174 +2113,64 @@ publicEndpointRoutes:
 #   dashboard: Horizon's Service becomes ClusterIP and its Django settings Secure.
 publicEndpointComponents:
   aodh:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: aodh
   barbican:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: barbican
   blazar:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: blazar
-  ceilometer:
-    ingressManifests:
-      - service_ingress_api
   cinder:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: cinder
   cloudkitty:
-    ingressManifests:
-      - ingress_api
     proxyHeaders: cloudkitty
   cyborg:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: cyborg
   designate:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: designate
   freezer:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: freezer
   glance:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: glance
     referencedEndpoints:
       - dashboard
   gnocchi:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: gnocchi
   heat:
-    ingressManifests:
-      - ingress_api
-      - ingress_cfn
-      - secret_ingress_tls
-      - service_ingress_api
-      - service_ingress_cfn
     proxyHeaders: heat
   horizon:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress
     dashboard: true
   ironic:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: ironic
     referencedEndpoints:
       - object_store
   keystone:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: keystone
   magnum:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: magnum
   manila:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: manila
   masakari:
     proxyHeaders: masakari
   mistral:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: mistral
   neutron:
-    ingressManifests:
-      - ingress_server
-      - secret_ingress_tls
-      - service_ingress_server
     proxyHeaders: neutron
   nova:
-    ingressManifests:
-      - ingress_metadata
-      - ingress_novncproxy
-      - ingress_osapi
-      - ingress_serialproxy
-      - ingress_spiceproxy
-      - secret_ingress_tls
-      - service_ingress_metadata
-      - service_ingress_novncproxy
-      - service_ingress_osapi
-      - service_ingress_serialproxy
-      - service_ingress_spiceproxy
     proxyHeaders: nova
   octavia:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: octavia
   placement:
-    ingressManifests:
-      - ingress
-      - secret_ingress_tls
-      - service_ingress
     proxyHeaders: placement
   rabbitmq:
     ingressManifests:
       - ingress_management
       - service_ingress_management
-  skyline:
-    ingressManifests:
-      - ingress
-      - service_ingress
-  swift:
-    ingressManifests:
-      - ingress_proxy
-      - service_ingress_proxy
   tacker:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: tacker
   trove:
-    ingressManifests:
-      - ingress_api
-      - secret_ingress_tls
-      - service_ingress_api
     proxyHeaders: trove
   watcher:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: watcher
   zaqar:
-    ingressManifests:
-      - ingress_api
-      - service_ingress_api
     proxyHeaders: zaqar
 
 # dependencyRelaxations: the dependency edges whose creation gate is EXISTENCE instead of
@@ -2388,8 +2331,9 @@ nodeLabelPreconditions:
 # `sso` addresses under *.example.com are placeholders, here only because contract v2 requires the
 # keys; they are never published. The descriptor replaces them with this installation's own
 # (the deep link: console.url when it is set, otherwise, with publicEndpoints on and Horizon
-# selected, https://horizon.<baseDomain>; the logout address: the latter only). Without an address
-# for both, no descriptor is published at all. An address set here to anything else is published as it is.
+# selected, https://horizon.<baseDomain>; the logout address: console.horizonUrl, otherwise the
+# latter, and either only while Horizon's sign-out receiver is on). Without an address
+# for both, no descriptor is published at all, and the ConfigMap <release>-descriptor-not-published says why. An address set here to anything else is published as it is.
 # Set `blueprint.owner` and `identity.keycloak.client.realmRef` to names that exist where you
 # install.
 #
@@ -2593,10 +2537,10 @@ blueprintContract:
           (!((has(object.spec.profile) && object.spec.profile == 'full') ||
           (has(object.spec.enabled) && object.spec.enabled != null && size(object.spec.enabled) > 0 ?
           !object.spec.enabled.all(c, c in [
-          'aodh', 'barbican', 'blazar', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
-          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb', 'masakari',
+          'aodh', 'barbican', 'ceilometer', 'cinder', 'cloudkitty', 'designate', 'freezer', 'glance',
+          'gnocchi', 'heat', 'horizon', 'ironic', 'keystone', 'libvirt', 'magnum', 'mariadb',
           'memcached', 'mistral', 'neutron', 'openvswitch', 'placement', 'powerdns',
-          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'watcher', 'zaqar']) :
+          'rabbitmq', 'redis', 'skyline', 'swift', 'tacker', 'zaqar']) :
           has(object.spec.profile) && object.spec.profile != 'identity')) ||
           (has(object.metadata.annotations) &&
           'openstack.krateo.io/compute-approved' in object.metadata.annotations) ||

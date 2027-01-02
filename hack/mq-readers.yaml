@@ -92,6 +92,8 @@ charts:
     readers:
       - ironic-api
       - ironic-conductor
+      # 2026.2, ironic/command/novncproxy.py: with [DEFAULT] use_rpc_for_database it reads the node from the conductor over RPC
+      - ironic-novncproxy
   keystone:
     readers:
       - keystone-api
@@ -116,6 +118,7 @@ charts:
       - mistral-engine
       - mistral-event-engine
       - mistral-executor
+      - mistral-periodic
   neutron:
     readers:
       - neutron-bgp-dragent
@@ -124,8 +127,10 @@ charts:
       - neutron-l2gw-agent
       - neutron-l3-agent
       - neutron-metadata-agent
+      - neutron-ovn-maintenance-worker
       - neutron-ovn-vpn-agent
       - neutron-ovs-agent
+      - neutron-periodic-worker
       - neutron-rpc-server
       - neutron-server
       - neutron-sriov-agent

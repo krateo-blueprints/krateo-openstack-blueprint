@@ -181,6 +181,15 @@ def cases(label_default="Open the console"):
     ]
 
 
+def example_address(expr):
+    """True when a name in `expr` is, or is under, example.com or example.org (whole labels)."""
+    for name in re.findall(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", expr):
+        labels = name.lower().split(".")
+        if any(labels[i:i + 2] in (["example", "com"], ["example", "org"]) for i in range(len(labels))):
+            return True
+    return False
+
+
 def check(exprs, problems):
     n = 0
     for name, d, want_url, want_label in cases():
@@ -195,7 +204,7 @@ def check(exprs, problems):
         n += 1
         if re.search(r"\bempty\b", e):
             problems.append("%s expression uses `empty`" % path)
-        if "example.com" in e or "example.org" in e:
+        if example_address(e):
             problems.append("%s expression carries an example address" % path)
     return n
 
@@ -206,10 +215,10 @@ def static(problems, pid_pattern=None):
     schema = json.load(open(os.path.join(CHART, "values.schema.json")))
     c = values.get("console")
     n += 1
-    if c != {"url": "", "label": "Open the console", "projectId": "", "requiresAcr": ""}:
-        problems.append("values.yaml console default is %r, want url, projectId and requiresAcr empty and label 'Open the console'" % c)
+    if c != {"url": "", "label": "Open the console", "projectId": "", "horizonUrl": "", "requiresAcr": ""}:
+        problems.append("values.yaml console default is %r, want url, projectId, horizonUrl and requiresAcr empty and label 'Open the console'" % c)
     sc = schema["properties"].get("console", {}).get("properties", {})
-    if sc.get("url", {}).get("default") != "" or sc.get("label", {}).get("default") != "Open the console":
+    if sc.get("url", {}).get("default") != "" or sc.get("horizonUrl", {}).get("default") != "" or sc.get("label", {}).get("default") != "Open the console":
         problems.append("the schema's console defaults differ from values.yaml")
     pat = re.compile(sc.get("url", {}).get("pattern", "(?!)"))
     for url, ok in (("", True), ("https://a.b/c?d=e#f", True), ("https://a.b:8443", True), ("http://a.b", False), ("https://a b", False),

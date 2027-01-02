@@ -10,12 +10,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Default values for trove.
-# This is a YAML-formatted file.
-# Declare name/value pairs to be passed into your templates.
-# name: value
-
----
 labels:
   api:
     node_selector_key: openstack-control-plane
@@ -35,28 +29,29 @@ labels:
 
 release_group: null
 
+# Applied with manifests.network_policy. As delivered, everything is allowed: narrow it here.
+network_policy:
+  trove:
+    ingress:
+    - {}
+    egress:
+    - {}
+
 images:
   tags:
-    test: docker.io/xrally/xrally-openstack:2.0.0
-    db_init: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    trove_db_sync: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
-    ks_user: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    ks_endpoints: quay.io/airshipit/heat:2026.1-ubuntu_noble-20261228
-    trove_api: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261228
-    trove_conductor: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261228
-    trove_taskmanager: quay.io/airshipit/trove:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
+    db_init: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    trove_db_sync: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
+    ks_user: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    ks_endpoints: quay.io/airshipit/heat:2026.2-ubuntu_resolute-20261228
+    trove_api: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
+    trove_conductor: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
+    trove_taskmanager: quay.io/airshipit/trove:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
+    scripted_test: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
   pull_policy: "IfNotPresent"
-  local_registry:
-    active: false
-    exclude:
-      - dep_check
-      - image_repo_sync
-
 pod:
   probes:
     conductor:
@@ -129,9 +124,6 @@ pod:
     trove:
       enabled: false
       tolerations:
-      - key: node-role.kubernetes.io/master
-        operator: Exists
-        effect: NoSchedule
       - key: node-role.kubernetes.io/control-plane
         operator: Exists
         effect: NoSchedule
@@ -139,27 +131,27 @@ pod:
     trove_api:
       init_container: null
       trove_api:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     trove_conductor:
       init_container: null
       trove_conductor:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     trove_taskmanager:
       init_container: null
       trove_taskmanager:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     trove_tests:
       init_container: null
       trove_tests:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
     trove_db_sync:
       trove_db_sync:
-        volumeMounts:
-        volumes:
+        volumeMounts: null
+        volumes: null
   replicas:
     api: 2
     conductor: 1
@@ -267,12 +259,6 @@ pod:
           cpu: 100m
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          memory: 128Mi
-          cpu: 100m
-        limits:
-          memory: 1024Mi
     kubernetes_entrypoint:
       requests:
         cpu: 10m
@@ -280,16 +266,13 @@ pod:
       limits:
         memory: 128Mi
 
+  etcSources:
+    trove_api: []
+    trove_conductor: []
+    trove_db_sync: []
+    trove_taskmanager: []
 network:
   api:
-    ingress:
-      public: true
-      classes:
-        namespace: "ingress-openstack"
-        cluster: "ingress-cluster"
-      annotations:
-        nginx.ingress.kubernetes.io/rewrite-target: /
-        haproxy.org/path-rewrite: /
     external_policy_local: false
     node_port:
       enabled: false
@@ -381,25 +364,25 @@ conf:
   logging:
     loggers:
       keys:
-        - root
-        - trove
+      - root
+      - trove
     handlers:
       keys:
-        - stdout
-        - stderr
-        - "null"
+      - stdout
+      - stderr
+      - "null"
     formatters:
       keys:
-        - context
-        - default
+      - context
+      - default
     logger_root:
       level: DEBUG
       handlers:
-        - stdout
+      - stdout
     logger_trove:
       level: DEBUG
       handlers:
-        - stdout
+      - stdout
       qualname: trove
       propagate: 0
     logger_amqp:
@@ -440,118 +423,83 @@ conf:
     formatter_default:
       format: "%(message)s"
       datefmt: "%Y-%m-%d %H:%M:%S"
-  rally_tests:
-    run_tempest: false
-    tests:
-      TroveInstances.create_and_delete_instance:
-        - runner:
-            type: constant
-            times: 1
-            concurrency: 1
-          context:
-            users:
-              tenants: 1
-              users_per_tenant: 1
-          args:
-            flavor_name: "m1.tiny"
-            volume_size: 1
-            databases:
-              - name: "testdb"
-            users:
-              - name: "testuser"
-                password: "testpass"
-                databases:
-                  - "testdb"
-
 dependencies:
-  dynamic:
-    common:
-      local_image_registry:
-        jobs:
-          - trove-image-repo-sync
-        services:
-          - endpoint: node
-            service: local_image_registry
   static:
     api:
       jobs:
-        - trove-db-sync
-        - trove-ks-user
-        - trove-ks-endpoints
-        - trove-rabbit-init
+      - trove-db-sync
+      - trove-ks-user
+      - trove-ks-endpoints
+      - trove-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
     conductor:
       jobs:
-        - trove-db-sync
-        - trove-ks-user
-        - trove-rabbit-init
+      - trove-db-sync
+      - trove-ks-user
+      - trove-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
     taskmanager:
       jobs:
-        - trove-db-sync
-        - trove-ks-user
-        - trove-rabbit-init
+      - trove-db-sync
+      - trove-ks-user
+      - trove-rabbit-init
       services:
-        - endpoint: internal
-          service: oslo_db
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: oslo_messaging
+      - endpoint: internal
+        service: oslo_db
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: oslo_messaging
     db_drop:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_init:
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     db_sync:
       jobs:
-        - trove-db-init
+      - trove-db-init
       services:
-        - endpoint: internal
-          service: oslo_db
+      - endpoint: internal
+        service: oslo_db
     ks_user:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_service:
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     ks_endpoints:
       jobs:
-        - trove-ks-service
+      - trove-ks-service
       services:
-        - endpoint: internal
-          service: identity
+      - endpoint: internal
+        service: identity
     rabbit_init:
       services:
-        - endpoint: internal
-          service: oslo_messaging
-    image_repo_sync:
-      services:
-        - endpoint: internal
-          service: local_image_registry
+      - endpoint: internal
+        service: oslo_messaging
     tests:
       services:
-        - endpoint: internal
-          service: identity
-        - endpoint: internal
-          service: database
+      - endpoint: internal
+        service: identity
+      - endpoint: internal
+        service: database
 
 # Names of secrets used by bootstrap and environmental checks
 secrets:
@@ -560,7 +508,6 @@ secrets:
     trove: trove-keystone-user
   oslo_db:
     admin: trove-db-admin
-    trove: trove-db-user
   oslo_messaging:
     admin: trove-rabbitmq-admin
     trove: trove-rabbitmq-user
@@ -569,6 +516,8 @@ secrets:
       api:
         public: trove-tls-public
         internal: trove-tls-api
+    client:
+      trove: trove-client
   oci_image_registry:
     trove: trove-oci-image-registry-key
 
@@ -582,18 +531,6 @@ identity:
 # required by this chart
 endpoints:
   cluster_domain_suffix: cluster.local
-  local_image_registry:
-    name: docker-registry
-    namespace: docker-registry
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    host_fqdn_override:
-      default: null
-    port:
-      registry:
-        node: 5000
   oci_image_registry:
     name: oci-image-registry
     namespace: oci-image-registry
@@ -699,9 +636,6 @@ endpoints:
       admin:
         username: root
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
       trove:
         username: trove
         password: password
@@ -719,9 +653,6 @@ endpoints:
       admin:
         username: rabbitmq
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
       trove:
         username: trove
         password: password
@@ -849,28 +780,21 @@ manifests:
   deployment_api: true
   deployment_conductor: true
   deployment_taskmanager: true
-  ingress_api: false
-  job_bootstrap: false
   job_db_init: true
   job_db_sync: true
   job_db_drop: false
-  job_image_repo_sync: false
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
   job_rabbit_init: true
   network_policy: false
   pdb_api: true
-  pod_rally_test: false
   secret_db: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_rabbitmq: true
   secret_registry: true
   service_api: true
-  service_ingress_api: false
-# -- Array of extra K8s manifests to deploy
-## Note: Supports use of custom Helm templates
+  pod_test: false
 extraObjects: []
   # - apiVersion: secrets-store.csi.x-k8s.io/v1
   #   kind: SecretProviderClass
@@ -905,4 +829,6 @@ krateo:
   # upgrade hook too, hack/validate-rerun-hooks.py). It is the documented way to re-run hooks that were never run
   # (Ready=False/HooksMayNotHaveRun, README).
   rerunHooksToken: ""
-...
+tls:
+  oslo_db: false
+  oslo_messaging: false

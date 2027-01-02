@@ -37,8 +37,9 @@ spec:
 {{ dict "envAll" $envAll "application" "swift" | include "helm-toolkit.snippets.kubernetes_pod_security_context" | indent 6 }}
       serviceAccountName: {{ $serviceAccountName }}
       restartPolicy: OnFailure
+      {{- /* Krateo: on the storage node. This node's address goes into the ring, so elsewhere every request got 503. */}}
       nodeSelector:
-        {{ .Values.labels.job.node_selector_key | quote }}: {{ .Values.labels.job.node_selector_value | quote }}
+        {{ .Values.labels.storage.node_selector_key | quote }}: {{ .Values.labels.storage.node_selector_value | quote }}
 {{- if .Values.pod.tolerations.swift.enabled }}
 {{ tuple $envAll "swift" | include "helm-toolkit.snippets.kubernetes_tolerations" | indent 6 }}
 {{- end }}
@@ -67,7 +68,7 @@ spec:
               readOnly: true
             - name: swift-rings-host
               mountPath: /etc/swift
-            - name: swift-etc
+            - name: swift-conf
               mountPath: /etc/swift/swift.conf
               subPath: swift.conf
               readOnly: true
@@ -82,9 +83,9 @@ spec:
           configMap:
             name: swift-bin
             defaultMode: 0555
-        - name: swift-etc
-          configMap:
-            name: swift-etc
+        - name: swift-conf
+          secret:
+            secretName: swift-conf
             defaultMode: 0444
         - name: swift-rings-host
           hostPath:

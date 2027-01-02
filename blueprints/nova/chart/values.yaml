@@ -1,3 +1,15 @@
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 bootstrap:
   enabled: true
   ks_user: admin
@@ -214,10 +226,11 @@ conf:
       handlers:
       - stdout
       level: INFO
-      qualname: os.brick
+      qualname: os_brick
       propagate: 0
     logger_root:
-      handlers: stderr
+      handlers:
+      - stdout
       level: WARNING
     logger_sqlalchemy:
       handlers: stderr
@@ -245,12 +258,18 @@ conf:
       ram_allocation_ratio: 1.0
       resume_guests_state_on_host_boot: true
       state_path: /var/lib/nova
+    # Krateo: a server console is closed when its token expires, consoleauth.token_ttl seconds (Nova's default, 600) after
+    # its address was handed out. Nova's own default leaves an open console open for ever. docs/configuration.md, "Server
+    # consoles close after 10 minutes".
+    consoleauth:
+      enforce_session_timeout: true
     api_database:
       connection: ''
       max_retries: -1
     cache:
       backend: dogpile.cache.memcached
       enabled: true
+    # Read by db-init and db-drop only, not a section of nova.
     cell0_database:
       connection: ''
       max_retries: -1
@@ -265,7 +284,6 @@ conf:
     glance:
       num_retries: 3
     ironic:
-      api_endpoint: null
       auth_url: null
     keystone_authtoken:
       auth_type: password
@@ -339,10 +357,17 @@ conf:
       module: nova.wsgi.osapi_compute:application
       procname-prefix-spaced: 'nova-api:'
       route-user-agent: '^kube-probe.* donotlog:'
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      # Requests served at the same time, so one slow request does not hold up the others and the probes. nova's APIs run on
+      # native threads. No harakiri: a request that waits for a compute node may take minutes, and a worker ended for it takes
+      # the requests beside it along. With all threads stuck the liveness probe restarts the container.
+      threads: 4
       stats-http: true
       thunder-lock: true
       worker-reload-mercy: 80
+      listen: 1024
+      need-app: true
   nova_compute_redactions:
   - database
   - api_database
@@ -353,7 +378,6 @@ conf:
       cpu_allocation_ratio: 1.0
       ram_allocation_ratio: 1.0
       reserved_host_memory_mb: 0
-      scheduler_host_manager: ironic_host_manager
   nova_metadata_uwsgi:
     uwsgi:
       add-header: 'Connection: close'
@@ -368,10 +392,17 @@ conf:
       module: nova.wsgi.metadata:application
       procname-prefix-spaced: 'nova-metadata:'
       route-user-agent: '^kube-probe.* donotlog:'
-      stats: 0.0.0.0:1717
+      # Only the container itself reads the statistics.
+      stats: 127.0.0.1:1717
+      # Requests served at the same time, so one slow request does not hold up the others and the probes. nova's APIs run on
+      # native threads. No harakiri: a request that waits for a compute node may take minutes, and a worker ended for it takes
+      # the requests beside it along. With all threads stuck the liveness probe restarts the container.
+      threads: 4
       stats-http: true
       thunder-lock: true
       worker-reload-mercy: 80
+      listen: 1024
+      need-app: true
   nova_sudoers: '# This sudoers file supports rootwrap for both Kolla and LOCI Images.
 
     Defaults !requiretty
@@ -392,6 +423,7 @@ conf:
     composite:metadata:
       /: meta
       use: egg:Paste#urlmap
+      /healthcheck: healthcheck
     composite:openstack_compute_api_v21:
       keystone: cors http_proxy_to_wsgi compute_req_id faultwrap sizelimit authtoken
         audit keystonecontext osapi_compute_app_v21
@@ -409,6 +441,7 @@ conf:
       /v2: openstack_compute_api_v21_legacy_v2_compatible
       /v2.1: openstack_compute_api_v21
       use: call:nova.api.openstack.urlmap:urlmap_factory
+      /healthcheck: healthcheck
     filter:audit:
       audit_map_file: /etc/nova/api_audit_map.conf
       paste.filter_factory: keystonemiddleware.audit:filter_factory
@@ -437,6 +470,10 @@ conf:
       pipeline: cors metaapp
     pipeline:oscomputeversions:
       pipeline: faultwrap http_proxy_to_wsgi oscomputeversionapp
+    app:healthcheck:
+      backends: disable_by_file
+      disable_by_file_path: /tmp/healthcheck_disable
+      paste.app_factory: oslo_middleware:Healthcheck.app_factory
   policy: {}
   rabbitmq:
     policies:
@@ -655,730 +692,35 @@ conf:
         sla:
           failure_rate:
             max: 0
-  rootwrap: '# Configuration for nova-rootwrap
-
+  rootwrap: |
+    # Configuration for nova-rootwrap
     # This file should be owned by (and only-writeable by) the root user
 
-
     [DEFAULT]
-
-    # List of directories to load filter definitions from (separated by '','').
-
+    # List of directories to load filter definitions from (separated by ',').
     # These directories MUST all be only writeable by root !
-
-    filters_path=/etc/nova/rootwrap.d,/usr/share/nova/rootwrap
-
+    filters_path=/etc/nova/rootwrap.d,/usr/share/nova/rootwrap,/var/lib/openstack/etc/nova/rootwrap.d
 
     # List of directories to search executables in, in case filters do not
-
-    # explicitely specify a full path (separated by '','')
-
+    # explicitely specify a full path (separated by ',')
     # If not specified, defaults to system PATH environment variable.
-
     # These directories MUST all be only writeable by root !
-
     exec_dirs=/sbin,/usr/sbin,/bin,/usr/bin,/usr/local/bin,/usr/local/sbin,/var/lib/openstack/bin,/var/lib/kolla/venv/bin
 
-
     # Enable logging to syslog
-
     # Default value is False
-
     use_syslog=False
 
-
     # Which syslog facility to use.
-
     # Valid values include auth, authpriv, syslog, local0, local1...
-
-    # Default value is ''syslog''
-
+    # Default value is 'syslog'
     syslog_log_facility=syslog
 
-
     # Which messages to log.
-
     # INFO means log all usage
-
     # ERROR means only log unsuccessful attempts
-
     syslog_log_level=ERROR
-
-    '
-  rootwrap_filters:
-    api_metadata:
-      content: '# nova-rootwrap command filters for api-metadata nodes
-
-        # This is needed on nova-api hosts running with "metadata" in enabled_apis
-
-        # or when running nova-api-metadata
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        [Filters]
-
-        # nova/network/linux_net.py: ''ip[6]tables-save'' % (cmd, ''-t'', ...
-
-        iptables-save: CommandFilter, iptables-save, root
-
-        ip6tables-save: CommandFilter, ip6tables-save, root
-
-
-        # nova/network/linux_net.py: ''ip[6]tables-restore'' % (cmd,)
-
-        iptables-restore: CommandFilter, iptables-restore, root
-
-        ip6tables-restore: CommandFilter, ip6tables-restore, root
-
-        '
-      pods:
-      - metadata
-    compute:
-      content: '# nova-rootwrap command filters for compute nodes
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        [Filters]
-
-        # nova/virt/disk/mount/api.py: ''kpartx'', ''-a'', device
-
-        # nova/virt/disk/mount/api.py: ''kpartx'', ''-d'', device
-
-        kpartx: CommandFilter, kpartx, root
-
-
-        # nova/virt/xenapi/vm_utils.py: tune2fs, -O ^has_journal, part_path
-
-        # nova/virt/xenapi/vm_utils.py: tune2fs, -j, partition_path
-
-        tune2fs: CommandFilter, tune2fs, root
-
-
-        # nova/virt/disk/mount/api.py: ''mount'', mapped_device
-
-        # nova/virt/disk/api.py: ''mount'', ''-o'', ''bind'', src, target
-
-        # nova/virt/xenapi/vm_utils.py: ''mount'', ''-t'', ''ext2,ext3,ext4,reiserfs''..
-
-        # nova/virt/configdrive.py: ''mount'', device, mountdir
-
-        # nova/virt/libvirt/volume.py: ''mount'', ''-t'', ''sofs'' ...
-
-        mount: CommandFilter, mount, root
-
-
-        # nova/virt/disk/mount/api.py: ''umount'', mapped_device
-
-        # nova/virt/disk/api.py: ''umount'' target
-
-        # nova/virt/xenapi/vm_utils.py: ''umount'', dev_path
-
-        # nova/virt/configdrive.py: ''umount'', mountdir
-
-        umount: CommandFilter, umount, root
-
-
-        # nova/virt/disk/mount/nbd.py: ''qemu-nbd'', ''-c'', device, image
-
-        # nova/virt/disk/mount/nbd.py: ''qemu-nbd'', ''-d'', device
-
-        qemu-nbd: CommandFilter, qemu-nbd, root
-
-
-        # nova/virt/disk/mount/loop.py: ''losetup'', ''--find'', ''--show'', image
-
-        # nova/virt/disk/mount/loop.py: ''losetup'', ''--detach'', device
-
-        losetup: CommandFilter, losetup, root
-
-
-        # nova/virt/disk/vfs/localfs.py: ''blkid'', ''-o'', ''value'', ''-s'', ''TYPE'',
-        device
-
-        blkid: CommandFilter, blkid, root
-
-
-        # nova/virt/libvirt/utils.py: ''blockdev'', ''--getsize64'', path
-
-        # nova/virt/disk/mount/nbd.py: ''blockdev'', ''--flushbufs'', device
-
-        blockdev: RegExpFilter, blockdev, root, blockdev, (--getsize64|--flushbufs),
-        /dev/.*
-
-
-        # nova/virt/disk/vfs/localfs.py: ''tee'', canonpath
-
-        tee: CommandFilter, tee, root
-
-
-        # nova/virt/disk/vfs/localfs.py: ''mkdir'', canonpath
-
-        mkdir: CommandFilter, mkdir, root
-
-
-        # nova/virt/disk/vfs/localfs.py: ''chown''
-
-        # nova/virt/libvirt/connection.py: ''chown'', os.getuid( console_log
-
-        # nova/virt/libvirt/connection.py: ''chown'', os.getuid( console_log
-
-        # nova/virt/libvirt/connection.py: ''chown'', ''root'', basepath(''disk'')
-
-        chown: CommandFilter, chown, root
-
-
-        # nova/virt/disk/vfs/localfs.py: ''chmod''
-
-        chmod: CommandFilter, chmod, root
-
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''tuntap'', ''add'', dev, ''mode'', ''tap''
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''link'', ''set'', dev, ''up''
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''link'', ''delete'', dev
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', str(floating_ip)+''/32''i..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del'', str(floating_ip)+''/32''..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', ''169.254.169.254/32'',..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''show'', ''dev'', dev, ''scope'',..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del/add'', ip_params, dev)
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del'', params, fields[-1]
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', params, bridge
-
-        # nova/network/linux_net.py: ''ip'', ''-f'', ''inet6'', ''addr'', ''change'',
-        ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', ''dev'', dev, ''promisc'',..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''add'', ''link'', bridge_if
-        ...
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', interface, address,..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', interface, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', bridge, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''show'', ''dev'', interface,
-        ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', dev, address, ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', dev, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''add'', ..
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''del'', .
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''show'', ''dev'', dev
-
-        ip: CommandFilter, ip, root
-
-
-        # nova/virt/libvirt/vif.py: ''tunctl'', ''-b'', ''-t'', dev
-
-        # nova/network/linux_net.py: ''tunctl'', ''-b'', ''-t'', dev
-
-        tunctl: CommandFilter, tunctl, root
-
-
-        # nova/virt/libvirt/vif.py: ''ovs-vsctl'', ...
-
-        # nova/virt/libvirt/vif.py: ''ovs-vsctl'', ''del-port'', ...
-
-        # nova/network/linux_net.py: ''ovs-vsctl'', ....
-
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-
-        # nova/virt/libvirt/vif.py: ''vrouter-port-control'', ...
-
-        vrouter-port-control: CommandFilter, vrouter-port-control, root
-
-
-        # nova/virt/libvirt/vif.py: ''ebrctl'', ...
-
-        ebrctl: CommandFilter, ebrctl, root
-
-
-        # nova/virt/libvirt/vif.py: ''mm-ctl'', ...
-
-        mm-ctl: CommandFilter, mm-ctl, root
-
-
-        # nova/network/linux_net.py: ''ovs-ofctl'', ....
-
-        ovs-ofctl: CommandFilter, ovs-ofctl, root
-
-
-        # nova/virt/libvirt/connection.py: ''dd'', if=%s % virsh_output, ...
-
-        dd: CommandFilter, dd, root
-
-
-        # nova/virt/xenapi/volume_utils.py: ''iscsiadm'', ''-m'', ...
-
-        iscsiadm: CommandFilter, iscsiadm, root
-
-
-        # nova/virt/libvirt/volume/aoe.py: ''aoe-revalidate'', aoedev
-
-        # nova/virt/libvirt/volume/aoe.py: ''aoe-discover''
-
-        aoe-revalidate: CommandFilter, aoe-revalidate, root
-
-        aoe-discover: CommandFilter, aoe-discover, root
-
-
-        # nova/virt/xenapi/vm_utils.py: parted, --script, ...
-
-        # nova/virt/xenapi/vm_utils.py: ''parted'', ''--script'', dev_path, ..*.
-
-        parted: CommandFilter, parted, root
-
-
-        # nova/virt/xenapi/vm_utils.py: ''pygrub'', ''-qn'', dev_path
-
-        pygrub: CommandFilter, pygrub, root
-
-
-        # nova/virt/xenapi/vm_utils.py: fdisk %(dev_path)s
-
-        fdisk: CommandFilter, fdisk, root
-
-
-        # nova/virt/xenapi/vm_utils.py: e2fsck, -f, -p, partition_path
-
-        # nova/virt/disk/api.py: e2fsck, -f, -p, image
-
-        e2fsck: CommandFilter, e2fsck, root
-
-
-        # nova/virt/xenapi/vm_utils.py: resize2fs, partition_path
-
-        # nova/virt/disk/api.py: resize2fs, image
-
-        resize2fs: CommandFilter, resize2fs, root
-
-
-        # nova/network/linux_net.py: ''ip[6]tables-save'' % (cmd, ''-t'', ...
-
-        iptables-save: CommandFilter, iptables-save, root
-
-        ip6tables-save: CommandFilter, ip6tables-save, root
-
-
-        # nova/network/linux_net.py: ''ip[6]tables-restore'' % (cmd,)
-
-        iptables-restore: CommandFilter, iptables-restore, root
-
-        ip6tables-restore: CommandFilter, ip6tables-restore, root
-
-
-        # nova/network/linux_net.py: ''arping'', ''-U'', floating_ip, ''-A'', ''-I'',
-        ...
-
-        # nova/network/linux_net.py: ''arping'', ''-U'', network_ref[''dhcp_server''],..
-
-        arping: CommandFilter, arping, root
-
-
-        # nova/network/linux_net.py: ''dhcp_release'', dev, address, mac_address
-
-        dhcp_release: CommandFilter, dhcp_release, root
-
-
-        # nova/network/linux_net.py: ''kill'', ''-9'', pid
-
-        # nova/network/linux_net.py: ''kill'', ''-HUP'', pid
-
-        kill_dnsmasq: KillFilter, root, /usr/sbin/dnsmasq, -9, -HUP
-
-
-        # nova/network/linux_net.py: ''kill'', pid
-
-        kill_radvd: KillFilter, root, /usr/sbin/radvd
-
-
-        # nova/network/linux_net.py: dnsmasq call
-
-        dnsmasq: EnvFilter, env, root, CONFIG_FILE=, NETWORK_ID=, dnsmasq
-
-
-        # nova/network/linux_net.py: ''radvd'', ''-C'', ''%s'' % _ra_file(dev, ''conf''..
-
-        radvd: CommandFilter, radvd, root
-
-
-        # nova/network/linux_net.py: ''brctl'', ''addbr'', bridge
-
-        # nova/network/linux_net.py: ''brctl'', ''setfd'', bridge, 0
-
-        # nova/network/linux_net.py: ''brctl'', ''stp'', bridge, ''off''
-
-        # nova/network/linux_net.py: ''brctl'', ''addif'', bridge, interface
-
-        brctl: CommandFilter, brctl, root
-
-
-        # nova/virt/libvirt/utils.py: ''mkswap''
-
-        # nova/virt/xenapi/vm_utils.py: ''mkswap''
-
-        mkswap: CommandFilter, mkswap, root
-
-
-        # nova/virt/libvirt/utils.py: ''nova-idmapshift''
-
-        nova-idmapshift: CommandFilter, nova-idmapshift, root
-
-
-        # nova/virt/xenapi/vm_utils.py: ''mkfs''
-
-        # nova/utils.py: ''mkfs'', fs, path, label
-
-        mkfs: CommandFilter, mkfs, root
-
-
-        # nova/virt/libvirt/utils.py: ''qemu-img''
-
-        qemu-img: CommandFilter, qemu-img, root
-
-
-        # nova/virt/disk/vfs/localfs.py: ''readlink'', ''-e''
-
-        readlink: CommandFilter, readlink, root
-
-
-        # nova/virt/disk/api.py:
-
-        mkfs.ext3: CommandFilter, mkfs.ext3, root
-
-        mkfs.ext4: CommandFilter, mkfs.ext4, root
-
-        mkfs.ntfs: CommandFilter, mkfs.ntfs, root
-
-
-        # nova/virt/libvirt/connection.py:
-
-        lvremove: CommandFilter, lvremove, root
-
-
-        # nova/virt/libvirt/utils.py:
-
-        lvcreate: CommandFilter, lvcreate, root
-
-
-        # nova/virt/libvirt/utils.py:
-
-        lvs: CommandFilter, lvs, root
-
-
-        # nova/virt/libvirt/utils.py:
-
-        vgs: CommandFilter, vgs, root
-
-
-        # nova/utils.py:read_file_as_root: ''cat'', file_path
-
-        # (called from nova/virt/disk/vfs/localfs.py:VFSLocalFS.read_file)
-
-        read_passwd: RegExpFilter, cat, root, cat, (/var|/usr)?/tmp/openstack-vfs-localfs[^/]+/etc/passwd
-
-        read_shadow: RegExpFilter, cat, root, cat, (/var|/usr)?/tmp/openstack-vfs-localfs[^/]+/etc/shadow
-
-
-        # os-brick needed commands
-
-        read_initiator: ReadFileFilter, /etc/iscsi/initiatorname.iscsi
-
-        multipath: CommandFilter, multipath, root
-
-        # multipathd show status
-
-        multipathd: CommandFilter, multipathd, root
-
-        systool: CommandFilter, systool, root
-
-        vgc-cluster: CommandFilter, vgc-cluster, root
-
-        # os_brick/initiator/connector.py
-
-        drv_cfg: CommandFilter, /opt/emc/scaleio/sdc/bin/drv_cfg, root, /opt/emc/scaleio/sdc/bin/drv_cfg,
-        --query_guid
-
-
-        # TODO(smcginnis) Temporary fix.
-
-        # Need to pull in os-brick os-brick.filters file instead and clean
-
-        # out stale brick values from this file.
-
-        scsi_id: CommandFilter, /lib/udev/scsi_id, root
-
-        # os_brick.privileged.default oslo.privsep context
-
-        # This line ties the superuser privs with the config files, context name,
-
-        # and (implicitly) the actual python code invoked.
-
-        privsep-rootwrap: RegExpFilter, privsep-helper, root, privsep-helper, --config-file,
-        /etc/(?!\.\.).*, --privsep_context, os_brick.privileged.default, --privsep_sock_path,
-        /tmp/.*
-
-
-        # nova/storage/linuxscsi.py: sg_scan device
-
-        sg_scan: CommandFilter, sg_scan, root
-
-
-        # nova/volume/encryptors/cryptsetup.py:
-
-        # nova/volume/encryptors/luks.py:
-
-        ln: RegExpFilter, ln, root, ln, --symbolic, --force, /dev/mapper/crypt-.+,
-        .+
-
-
-        # nova/volume/encryptors.py:
-
-        # nova/virt/libvirt/dmcrypt.py:
-
-        cryptsetup: CommandFilter, cryptsetup, root
-
-
-        # nova/virt/xenapi/vm_utils.py:
-
-        xenstore-read: CommandFilter, xenstore-read, root
-
-
-        # nova/virt/libvirt/utils.py:
-
-        rbd: CommandFilter, rbd, root
-
-
-        # nova/virt/libvirt/utils.py: ''shred'', ''-n3'', ''-s%d'' % volume_size,
-        path
-
-        shred: CommandFilter, shred, root
-
-
-        # nova/virt/libvirt/volume.py: ''cp'', ''/dev/stdin'', delete_control..
-
-        cp: CommandFilter, cp, root
-
-
-        # nova/virt/xenapi/vm_utils.py:
-
-        sync: CommandFilter, sync, root
-
-
-        # nova/virt/libvirt/imagebackend.py:
-
-        ploop: RegExpFilter, ploop, root, ploop, restore-descriptor, .*
-
-        prl_disk_tool: RegExpFilter, prl_disk_tool, root, prl_disk_tool, resize, --size,
-        .*M$, --resize_partition, --hdd, .*
-
-
-        # nova/virt/libvirt/utils.py: ''xend'', ''status''
-
-        xend: CommandFilter, xend, root
-
-
-        # nova/virt/libvirt/utils.py:
-
-        touch: CommandFilter, touch, root
-
-
-        # nova/virt/libvirt/volume/vzstorage.py
-
-        pstorage-mount: CommandFilter, pstorage-mount, root
-
-        '
-      pods:
-      - compute
-    network:
-      content: '# nova-rootwrap command filters for network nodes
-
-        # This file should be owned by (and only-writeable by) the root user
-
-
-        [Filters]
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''tuntap'', ''add'', dev, ''mode'', ''tap''
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''link'', ''set'', dev, ''up''
-
-        # nova/virt/libvirt/vif.py: ''ip'', ''link'', ''delete'', dev
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', str(floating_ip)+''/32''i..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del'', str(floating_ip)+''/32''..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', ''169.254.169.254/32'',..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''show'', ''dev'', dev, ''scope'',..
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del/add'', ip_params, dev)
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''del'', params, fields[-1]
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''add'', params, bridge
-
-        # nova/network/linux_net.py: ''ip'', ''-f'', ''inet6'', ''addr'', ''change'',
-        ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', ''dev'', dev, ''promisc'',..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''add'', ''link'', bridge_if
-        ...
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', interface, address,..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', interface, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', bridge, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''addr'', ''show'', ''dev'', interface,
-        ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', dev, address, ..
-
-        # nova/network/linux_net.py: ''ip'', ''link'', ''set'', dev, ''up''
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''add'', ..
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''del'', .
-
-        # nova/network/linux_net.py: ''ip'', ''route'', ''show'', ''dev'', dev
-
-        ip: CommandFilter, ip, root
-
-
-        # nova/virt/libvirt/vif.py: ''ovs-vsctl'', ...
-
-        # nova/virt/libvirt/vif.py: ''ovs-vsctl'', ''del-port'', ...
-
-        # nova/network/linux_net.py: ''ovs-vsctl'', ....
-
-        ovs-vsctl: CommandFilter, ovs-vsctl, root
-
-
-        # nova/network/linux_net.py: ''ovs-ofctl'', ....
-
-        ovs-ofctl: CommandFilter, ovs-ofctl, root
-
-
-        # nova/virt/libvirt/vif.py: ''ivs-ctl'', ...
-
-        # nova/virt/libvirt/vif.py: ''ivs-ctl'', ''del-port'', ...
-
-        # nova/network/linux_net.py: ''ivs-ctl'', ....
-
-        ivs-ctl: CommandFilter, ivs-ctl, root
-
-
-        # nova/virt/libvirt/vif.py: ''ifc_ctl'', ...
-
-        ifc_ctl: CommandFilter, /opt/pg/bin/ifc_ctl, root
-
-
-        # nova/network/linux_net.py: ''ebtables'', ''-D'' ...
-
-        # nova/network/linux_net.py: ''ebtables'', ''-I'' ...
-
-        ebtables: CommandFilter, ebtables, root
-
-        ebtables_usr: CommandFilter, ebtables, root
-
-
-        # nova/network/linux_net.py: ''ip[6]tables-save'' % (cmd, ''-t'', ...
-
-        iptables-save: CommandFilter, iptables-save, root
-
-        ip6tables-save: CommandFilter, ip6tables-save, root
-
-
-        # nova/network/linux_net.py: ''ip[6]tables-restore'' % (cmd,)
-
-        iptables-restore: CommandFilter, iptables-restore, root
-
-        ip6tables-restore: CommandFilter, ip6tables-restore, root
-
-
-        # nova/network/linux_net.py: ''arping'', ''-U'', floating_ip, ''-A'', ''-I'',
-        ...
-
-        # nova/network/linux_net.py: ''arping'', ''-U'', network_ref[''dhcp_server''],..
-
-        arping: CommandFilter, arping, root
-
-
-        # nova/network/linux_net.py: ''dhcp_release'', dev, address, mac_address
-
-        dhcp_release: CommandFilter, dhcp_release, root
-
-
-        # nova/network/linux_net.py: ''kill'', ''-9'', pid
-
-        # nova/network/linux_net.py: ''kill'', ''-HUP'', pid
-
-        kill_dnsmasq: KillFilter, root, /usr/sbin/dnsmasq, -9, -HUP
-
-
-        # nova/network/linux_net.py: ''kill'', pid
-
-        kill_radvd: KillFilter, root, /usr/sbin/radvd
-
-
-        # nova/network/linux_net.py: dnsmasq call
-
-        dnsmasq: EnvFilter, env, root, CONFIG_FILE=, NETWORK_ID=, dnsmasq
-
-
-        # nova/network/linux_net.py: ''radvd'', ''-C'', ''%s'' % _ra_file(dev, ''conf''..
-
-        radvd: CommandFilter, radvd, root
-
-
-        # nova/network/linux_net.py: ''brctl'', ''addbr'', bridge
-
-        # nova/network/linux_net.py: ''brctl'', ''setfd'', bridge, 0
-
-        # nova/network/linux_net.py: ''brctl'', ''stp'', bridge, ''off''
-
-        # nova/network/linux_net.py: ''brctl'', ''addif'', bridge, interface
-
-        brctl: CommandFilter, brctl, root
-
-
-        # nova/network/linux_net.py: ''sysctl'', ....
-
-        sysctl: CommandFilter, sysctl, root
-
-
-        # nova/network/linux_net.py: ''conntrack''
-
-        conntrack: CommandFilter, conntrack, root
-
-
-        # nova/network/linux_net.py: ''fp-vdev''
-
-        fp-vdev: CommandFilter, fp-vdev, root
-
-        '
-      pods:
-      - compute
+  rootwrap_filters: {}
   security: '#
 
     # Disable access to the entire file system except for the directories that
@@ -1503,15 +845,6 @@ conf:
     #Header set X-Frame-Options: "sameorigin"
 
     '
-  software:
-    apache2:
-      a2dismod: null
-      a2enmod: null
-      binary: apache2
-      conf_dir: /etc/apache2/conf-enabled
-      mods_dir: /etc/apache2/mods-available
-      site_dir: /etc/apache2/sites-enable
-      start_parameters: -DFOREGROUND
 console:
   address_search_enabled: true
   console_kind: novnc
@@ -1538,13 +871,6 @@ console:
       server_proxyclient_network_cidr: 0/0
 dependencies:
   dynamic:
-    common:
-      local_image_registry:
-        jobs:
-        - nova-image-repo-sync
-        services:
-        - endpoint: node
-          service: local_image_registry
     targeted:
       openvswitch:
         compute:
@@ -1689,10 +1015,6 @@ dependencies:
       services:
       - endpoint: internal
         service: oslo_db
-    image_repo_sync:
-      services:
-      - endpoint: internal
-        service: local_image_registry
     ks_endpoints:
       jobs:
       - nova-ks-service
@@ -1801,6 +1123,7 @@ endpoints:
     name: nova
     path:
       default: /v2.1/
+      healthcheck: /healthcheck
     port:
       api:
         default: 8774
@@ -1822,6 +1145,7 @@ endpoints:
     name: nova
     path:
       default: /
+      healthcheck: /healthcheck
     port:
       metadata:
         default: 8775
@@ -1992,14 +1316,6 @@ endpoints:
         public: 80
     scheme:
       default: http
-  ingress:
-    hosts:
-      default: ingress
-    name: ingress
-    namespace: null
-    port:
-      ingress:
-        default: 80
   kube_dns:
     host_fqdn_override:
       default: null
@@ -2014,18 +1330,6 @@ endpoints:
         default: 53
         protocol: UDP
     scheme: http
-  local_image_registry:
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: localhost
-      internal: docker-registry
-      node: localhost
-    name: docker-registry
-    namespace: docker-registry
-    port:
-      registry:
-        node: 5000
   network:
     host_fqdn_override:
       default: null
@@ -2066,13 +1370,11 @@ endpoints:
     port:
       memcache:
         default: 11211
+  # The API database. One MariaDB account, nova, for the three of them, so one password.
   oslo_db:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: mariadb-tls-direct
         username: root
       nova:
         password: password
@@ -2082,23 +1384,6 @@ endpoints:
     hosts:
       default: mariadb
     path: /nova
-    port:
-      mysql:
-        default: 3306
-    scheme: mysql+pymysql
-  oslo_db_api:
-    auth:
-      admin:
-        password: password
-        username: root
-      nova:
-        password: password
-        username: nova
-    host_fqdn_override:
-      default: null
-    hosts:
-      default: mariadb
-    path: /nova_api
     port:
       mysql:
         default: 3306
@@ -2120,13 +1405,27 @@ endpoints:
       mysql:
         default: 3306
     scheme: mysql+pymysql
+  oslo_db_cell1:
+    auth:
+      admin:
+        password: password
+        username: root
+      nova:
+        password: password
+        username: nova
+    host_fqdn_override:
+      default: null
+    hosts:
+      default: mariadb
+    path: /nova_cell1
+    port:
+      mysql:
+        default: 3306
+    scheme: mysql+pymysql
   oslo_messaging:
     auth:
       admin:
         password: password
-        secret:
-          tls:
-            internal: rabbitmq-tls-direct
         username: rabbitmq
       nova:
         password: password
@@ -2188,40 +1487,34 @@ identity:
     exclude_vars: []
     extra_vars: []
 images:
-  local_registry:
-    active: false
-    exclude:
-    - dep_check
-    - image_repo_sync
   pull_policy: IfNotPresent
   tags:
-    bootstrap: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_drop: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    db_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    dep_check: quay.io/airshipit/kubernetes-entrypoint:c606628c7dc0fcc5654a87e5fe572ae0a456307a-ubuntu_noble
-    image_repo_sync: docker.io/docker:29.10.2-cli
-    ks_endpoints: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_service: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    ks_user: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    nova_api: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_archive_deleted_rows: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_cell_setup: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_cell_setup_init: quay.io/airshipit/openstack-client:2026.1-ubuntu_noble-20261228
-    nova_compute: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_compute_ironic: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_compute_ssh: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_conductor: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_db_sync: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_novncproxy: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_novncproxy_assets: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_scheduler: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_serialproxy: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_service_cleaner: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    nova_spiceproxy: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_spiceproxy_assets: quay.io/airshipit/nova:2026.1-ubuntu_noble-20261228
-    nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_jammy_20.2.4-1-20260828
-    rabbit_init: docker.io/rabbitmq:3.13.7-management
+    bootstrap: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_drop: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    db_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    dep_check: quay.io/airshipit/kubernetes-entrypoint:a7ece689d68e4f5211af155e98655338d8249b10-ubuntu_noble
+    ks_endpoints: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_service: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    ks_user: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    nova_api: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_archive_deleted_rows: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_cell_setup: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_cell_setup_init: quay.io/airshipit/openstack-client:2026.2-ubuntu_resolute-20261228
+    nova_compute: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_compute_ironic: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_compute_ssh: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_conductor: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_db_sync: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_novncproxy: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_novncproxy_assets: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_scheduler: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_serialproxy: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_service_cleaner: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
+    nova_spiceproxy: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_spiceproxy_assets: quay.io/airshipit/nova:2026.2-ubuntu_resolute-20261228
+    nova_storage_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
+    nova_wait_for_computes_init: quay.io/airshipit/ceph-config-helper:ubuntu_noble_20.2.4-1-20261228
+    rabbit_init: docker.io/rabbitmq:4.3.9-management
     test: docker.io/xrally/xrally-openstack:2.0.0
 jobs:
   archive_deleted_rows:
@@ -2285,9 +1578,6 @@ labels:
     node_selector_key: openstack-control-plane
     node_selector_value: enabled
 manifests:
-  # The ingress objects are off (#451): no ingress controller is part of this blueprint, so their Services select no pod.
-  # publicEndpoints (Gateway API) is how the APIs are exposed. Switched on, they need host_fqdn_override.public as well.
-  certificates: false
   compute_uuid_self_provisioning: true
   configmap_bin: true
   configmap_etc: true
@@ -2297,22 +1587,14 @@ manifests:
   daemonset_compute: true
   deployment_api_metadata: true
   deployment_api_osapi: true
-  deployment_conductor: true
   deployment_novncproxy: true
-  deployment_scheduler: true
   deployment_serialproxy: true
   deployment_spiceproxy: true
-  ingress_metadata: false
-  ingress_novncproxy: false
-  ingress_osapi: false
-  ingress_serialproxy: false
-  ingress_spiceproxy: false
   job_bootstrap: true
   job_cell_setup: true
   job_db_drop: false
   job_db_init: true
   job_db_sync: true
-  job_image_repo_sync: true
   job_ks_endpoints: true
   job_ks_service: true
   job_ks_user: true
@@ -2324,91 +1606,46 @@ manifests:
   pdb_novncproxy: true
   pod_rally_test: false
   secret_db: true
-  secret_db_api: true
-  secret_db_cell0: true
-  secret_ingress_tls: false
   secret_keystone: true
   secret_ks_etc: true
   secret_rabbitmq: true
   secret_registry: true
   secret_ssh: true
-  service_ingress_metadata: false
-  service_ingress_novncproxy: false
-  service_ingress_osapi: false
-  service_ingress_serialproxy: false
-  service_ingress_spiceproxy: false
   service_metadata: true
   service_novncproxy: true
   service_osapi: true
   service_serialproxy: true
   service_spiceproxy: true
   statefulset_compute_ironic: false
-  statefulset_conductor: false
-  statefulset_scheduler: false
+  statefulset_conductor: true
+  statefulset_scheduler: true
+  ceph_resources: false
 network:
   backend:
   - openvswitch
   metadata:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30775
     port: 8775
+    target_port: null
   novncproxy:
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30680
   osapi:
     external_policy_local: false
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30774
     port: 8774
+    target_port: null
   serialproxy:
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30683
   spiceproxy:
-    ingress:
-      annotations:
-        haproxy.org/path-rewrite: /
-        nginx.ingress.kubernetes.io/rewrite-target: /
-      classes:
-        cluster: ingress-cluster
-        namespace: ingress-openstack
-      public: true
     node_port:
       enabled: false
       port: 30682
@@ -2468,9 +1705,15 @@ pod:
         min_available: 1
     termination_grace_period:
       metadata:
-        timeout: 30
+        timeout: 180
       osapi:
-        timeout: 30
+        timeout: 180
+      compute:
+        timeout: 180
+      conductor:
+        timeout: 180
+      scheduler:
+        timeout: 180
     upgrades:
       daemonsets:
         compute:
@@ -2478,12 +1721,16 @@ pod:
           max_unavailable: 1
           min_ready_seconds: 0
         pod_replacement_strategy: RollingUpdate
+        revision_history: 3
       deployments:
         pod_replacement_strategy: RollingUpdate
         revision_history: 3
         rolling_update:
           max_surge: 1
           max_unavailable: 0
+      statefulsets:
+        pod_replacement_strategy: RollingUpdate
+        revision_history: 3
   mounts:
     nova_api_metadata:
       init_container: null
@@ -2547,12 +1794,15 @@ pod:
   probes:
     api-metadata:
       default:
+        # Much slacker than readiness: liveness restarts the container, and only after 60 s + 6 x 30 s in which no attempt
+        # was answered. It asks the API port: uWSGI's statistics answer with every worker stuck (#110).
         liveness:
           enabled: true
           params:
-            initialDelaySeconds: 5
-            periodSeconds: 10
-            timeoutSeconds: 5
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
         readiness:
           enabled: true
           params:
@@ -2561,12 +1811,15 @@ pod:
             timeoutSeconds: 5
     api-osapi:
       default:
+        # Much slacker than readiness: liveness restarts the container, and only after 60 s + 6 x 30 s in which no attempt
+        # was answered. It asks the API port: uWSGI's statistics answer with every worker stuck (#110).
         liveness:
           enabled: true
           params:
-            initialDelaySeconds: 5
-            periodSeconds: 10
-            timeoutSeconds: 5
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
         readiness:
           enabled: true
           params:
@@ -2766,12 +2019,6 @@ pod:
           memory: 128Mi
         limits:
           memory: 1024Mi
-      image_repo_sync:
-        requests:
-          cpu: 100m
-          memory: 128Mi
-        limits:
-          memory: 1024Mi
       ks_endpoints:
         requests:
           cpu: 100m
@@ -2924,9 +2171,6 @@ pod:
         nova_novncproxy_init:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
-        nova_novncproxy_init_assests:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
         nova_osapi:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
@@ -2946,6 +2190,15 @@ pod:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
         nova_spiceproxy_init_assets:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        ceph_admin_keyring_placement:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        ceph_keyring_placement:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+        nova_novncproxy_init_assets:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
       pod:
@@ -2974,12 +2227,9 @@ pod:
     nova:
       enabled: false
       tolerations:
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/master
+      - key: node-role.kubernetes.io/control-plane
         operator: Exists
-      - effect: NoSchedule
-        key: node-role.kubernetes.io/control-plane
-        operator: Exists
+        effect: NoSchedule
   useHostNetwork:
     # false (#200). novncproxy is behind Service nova-novncproxy. On the host network its IP is
     # the node's, so the node's IP became a Service endpoint and cluster DNS answered that node's
@@ -2993,6 +2243,12 @@ pod:
     # The agent host is the node FQDN, else the Kubernetes node name when the FQDN
     # is empty (helm-toolkit.scripts.agent_host).
     compute: true
+  extraContainers:
+    nova_metadata: []
+    nova_osapi: []
+  extraVolumes:
+    nova_metadata: []
+    nova_osapi: []
 rbd_pool:
   app_name: nova-vms
   chunk_size: 8
@@ -3013,25 +2269,10 @@ secrets:
     nova: nova-oci-image-registry
   oslo_db:
     admin: nova-db-admin
-    nova: nova-db-user
-  oslo_db_api:
-    admin: nova-db-api-admin
-    nova: nova-db-api-user
-  oslo_db_cell0:
-    admin: nova-db-cell0-admin
-    nova: nova-db-cell0-user
   oslo_messaging:
     admin: nova-rabbitmq-admin
     nova: nova-rabbitmq-user
   tls:
-    compute:
-      osapi:
-        internal: nova-tls-api
-        public: nova-tls-public
-    compute_metadata:
-      metadata:
-        internal: metadata-tls-metadata
-        public: metadata-tls-public
     compute_novnc_proxy:
       novncproxy:
         internal: nova-novncproxy-tls-proxy
@@ -3046,8 +2287,10 @@ secrets:
       spiceproxy:
         internal: nova-spiceproxy-tls-proxy
         public: nova-spiceproxy-tls-public
+    ca: null
+    client:
+      nova: nova-client
 tls:
-  identity: false
   oslo_db: false
   oslo_messaging: false
 

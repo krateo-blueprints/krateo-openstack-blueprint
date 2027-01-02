@@ -2,16 +2,16 @@
   "generatedBy": "hack/gen-privileged-fields.py",
   "insertions": {
     "scripts": {
-      "safe": 73,
-      "text": 327
+      "safe": 82,
+      "text": 334
     },
     "manifests": {
-      "helper": 1567,
-      "safe": 1260,
-      "template": 77,
-      "text": 832
+      "helper": 1326,
+      "safe": 1286,
+      "template": 110,
+      "text": 880
     },
-    "unscanned": 536
+    "unscanned": 566
   },
   "fields": [
     "backup.external_ceph_rbd.admin_keyring",
@@ -19,6 +19,7 @@
     "bootstrap.image.structured",
     "bootstrap.structured.flavors",
     "bootstrap.structured.images",
+    "bootstrap.structured.segments",
     "bootstrap.volume_qos",
     "bootstrap.volume_types",
     "conf.archive_deleted_rows.before.date",
@@ -31,21 +32,22 @@
     "conf.ceph.cinder.user",
     "conf.cinder.DEFAULT.backup_posix_path",
     "conf.cinder.coordination.backend_url",
+    "conf.cinder_api_uwsgi.uwsgi.stats",
     "conf.cinder_sudoers",
     "conf.cloudkitty_sudoers",
     "conf.db_purge.before",
+    "conf.db_purge.min_days",
     "conf.dnsmasq",
     "conf.glance.file.filesystem_store_datadir",
     "conf.glance.glance_store.default_swift_reference",
+    "conf.glance_api_uwsgi.uwsgi.stats",
     "conf.glance_sudoers",
-    "conf.gnocchi.api.workers",
     "conf.gnocchi.storage.ceph_username",
     "conf.gnocchi.storage.provided_keyring",
     "conf.gunicorn",
     "conf.horizon.custom_panels",
     "conf.horizon.extra_panels",
     "conf.horizon.local_settings.config.pwd_validator_help_text",
-    "conf.horizon.local_settings_d",
     "conf.hypervisor.host_interface",
     "conf.hypervisor.host_network_cidr",
     "conf.keystone.identity.domain_config_dir",
@@ -57,6 +59,7 @@
     "conf.mariadb_server.setup_wait.duration",
     "conf.mariadb_server.setup_wait.iteration",
     "conf.masakari_sudoers",
+    "conf.monitors.hostname_domain",
     "conf.neutron_sudoers",
     "conf.nova.DEFAULT.state_path",
     "conf.nova.serial_console.proxyclient_address",
@@ -123,10 +126,12 @@
     "jobs.purge_deleted.purge_age",
     "jobs.service_cleaner.sleep_time",
     "mysqld_exporter.port",
+    "network.health_manager.interface_mtu",
     "network.interface.sriov",
     "network.interface.tunnel_network_cidr",
     "network.port",
     "network.ssh.from_subnet",
+    "network.worker.interface_mtu",
     "openstack_exporter.cloud",
     "openstack_exporter.endpoint_type",
     "openstack_exporter.port",
@@ -137,6 +142,7 @@
     "ring.devices",
     "ring.min_part_hours",
     "ring.partition_power",
-    "ring.replicas"
+    "ring.replicas",
+    "ring.shared_storage.mount_path"
   ]
 }

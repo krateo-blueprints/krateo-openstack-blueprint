@@ -7,7 +7,7 @@ includes for each componentValues entry. The same for _platform_limits_generated
 which hack/gen-privileged-fields.py writes. hack/validate-privileged-fields.py fails when two copies differ.
 
 A component chart refuses to render when its values hold one of these, unless the platform allows it:
-  - extraObjects, and the lists of extra containers, init containers and service ports of `lists`: any value set;
+  - extraObjects, and the lists of extra containers, init containers, volumes and service ports of `lists`: any value set;
   - a hostPath volume anywhere under pod.mounts;
   - a switch of `flags` on: images.local_registry.active, volume.use_local_path.enabled,
     volume.use_local_path_for_single_pod_cluster.enabled;
@@ -56,7 +56,9 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "libvirt.extraContainers",
     "openvswitch.extraContainers",
     "memcached.extraContainers",
-    "memcached.extraServicePorts"
+    "memcached.extraServicePorts",
+    "pod.extraContainers.*",
+    "pod.extraVolumes.*"
   ],
   "flags": [
     "images.local_registry.active",
@@ -64,6 +66,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "volume.use_local_path_for_single_pod_cluster.enabled"
   ],
   "orderSet": [
+    "conf.horizon.local_settings_d",
     "pod.security_context",
     "pod.mounts",
     "pod.useHostNetwork",
@@ -75,6 +78,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "network.*.service.annotations",
     "network.*.ingress.annotations",
     "bootstrap.script",
+    "identity.openrc",
     "bootstrap.image.script",
     "bootstrap.wait_for_computes.scripts",
     "jobs.*.extra_command",
@@ -82,6 +86,7 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "conf.init_modules.script",
     "conf.dynamic_options.script",
     "conf.vencrypt.cert_init_sh",
+    "conf.keystone_api_uwsgi",
     "conf.hooks.scripts",
     "conductor.pxe.script",
     "conductor.pxe.init_script",
@@ -113,8 +118,6 @@ Registries limit where an image comes from, not which image of an allowed reposi
     "conf.security",
     "conf.sso_callback_template",
     "conf.tftp_map_file",
-    "conf.wsgi_aodh",
-    "conf.wsgi_ceilometer",
     "conf.wsgi_cfn",
     "conf.wsgi_cinder",
     "conf.wsgi_heat",

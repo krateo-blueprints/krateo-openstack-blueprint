@@ -1,0 +1,7 @@
+# On a cluster with several nodes upstream's proxies never started and every request got 503: the rings were only on two nodes and
+# named the builder Job's node. The builder Job also runs at every upgrade, and a second ring would lose every stored object.
+name: "swift's rings reach every proxy, name the storage node and survive another run of the builder Job"
+job: capability-roles
+order: 504
+run: |
+  python3 hack/validate-swift-rings.py .

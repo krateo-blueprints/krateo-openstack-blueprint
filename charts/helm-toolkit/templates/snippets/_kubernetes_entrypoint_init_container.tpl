@@ -20,19 +20,7 @@ values: |
     tags:
       dep_check: quay.io/airshipit/kubernetes-entrypoint:latest-ubuntu_focal
     pull_policy: IfNotPresent
-    local_registry:
-      active: true
-      exclude:
-        - dep_check
   dependencies:
-    dynamic:
-      common:
-        local_image_registry:
-          jobs:
-            - calico-image-repo-sync
-          services:
-            - endpoint: node
-              service: local_image_registry
     static:
       calico_node:
         services:
@@ -45,12 +33,13 @@ values: |
             fields:
               - key: "status.phase"
                 value: "Succeeded"
+        # Rendered as DEPENDENCY_FILE. Each file must be mounted into the
+        # init container through the mounts argument.
+        # Requires a kubernetes-entrypoint image with the file dependency.
+        files:
+          - path: /etc/calico/conf.d/credentials.conf
+            line: "# credentials-marker: 3f9a0c"
   endpoints:
-    local_image_registry:
-      namespace: docker-registry
-      hosts:
-        default: localhost
-        node: localhost
     etcd:
       hosts:
         default: etcd
@@ -98,9 +87,9 @@ return: |
       - name: PATH
         value: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/
       - name: DEPENDENCY_SERVICE
-        value: "default:etcd,docker-registry:localhost"
+        value: "default:etcd"
       - name: DEPENDENCY_JOBS
-        value: "calico-image-repo-sync"
+        value: ""
       - name: DEPENDENCY_DAEMONSET
         value: ""
       - name: DEPENDENCY_CONTAINER
@@ -109,6 +98,8 @@ return: |
         value: ""
       - name: DEPENDENCY_CUSTOM_RESOURCE
         value: "[{\"apiVersion\":\"argoproj.io/v1alpha1\",\"kind\":\"Workflow\",\"namespace\":\"default\",\"name\":\"wf-example\",\"fields\":[{\"key\":\"status.phase\",\"value\":\"Succeeded\"}]}]"
+      - name: DEPENDENCY_FILE
+        value: "[{\"line\":\"# credentials-marker: 3f9a0c\",\"path\":\"/etc/calico/conf.d/credentials.conf\"}]"
     command:
       - kubernetes-entrypoint
     volumeMounts:
@@ -134,7 +125,8 @@ Values:
 
 {{- $_ := set $envAll.Values "__kubernetes_entrypoint_init_container" dict -}}
 {{- $_ := set $envAll.Values.__kubernetes_entrypoint_init_container "deps" dict -}}
-{{- if and ($envAll.Values.images.local_registry.active) (ne $component "image_repo_sync") -}}
+{{- if and (($envAll.Values.images.local_registry | default dict).active) (ne $component "image_repo_sync") -}}
+{{- /* Krateo: upstream removed images.local_registry (9a4c46d6d); kept for the charts that still have it. */ -}}
 {{- if eq $component "pod_dependency" -}}
 {{- $_ := include "helm-toolkit.utils.merge" ( tuple $envAll.Values.__kubernetes_entrypoint_init_container.deps ( index $envAll.Values.pod_dependency ) $envAll.Values.dependencies.dynamic.common.local_image_registry ) -}}
 {{- else -}}
@@ -208,6 +200,8 @@ Values:
       value: {{ if $deps.pod }}{{ toJson $deps.pod | quote }}{{ else }}""{{ end }}
     - name: DEPENDENCY_CUSTOM_RESOURCE
       value: {{ if $deps.custom_resources }}{{ toJson $deps.custom_resources | quote }}{{ else }}""{{ end }}
+    - name: DEPENDENCY_FILE
+      value: {{ if $deps.files }}{{ toJson $deps.files | quote }}{{ else }}""{{ end }}
   command:
     - kubernetes-entrypoint
   volumeMounts:

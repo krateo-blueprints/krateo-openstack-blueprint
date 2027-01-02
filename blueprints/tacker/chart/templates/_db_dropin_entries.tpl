@@ -5,6 +5,6 @@
      so the drop-in carries the same URL. */}}
 {{- define "tacker.db_dropin_entries" -}}
 {{- $out := list -}}
-{{- $out = append $out (dict "endpoint" "oslo_db" "user" "tacker" "section" "database" "option" "connection" "tls" .Values.manifests.certificates) -}}
+{{- $out = append $out (dict "endpoint" "oslo_db" "user" "tacker" "section" "database" "option" "connection" "tls" (.Values.tls.oslo_db | default false)) -}}
 {{- $out | toJson -}}
 {{- end -}}
